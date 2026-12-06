@@ -1849,12 +1849,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x\n",
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT),
 			 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
-			 amvdec_read_parser(core, 0x00));
+			 amvdec_read_parser(core, 0x00),
+			 amvdec_read_dos(core, HEVC_SHIFT_CONTROL),
+			 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+			 amvdec_read_dos(core, HEVC_STREAM_WR_PTR));
 	}
 
 	/*

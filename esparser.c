@@ -324,8 +324,8 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 		if (esparser_vififo_get_free_space(sess) < payload_size)
 			return -EAGAIN;
 		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
-		    atomic_read(&sess->esparser_queued_bufs) > 8)
-			return -EAGAIN;	/* keep parser ahead, not off the end */
+		    atomic_read(&sess->esparser_queued_bufs) > 32)
+			return -EAGAIN;	/* generous cap; starve handler is the safety net */
 		if (sess->fmt_out->pixfmt != V4L2_PIX_FMT_HEVC &&
 		    atomic_read(&sess->esparser_queued_bufs) >= num_dst_bufs)
 			return -EAGAIN;
