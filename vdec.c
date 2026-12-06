@@ -737,6 +737,15 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 	v4l2_m2m_mark_stopped(sess->m2m_ctx);
 
 	if (codec_ops->drain) {
+		/* HEVC needs the stream terminator in the fifo so the
+		 * parser/MCU stop searching past the end of stream
+		 */
+		if (codec_ops->eos_sequence) {
+			u32 len;
+			const u8 *data = codec_ops->eos_sequence(&len);
+
+			esparser_queue_eos(sess->core, data, len);
+		}
 		vdec_wait_inactive(sess);
 		codec_ops->drain(sess);
 	} else if (codec_ops->eos_sequence) {

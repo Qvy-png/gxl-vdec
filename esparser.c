@@ -323,6 +323,9 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 
 		if (esparser_vififo_get_free_space(sess) < payload_size)
 			return -EAGAIN;
+		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
+		    atomic_read(&sess->esparser_queued_bufs) > 8)
+			return -EAGAIN;	/* keep parser ahead, not off the end */
 		if (sess->fmt_out->pixfmt != V4L2_PIX_FMT_HEVC &&
 		    atomic_read(&sess->esparser_queued_bufs) >= num_dst_bufs)
 			return -EAGAIN;
@@ -401,28 +404,29 @@ void esparser_queue_all_src(struct work_struct *work)
 	mutex_unlock(&sess->lock);
 }
 
+/* Restart a halted esparser search: rewind RP to the MCU's live stream
+ * position and re-arm with the full healthy control state
+ * (ES_WRITE|ES_SEARCH|ES_PARSER_START). No SRRST, no feed.
+ */
+void esparser_restart_search(struct amvdec_session *sess, u32 stream_rd_ptr)
+{
+	struct amvdec_core *core = sess->core;
+
+	if (amvdec_read_parser(core, PARSER_CONTROL) & ES_PARSER_START)
+		return;	/* already searching */
+	/* NEVER touch PARSER_VIDEO_WP here — bogus WP = AXI bus hang */
+	amvdec_write_parser(core, PARSER_VIDEO_RP, stream_rd_ptr);
+	amvdec_write_parser(core, PARSER_CONTROL,
+			    ES_WRITE | ES_SEARCH | ES_PARSER_START);
+	dev_info(core->dev, "esparser: search restarted\n");
+}
+
 void esparser_force_feed(struct amvdec_session *sess, u32 stream_rd_ptr)
 {
 	struct v4l2_m2m_buffer *buf, *n;
 	struct amvdec_core *core = sess->core;
 
 	mutex_lock(&sess->lock);
-	/* Restart the esparser search only when it is genuinely halted:
-	 * START cleared AND the fetch engine idle (PARSER_STATUS bit1).
-	 * A parked-but-waiting parser must not be SRRST-reset — that
-	 * thrashes a healthy pipeline.
-	 */
-	if ((amvdec_read_parser(core, PARSER_CONTROL) & ES_PARSER_START) == 0) {
-		/* rewind the parser read pointer to the MCU's stream read
-		 * position so the search re-scans the not-yet-decoded NALs.
-		 * NEVER touch PARSER_VIDEO_WP here — a bogus WP wedges the
-		 * AXI bus (observed hard hang).
-		 */
-		amvdec_write_parser(core, PARSER_VIDEO_RP, stream_rd_ptr);
-		amvdec_write_parser(core, PARSER_CONTROL,
-				    ES_SEARCH | ES_PARSER_START);
-		dev_info(core->dev, "esparser: search restarted\n");
-	}
 	/* vendor recover: sync the parser video read pointer to the DOS
 	 * stream rd_ptr in manual mode so the fetch engine resumes at the
 	 * live bitstream position instead of a stale/zero PFIFO state

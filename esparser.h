@@ -33,6 +33,14 @@ int esparser_queue_eos(struct amvdec_core *core, const u8 *data, u32 len);
 void esparser_force_feed(struct amvdec_session *sess, u32 stream_rd_ptr);
 
 /**
+ * esparser_restart_search() - re-arm a halted esparser search
+ *
+ * @sess: decoder session
+ * @stream_rd_ptr: DOS stream read pointer to rewind the search to
+ */
+void esparser_restart_search(struct amvdec_session *sess, u32 stream_rd_ptr);
+
+/**
  * esparser_queue_all_src() - work handler that writes as many src buffers
  * as possible to the ESPARSER
  *

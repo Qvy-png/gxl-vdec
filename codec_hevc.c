@@ -1554,6 +1554,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
 						 AMRISC_MAIN_REQ);
 			}
+			if (hevc->recheck_n == 2) {
+				/* vendor error path rings MBOX0 to wake the
+				 * MCU's wait loop; our ladder only ever used
+				 * MBOX1. Ring MBOX0 once per wedge.
+				 */
+				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG,
+						 1);
+				dev_info(core->dev, "hevc-pol: mbox0 doorbell\n");
+			}
 			if (hevc->recheck_n == 8) {
 				/* DPB may be wedged: force-output every
 				 * pending frame so capture buffers recycle
@@ -1577,10 +1586,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				/* esparser search engine halted (pc bit0
 				 * clear, fetch idle) while MCU waits for
 				 * the next start code: restart the search
-				 * unconditionally at the live rd position
+				 * at the live rd position
 				 */
-				esparser_force_feed(sess,
-						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+				esparser_restart_search(sess,
+							amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 			}
 			if (hevc->recheck_n == 5) {
 				/* MCU awaiting parser feed (INTR bit1):
@@ -1896,6 +1905,12 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	sess->keyframe_found = 1;
 	hevc->ev_seq++;
 
+	/* one parsed AU = one esparser buffer consumed; keep the flow
+	 * counter honest so EOS drain (queued<=1) can trigger
+	 */
+	if (atomic_read(&sess->esparser_queued_bufs) > 0)
+		atomic_dec(&sess->esparser_queued_bufs);
+
 	/* Decode-done: we had commanded a slice decode (5-kick). Output
 	 * bookkeeping happens on the next parse event (addr==0 boundary),
 	 * same as the vendor driver. Command the MCU to parse the next
@@ -2003,6 +2018,14 @@ static irqreturn_t codec_hevc_isr(struct amvdec_session *sess)
 	return IRQ_WAKE_THREAD;
 }
 
+static const u8 hevc_eos_seq[] = { 0, 0, 0, 1, 0xff };
+
+static const u8 *codec_hevc_eos_sequence(u32 *len)
+{
+	*len = ARRAY_SIZE(hevc_eos_seq);
+	return hevc_eos_seq;
+}
+
 struct amvdec_codec_ops codec_hevc_ops = {
 	.start = codec_hevc_start,
 	.stop = codec_hevc_stop,
@@ -2010,5 +2033,6 @@ struct amvdec_codec_ops codec_hevc_ops = {
 	.threaded_isr = codec_hevc_threaded_isr,
 	.num_pending_bufs = codec_hevc_num_pending_bufs,
 	.drain = codec_hevc_flush_output,
+	.eos_sequence = codec_hevc_eos_sequence,
 	.resume = codec_hevc_resume,
 };
