@@ -254,6 +254,7 @@ struct codec_hevc {
 	int poll_stable;
 	unsigned long kick_jiffies;
 	u32 lcu_progress;
+	int kick_poll;
 	u32 ev_seq;
 	int recheck_n;
 	u32 recheck_ev;
@@ -1375,6 +1376,7 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	hevc->poll_stable = 0;
 	hevc->lcu_progress = 0;
 	hevc->kick_jiffies = jiffies;
+	hevc->kick_poll = hevc->poll_count;
 	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(2));
 
 	return 0;
@@ -1846,6 +1848,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
+	if (hevc->poll_count < hevc->kick_poll + 40) {
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x\n",
+			 hevc->poll_count - hevc->kick_poll,
+			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT),
+			 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+			 amvdec_read_parser(core, 0x00));
+	}
+
 	/*
 	 * The GXL uCode decodes one slice segment per 5-kick and signals
 	 * completion silently: DEC_STATUS stays at 5 and no mailbox pulse
@@ -1861,6 +1872,23 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		goto unlock;
+	}
+	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) &&
+	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
+		/* MCU starved mid-slice: parser search halted (pc=0x22)
+		 * while PARSER_REQ pending. Restart the search; the MCU
+		 * resumes on its own once data flows. NOT done.
+		 */
+		hevc->poll_stable = 0;
+		esparser_restart_search(sess,
+					amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+		/* re-command the segment decode now that data can flow */
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+				 HEVC_CODED_SLICE_SEGMENT_DAT);
+		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		schedule_delayed_work(&hevc->decode_poll,
+				      msecs_to_jiffies(5));
 		goto unlock;
 	}
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
