@@ -20,6 +20,10 @@
 #include "esparser.h"
 #include "vdec_helpers.h"
 
+static int hevc_feed_cap = 4;
+module_param(hevc_feed_cap, int, 0644);
+MODULE_PARM_DESC(hevc_feed_cap, "max HEVC src buffers queued in vififo before EAGAIN (0 = unlimited)");
+
 /* PARSER REGS (CBUS) */
 #define PARSER_CONTROL 0x00
 	#define ES_PACK_SIZE_BIT	8
@@ -333,7 +337,8 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 			return -EAGAIN;
 
 		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
-		    atomic_read(&sess->esparser_queued_bufs) > 4)
+		    hevc_feed_cap &&
+		    atomic_read(&sess->esparser_queued_bufs) > hevc_feed_cap)
 			return -EAGAIN;
 
 		if (sess->fmt_out->pixfmt != V4L2_PIX_FMT_HEVC &&

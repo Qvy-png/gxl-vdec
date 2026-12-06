@@ -16,7 +16,12 @@
 
 /* HEVC reg mapping */
 #define HEVC_DEC_STATUS_REG	HEVC_ASSIST_SCRATCH_0
-	#define HEVC_ACTION_DONE	0xff
+
+static int hevc_settle_ms = 150;
+module_param(hevc_settle_ms, int, 0644);
+MODULE_PARM_DESC(hevc_settle_ms, "min ms after 5-kick before silent decode-done fires");
+
+#define HEVC_ACTION_DONE	0xff
 #define HEVC_RPM_BUFFER		HEVC_ASSIST_SCRATCH_1
 #define HEVC_SHORT_TERM_RPS	HEVC_ASSIST_SCRATCH_2
 #define HEVC_VPS_BUFFER		HEVC_ASSIST_SCRATCH_3
@@ -1874,9 +1879,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+			 amvdec_read_dos(core, HEVC_MSP),
+			 amvdec_read_dos(core, 0xcc18),
+			 amvdec_read_dos(core, HEVC_SHIFT_STATUS),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT),
 			 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
 			 amvdec_read_parser(core, 0x00),
@@ -1933,7 +1941,8 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		goto unlock;
 	}
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
-	    time_after(jiffies, hevc->kick_jiffies + msecs_to_jiffies(150)) &&
+	    time_after(jiffies, hevc->kick_jiffies +
+			       msecs_to_jiffies(hevc_settle_ms)) &&
 	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
 		hevc->decode_pending = false;
 		hevc->recheck_n = 1;
