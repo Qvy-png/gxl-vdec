@@ -447,6 +447,32 @@ void amvdec_set_par_from_dar(struct amvdec_session *sess,
 }
 EXPORT_SYMBOL_GPL(amvdec_set_par_from_dar);
 
+/*
+ * Check the planes of the allocated capture buffers, not the size the session
+ * remembers: S_FMT can change that one after the buffers exist.
+ */
+static bool amvdec_capture_fits(struct amvdec_session *sess, u32 width,
+				u32 height, u32 dpb_size)
+{
+	struct vb2_queue *q = v4l2_m2m_get_dst_vq(sess->m2m_ctx);
+	u32 size = ALIGN(width * height, SZ_64K);
+	unsigned int i, num = vb2_get_num_buffers(q);
+
+	if (!num || num < dpb_size)
+		return false;
+
+	for (i = 0; i < num; i++) {
+		struct vb2_buffer *vb = vb2_get_buffer(q, i);
+
+		if (!vb)
+			continue;
+		if (vb2_plane_size(vb, 0) < size)
+			return false;
+	}
+
+	return true;
+}
+
 void amvdec_src_change(struct amvdec_session *sess, u32 width,
 		       u32 height, u32 dpb_size, u32 bitdepth)
 {
@@ -466,11 +492,24 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 	    sess->width == width &&
 	    sess->height == height &&
 	    dpb_size <= sess->num_dst_bufs) {
+		pr_info("src_change: direct resume (cap %ux%u dpb%u n%u)\n",
+			sess->width, sess->height, dpb_size,
+			sess->num_dst_bufs);
 		sess->fmt_out->codec_ops->resume(sess);
 	} else {
 		sess->status = STATUS_NEEDS_RESUME;
-		sess->changed_format = 0;
- 	}
+		/*
+		 * Userspace that has set up the capture queue for this size
+		 * before the event (FFmpeg does) has nothing to reconfigure
+		 * and only starts streaming, which resumes the decoder.
+		 */
+		sess->changed_format = amvdec_capture_fits(sess, width, height,
+							   dpb_size);
+		pr_info("src_change: NEEDS_RESUME fits=%d (son=%u w=%u h=%u num_dst=%u want %ux%u)\n",
+			sess->changed_format, sess->streamon_cap,
+			sess->width, sess->height, sess->num_dst_bufs,
+			width, height);
+	}
 
 	sess->width = width;
 	sess->height = height;

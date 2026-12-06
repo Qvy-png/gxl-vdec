@@ -309,10 +309,15 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 	if (sess->status == STATUS_NEEDS_RESUME &&
 	    q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
 	    sess->changed_format) {
+		pr_info("buf_queue: resume fired (cf=%d)\n", sess->changed_format);
 		codec_ops->resume(sess);
 		sess->status = STATUS_RUNNING;
 		return 0;
 	}
+	if (sess->status == STATUS_NEEDS_RESUME &&
+	    q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
+		pr_info("buf_queue: NEEDS_RESUME but cf=%d son=%u — no resume\n",
+			sess->changed_format, sess->streamon_cap);
 
 	if (sess->status == STATUS_RUNNING ||
 	    sess->status == STATUS_NEEDS_RESUME ||
@@ -751,7 +756,7 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 			u32 len;
 			const u8 *data = codec_ops->eos_sequence(&len);
 
-			esparser_queue_eos(sess->core, data, len);
+			esparser_queue_eos(sess, data, len);
 		}
 		vdec_wait_inactive(sess);
 		codec_ops->drain(sess);
@@ -759,7 +764,7 @@ vdec_decoder_cmd(struct file *file, void *fh, struct v4l2_decoder_cmd *cmd)
 		u32 len;
 		const u8 *data = codec_ops->eos_sequence(&len);
 
-		esparser_queue_eos(sess->core, data, len);
+		esparser_queue_eos(sess, data, len);
 		vdec_wait_inactive(sess);
 	}
 

@@ -21,7 +21,7 @@ int esparser_power_up(struct amvdec_session *sess);
  * @data: EOS sequence
  * @len: length of EOS sequence
  */
-int esparser_queue_eos(struct amvdec_core *core, const u8 *data, u32 len);
+int esparser_queue_eos(struct amvdec_session *sess, const u8 *data, u32 len);
 
 /**
  * esparser_force_feed() - push the oldest ready src buffer ignoring

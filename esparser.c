@@ -11,6 +11,8 @@
 #include <linux/ioctl.h>
 #include <linux/list.h>
 #include <linux/module.h>
+#include <linux/delay.h>
+#include <linux/jiffies.h>
 #include <linux/reset.h>
 #include <linux/interrupt.h>
 #include <media/videobuf2-dma-contig.h>
@@ -267,12 +269,27 @@ static u32 esparser_vififo_get_free_space(struct amvdec_session *sess)
 	return sess->vififo_size - vififo_usage;
 }
 
-int esparser_queue_eos(struct amvdec_core *core, const u8 *data, u32 len)
+int esparser_queue_eos(struct amvdec_session *sess, const u8 *data, u32 len)
 {
+	struct amvdec_core *core = sess->core;
 	struct device *dev = core->dev;
 	void *eos_vaddr;
 	dma_addr_t eos_paddr;
-	int ret;
+	int ret, i;
+
+	/* The fetch engine blocks while the vififo is full, and a blocked
+	 * engine holds the shared PFIFO: arming EOS then deadlocks the
+	 * HEVC parser core mid-slice (starve signature: pcst mid-cmd,
+	 * lvl ~= vififo_size). Wait for space while the decoder drains.
+	 */
+	for (i = 0; i < 500; i++) {
+		if (esparser_vififo_get_free_space(sess) >= len + 16)
+			break;
+		msleep(10);
+	}
+	if (i == 500)
+		dev_warn(dev, "%s: vififo still full after 5s, arming anyway\n",
+			 __func__);
 
 	eos_vaddr = dma_alloc_coherent(dev, len + SEARCH_PATTERN_LEN,
 				       &eos_paddr, GFP_KERNEL);

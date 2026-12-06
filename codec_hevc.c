@@ -259,6 +259,7 @@ struct codec_hevc {
 	u32 poll_plcu;
 	u32 poll_shift;
 	int poll_stable;
+	int starve_n;
 	unsigned long kick_jiffies;
 	u32 lcu_progress;
 	u32 pic_start_rd;
@@ -1402,6 +1403,7 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	/* two-phase tracking: the next event is this slice's decode-done */
 	hevc->decode_pending = true;
 	hevc->poll_stable = 0;
+	hevc->starve_n = 0;
 	hevc->lcu_progress = 0;
 	hevc->kick_jiffies = jiffies;
 	hevc->kick_poll = hevc->poll_count;
@@ -1879,11 +1881,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x mpsr=%08x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 amvdec_read_dos(core, HEVC_MSP),
 			 amvdec_read_dos(core, 0xcc18),
+			 amvdec_read_dos(core, HEVC_MPSR),
 			 amvdec_read_dos(core, HEVC_SHIFT_STATUS),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT),
 			 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
@@ -1927,16 +1930,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		 * resumes on its own once data flows. NOT done.
 		 */
 		hevc->poll_stable = 0;
-		{
-			u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
-			u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
-			u32 lvl = wr >= rd ? wr - rd :
-				sess->vififo_size - (rd - wr);
-
-			esparser_refetch_region(sess,
-				sess->vififo_paddr + (rd - sess->vififo_paddr),
-				min_t(u32, lvl, 256 * SZ_1K));
-		}
+		/* MCU explicitly requests data (bit1): gentle re-command
+		 * only — no engine pokes (bus-hang hazard, see STARVE
+		 * path below).
+		 */
 		/* re-command the segment decode now that data can flow */
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
@@ -1945,10 +1942,42 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				      msecs_to_jiffies(5));
 		goto unlock;
 	}
+	/* Parser-core mid-command starvation is detected INSIDE the
+	 * settle path below (escalation), never earlier: pcst != END
+	 * is also true during perfectly healthy header parsing, and
+	 * poking the doorbell then derails preroll.
+	 */
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
 	    time_after(jiffies, hevc->kick_jiffies +
 			       msecs_to_jiffies(hevc_settle_ms)) &&
 	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
+		u32 mpc = amvdec_read_dos(core, 0xcc18);
+
+		if (mpc >= 0x6fe && mpc <= 0x701 && hevc->starve_n < 30) {
+			/* The MCU is asleep inside its parser-service
+			 * routine (mpc 0x6fe-0x701: the halt trio after
+			 * arming the parser body command), MPSR=1 but
+			 * idle-awaiting; the parser meanwhile waits for
+			 * the MCU's VLD pull — a cross-engine deadlock.
+			 * MAIN_REQ does not reach this sleep; ring the
+			 * MBOX0 doorbell (vendor error-path wake) and
+			 * re-command the decode.
+			 */
+			hevc->poll_stable = 0;
+			hevc->starve_n++;
+			dev_info(core->dev,
+				 "hevc-pol: STARVE n=%d mpc=%05x pcst=%08x\n",
+				 hevc->starve_n, mpc,
+				 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS));
+			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_CODED_SLICE_SEGMENT_DAT);
+			amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
+					 AMRISC_MAIN_REQ);
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(20));
+			goto unlock;
+		}
 		hevc->decode_pending = false;
 		hevc->recheck_n = 1;
 		hevc->recheck_ev = hevc->ev_seq;
@@ -1956,6 +1985,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		dev_info(core->dev, "hevc-pol: done st=%02x intr=%02x plcu=%08x shift=%08x\n",
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT));
+		/* The GXL uCode sometimes halts itself (writes MPSR=0)
+		 * at the end of its VLD service routine instead of
+		 * returning to the command loop. MAIN_REQ does not
+		 * restart a halted core — only MPSR=1 does.
+		 */
+		if (!(amvdec_read_dos(core, HEVC_MPSR) & 1)) {
+			dev_info(core->dev, "hevc-pol: MPSR=0 halted core, resuming\n");
+			amvdec_write_dos(core, HEVC_MPSR, 1);
+			udelay(50);
+		}
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
