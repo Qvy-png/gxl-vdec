@@ -1553,7 +1553,15 @@ static void codec_hevc_resume(struct amvdec_session *sess)
 {
 	struct codec_hevc *hevc = sess->priv;
 
+	/* Serialize with decode_poll/threaded_isr: resume mutates cur_frame,
+	 * the DPB lists and RPM-derived state that those contexts touch
+	 * under hevc->lock. Safe from lock-less callers only: the
+	 * amvdec_src_change direct-resume branch is unreachable from the
+	 * HEVC ISR (src_changed implies a size mismatch).
+	 */
+	mutex_lock(&hevc->lock);
 	if (codec_hevc_setup_buffers(sess, &hevc->common, hevc->is_10bit)) {
+		mutex_unlock(&hevc->lock);
 		amvdec_abort(sess);
 		return;
 	}
@@ -1565,6 +1573,7 @@ static void codec_hevc_resume(struct amvdec_session *sess)
 		sess->status = STATUS_NEEDS_RESUME;
 		sess->changed_format = 1;
 	}
+	mutex_unlock(&hevc->lock);
 }
 
 static void codec_hevc_decode_poll(struct work_struct *w)
@@ -2168,13 +2177,20 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 hevc->rpm_param.p.CUR_RPS[4], hevc->rpm_param.p.CUR_RPS[5],
 		 hevc->rpm_param.p.CUR_RPS[6], hevc->rpm_param.p.CUR_RPS[7]);
 	if (codec_hevc_process_rpm(hevc)) {
-		amvdec_src_change(sess, hevc->dst_width, hevc->dst_height, 16,
-				  hevc->is_10bit ? 10 : 8);
+		/* amvdec_src_change may call codec_hevc_resume inline
+		 * (direct-fit branch), and resume now takes hevc->lock —
+		 * release ours first to avoid self-deadlock.
+		 */
+		u32 dw = hevc->dst_width, dh = hevc->dst_height;
+		int bd = hevc->is_10bit ? 10 : 8;
+
+		mutex_unlock(&hevc->lock);
+		amvdec_src_change(sess, dw, dh, 16, bd);
 		/* Do not kick here: codec_hevc_resume issues the decode
 		 * command for this already-parsed slice once capture
 		 * buffers are queued.
 		 */
-		goto unlock;
+		return IRQ_HANDLED;
 	}
 
 	codec_hevc_process_segment_header(sess);
