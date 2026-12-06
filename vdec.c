@@ -106,10 +106,17 @@ disable_dos_parser:
 
 static void vdec_wait_inactive(struct amvdec_session *sess)
 {
-	/* We consider 50ms with no IRQ to be inactive. */
+	/* We consider 50ms with no IRQ to be inactive. Bound the wait:
+	 * a wedged/looping MCU must not hang process release forever
+	 */
+	unsigned long deadline = jiffies + msecs_to_jiffies(1000);
+
 	while (time_is_after_jiffies64(sess->last_irq_jiffies +
-				       msecs_to_jiffies(50)))
+				       msecs_to_jiffies(50))) {
 		msleep(25);
+		if (time_after(jiffies, deadline))
+			break;
+	}
 }
 
 static void vdec_poweroff(struct amvdec_session *sess)

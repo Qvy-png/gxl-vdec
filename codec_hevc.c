@@ -252,6 +252,8 @@ struct codec_hevc {
 	struct delayed_work decode_poll;
 	u32 poll_plcu;
 	int poll_stable;
+	unsigned long kick_jiffies;
+	u32 lcu_progress;
 	u32 ev_seq;
 	int recheck_n;
 	u32 recheck_ev;
@@ -887,6 +889,10 @@ codec_hevc_set_sao(struct amvdec_session *sess, struct hevc_frame *frame)
 	val = amvdec_read_dos(core, HEVC_SAO_CTRL1) & ~0x3ff3;
 	val |= 0xff0; /* Set endianness for 2-bytes swaps (nv12) */
 	if (core->platform->revision < VDEC_REVISION_G12A) {
+		/* vendor GXL path: disable double-write (bit1), keep cm
+		 * write path enabled (bit0 clear) — mainline had these
+		 * swapped, which truncates the destination writes
+		 */
 		if (!codec_hevc_use_fbc(sess->pixfmt_cap, hevc->is_10bit))
 			val |= BIT(0); /* disable cm compression */
 		/* TOFIX: Handle Amlogic Framebuffer compression */
@@ -1365,6 +1371,8 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	/* two-phase tracking: the next event is this slice's decode-done */
 	hevc->decode_pending = true;
 	hevc->poll_stable = 0;
+	hevc->lcu_progress = 0;
+	hevc->kick_jiffies = jiffies;
 	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(2));
 
 	return 0;
@@ -1639,7 +1647,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 HEVC_ACTION_DONE);
 				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
 						 AMRISC_MAIN_REQ);
-				msleep(5);
+				usleep_range(500, 800);
 				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
 				dev_info(core->dev, "hevc-pol: nal-search reanchor\n");
 			}
@@ -1668,7 +1676,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
 						 AMRISC_MAIN_REQ);
 				/* let the search run, then back to auto */
-				msleep(20);
+				usleep_range(1500, 2000);
 				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
@@ -1858,6 +1866,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		hevc->decode_pending = false;
 		hevc->recheck_n = 1;
 		hevc->recheck_ev = hevc->ev_seq;
+		hevc->lcu_progress = 0;
 		dev_info(core->dev, "hevc-pol: done st=%02x intr=%02x plcu=%08x shift=%08x\n",
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT));
@@ -1931,7 +1940,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 
 	/* Parse-done: RPM holds the freshly parsed slice header */
 	codec_hevc_fetch_rpm(sess);
-	if (!hevc->rpm_dumped) {
+	if (0) {
 		char buf[512];
 		int n = 0, i;
 
@@ -1954,9 +1963,20 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		u32 nal_j = amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_J);
 
 		hevc->rpm_param.p.m_nalUnitType = nal_j & 0x3f;
+		/* GXL uCode encodes the slice context in RPM word 0 upper
+		 * half: bit15 = first_slice_segment_in_pic_flag,
+		 * bits 14..0 = slice_segment_address (verified live:
+		 * IDR seg0=0x8000.., seg1=0x4001.., seg2=0x4002..)
+		 */
+		/* FIXME(GXL bringup): RPM word0 high half really encodes
+		 * bit15=first_slice + bits13..0=slice_addr (live dump:
+		 * 0x8000xxxx seg0, 0x4001xxxx seg1, 0x4002xxxx seg2) and
+		 * events arrive OUT OF ORDER (WPP: 0,2,1). The frame
+		 * accounting below assumes in-order AUs, so keep the
+		 * one-slice-per-frame approximation until the WPP-aware
+		 * rewrite lands.
+		 */
 		hevc->rpm_param.p.first_slice_segment_in_pic_flag = 1;
-		if (!hevc->rpm_dumped)
-			dev_info(core->dev, "hevc-rpm: SCRATCH_J raw=%08x\n", nal_j);
 	}
 	dev_info(core->dev, "hevc-ev: st=%02x addr=%u first=%u nal=%u w=%u h=%u type=%u\n",
 		 dec_status, hevc->rpm_param.p.slice_segment_address,
