@@ -254,6 +254,7 @@ struct codec_hevc {
 	int poll_stable;
 	unsigned long kick_jiffies;
 	u32 lcu_progress;
+	u32 pic_start_rd;
 	int kick_poll;
 	u32 ev_seq;
 	int recheck_n;
@@ -1327,6 +1328,10 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 		hevc->cur_frame = codec_hevc_prepare_new_frame(sess);
 		if (!hevc->cur_frame)
 			return -1;
+		/* vendor decode_idx_bak equivalent: remember where this
+		 * picture's data begins so recovery can rewind to it
+		 */
+		hevc->pic_start_rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
 	} else {
 		hevc->cur_frame->cur_slice_idx++;
 	}
@@ -1358,6 +1363,22 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	codec_hevc_set_mcrcc(sess);
 	codec_hevc_set_mpred(sess, hevc->cur_frame, hevc->col_frame);
 	codec_hevc_set_sao(sess, hevc->cur_frame);
+
+	/* vendor config_aux_buf is per-picture: the hardware decrements
+	 * AUX_DATA_SIZE as aux entries are consumed and a stale value
+	 * stalls the parser after the first picture. Re-arm it with the
+	 * freshly written aux size for this slice (prefix in high half,
+	 * suffix in low half, both >>4).
+	 */
+	{
+		u32 aux_used = amvdec_read_dos(core, HEVC_AUX_DATA_SIZE);
+
+		if (aux_used != (((SIZE_AUX) >> 4) << 16)) {
+			amvdec_write_dos(core, HEVC_AUX_ADR, hevc->aux_paddr);
+			amvdec_write_dos(core, HEVC_AUX_DATA_SIZE,
+					 (((SIZE_AUX) >> 4) << 16) | 0);
+		}
+	}
 
 	amvdec_write_dos_bits(core, HEVC_WAIT_FLAG, BIT(1));
 	dev_info(core->dev, "hevc-kick: intr=%02x st=%02x lvl=%08x q=%d\n",
@@ -1695,7 +1716,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * parser resumes at the live bitstream point,
 				 * not the start of the vififo.
 				 */
-				u32 saved_rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+				u32 saved_rd = hevc->pic_start_rd ?
+					hevc->pic_start_rd :
+					amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
 				u32 saved_wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
 
 				amvdec_write_dos(core, DOS_SW_RESET3,
@@ -1849,7 +1872,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x\n",
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 plcu, amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT),
@@ -1857,7 +1880,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			 amvdec_read_parser(core, 0x00),
 			 amvdec_read_dos(core, HEVC_SHIFT_CONTROL),
 			 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
-			 amvdec_read_dos(core, HEVC_STREAM_WR_PTR));
+			 amvdec_read_dos(core, HEVC_STREAM_WR_PTR),
+			 amvdec_read_dos(core, HEVC_MPRED_CURR_LCU),
+			 amvdec_read_dos(core, HEVC_PARSER_INT_STATUS),
+			 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+			 amvdec_read_dos(core, HEVC_PARSER_CORE_CONTROL),
+			 amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_1));
 	}
 
 	/*
@@ -1936,6 +1964,23 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		return IRQ_HANDLED;
 
 	mutex_lock(&hevc->lock);
+	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
+	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
+	 * Respond by feeding the esparser and re-commanding the decode.
+	 */
+	if (dec_status == 0x20 || dec_status == 0x24 || dec_status == 0x22) {
+		dev_info(core->dev_dec, "hevc-ev: BUFEMPTY st=%02x\n", dec_status);
+		esparser_force_feed(sess,
+				    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+		esparser_restart_search(sess,
+					amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+		amvdec_write_dos(core, HEVC_WAIT_FLAG,
+				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+				 HEVC_CODED_SLICE_SEGMENT_DAT);
+		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		goto unlock;
+	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
 	    dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT) {
 		dev_err(core->dev_dec, "Unrecognized dec_status: %08X\n",
