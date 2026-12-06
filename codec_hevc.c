@@ -1879,7 +1879,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
+		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 amvdec_read_dos(core, HEVC_MSP),
@@ -1895,7 +1895,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			 amvdec_read_dos(core, HEVC_PARSER_INT_STATUS),
 			 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
 			 amvdec_read_dos(core, HEVC_PARSER_CORE_CONTROL),
-			 amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_1));
+			 amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_1),
+			 amvdec_read_parser(core, 0x04),
+			 amvdec_read_parser(core, 0x08),
+			 amvdec_read_parser(core, 0x10),
+			 amvdec_read_parser(core, 0x18),
+			 amvdec_read_parser(core, 0x1c));
 	}
 
 	/*
