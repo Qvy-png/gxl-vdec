@@ -505,10 +505,10 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 		 */
 		sess->changed_format = amvdec_capture_fits(sess, width, height,
 							   dpb_size);
-		pr_info("src_change: NEEDS_RESUME fits=%d (son=%u w=%u h=%u num_dst=%u want %ux%u)\n",
+		pr_info("src_change: NEEDS_RESUME fits=%d (son=%u w=%u h=%u num_dst=%u want %ux%u fifo=%pad+%u)\n",
 			sess->changed_format, sess->streamon_cap,
 			sess->width, sess->height, sess->num_dst_bufs,
-			width, height);
+			width, height, &sess->vififo_paddr, sess->vififo_size);
 	}
 
 	sess->width = width;

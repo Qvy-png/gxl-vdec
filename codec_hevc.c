@@ -51,6 +51,23 @@ MODULE_PARM_DESC(hevc_settle_ms, "min ms after 5-kick before silent decode-done 
 
 #define AMRISC_MAIN_REQ		 0x04
 
+/*
+ * The GXL uCode sometimes exits its VLD service by writing MPSR=0 (deep
+ * halt at mpc~0x6ff/0x1eb). A halted core ignores MAIN_REQ entirely —
+ * only MPSR=1 restarts it. Every command kick must therefore ensure the
+ * core is running before ringing the mailbox request.
+ */
+static void hevc_mcu_kick(struct amvdec_core *core)
+{
+	if (!(amvdec_read_dos(core, HEVC_MPSR) & 1)) {
+		pr_info_ratelimited("hevc: MPSR deep-halt wake\n");
+		amvdec_write_dos(core, HEVC_MPSR, 1);
+		udelay(100);
+	}
+	amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+}
+
+
 /* HEVC Constants */
 #define MAX_REF_PIC_NUM		24
 #define MAX_REF_ACTIVE		16
@@ -539,6 +556,8 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 		if (tmp->referenced || tmp->show)
 			continue;
 
+		dev_info(sess->core->dev, "DPB: -poc %u (n=%u)\n",
+			 tmp->poc, hevc->frames_num);
 		list_del(&tmp->list);
 		kfree(tmp);
 	}
@@ -784,6 +803,9 @@ codec_hevc_prepare_new_frame(struct amvdec_session *sess)
 
 	list_add_tail(&new_frame->list, &hevc->ref_frames_list);
 	hevc->frames_num++;
+	dev_info(core->dev, "DPB: +poc %u vbuf %u reorder %u (n=%u)\n",
+		 new_frame->poc, new_frame->vbuf->vb2_buf.index,
+		 new_frame->num_reorder_pic, hevc->frames_num);
 
 	return new_frame;
 }
@@ -1185,8 +1207,12 @@ static void codec_hevc_set_ref_list(struct amvdec_session *sess,
 		ref_frame = codec_hevc_get_frame_by_poc(hevc, ref_poc_list[i]);
 
 		if (!ref_frame) {
-			dev_warn(core->dev, "Couldn't find ref. frame %u\n",
-				ref_poc_list[i]);
+			struct hevc_frame *d;
+			dev_warn(core->dev, "Couldn't find ref. frame %u — DPB:",
+				 ref_poc_list[i]);
+			list_for_each_entry(d, &hevc->ref_frames_list, list)
+				dev_warn(core->dev, "  poc=%u ref=%u show=%u",
+					 d->poc, d->referenced, d->show);
 			continue;
 		}
 
@@ -1398,7 +1424,7 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 			 HEVC_CODED_SLICE_SEGMENT_DAT);
 
 	/* Interrupt the firmware's processor */
-	amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+	hevc_mcu_kick(core);
 
 	/* two-phase tracking: the next event is this slice's decode-done */
 	hevc->decode_pending = true;
@@ -1593,8 +1619,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 			}
 			if (hevc->recheck_n == 2) {
 				/* vendor error path rings MBOX0 to wake the
@@ -1679,8 +1704,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 (0 << 4) | 0x1);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 				usleep_range(500, 800);
 				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
 				dev_info(core->dev, "hevc-pol: nal-search reanchor\n");
@@ -1694,8 +1718,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 */
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 0xf0);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 			}
 			if (hevc->recheck_n == 35) {
 				/* vendor manual-NAL-search escape: switch
@@ -1707,15 +1730,13 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 (1 << 4) | 0x1);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 				/* let the search run, then back to auto */
 				usleep_range(1500, 2000);
 				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 			}
 			if (hevc->recheck_n == 25) {
 				/* vendor vh265_recover: hardware-reset the
@@ -1834,8 +1855,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 			}
 			if (hevc->recheck_n == 20) {
 				/* vendor amhevc_stop + restart: halt the
@@ -1848,16 +1868,14 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 hevc->workspace_paddr + LMEM_OFFSET);
 				amvdec_write_dos(core, HEVC_RPM_BUFFER,
 						 hevc->workspace_paddr + RPM_OFFSET);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 				amvdec_write_dos(core, HEVC_MPSR, 1);
 				udelay(100);
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX1_CLR_REG, 1);
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
+				hevc_mcu_kick(core);
 			}
 			amvdec_write_dos(core, HEVC_WAIT_FLAG,
 					 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
@@ -1865,8 +1883,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					 hevc->recheck_n < 20 ?
 					 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT :
 					 HEVC_ACTION_DONE);
-			amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-					 AMRISC_MAIN_REQ);
+			hevc_mcu_kick(core);
 			hevc->recheck_ev = hevc->ev_seq;
 			hevc->recheck_n++;
 			schedule_delayed_work(&hevc->decode_poll,
@@ -1920,7 +1937,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		hevc_mcu_kick(core);
 		goto unlock;
 	}
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) &&
@@ -1937,7 +1954,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		/* re-command the segment decode now that data can flow */
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
-		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		hevc_mcu_kick(core);
 		schedule_delayed_work(&hevc->decode_poll,
 				      msecs_to_jiffies(5));
 		goto unlock;
@@ -1972,8 +1989,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 					 HEVC_CODED_SLICE_SEGMENT_DAT);
-			amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-					 AMRISC_MAIN_REQ);
+			hevc_mcu_kick(core);
 			schedule_delayed_work(&hevc->decode_poll,
 					      msecs_to_jiffies(20));
 			goto unlock;
@@ -1999,7 +2015,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		hevc_mcu_kick(core);
 		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 		goto unlock;
 	}
@@ -2042,7 +2058,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
-		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		hevc_mcu_kick(core);
 		goto unlock;
 	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
@@ -2070,7 +2086,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 			 dec_status);
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		amvdec_write_dos(core, HEVC_MCPU_INTR_REQ, AMRISC_MAIN_REQ);
+		hevc_mcu_kick(core);
 		goto unlock;
 	}
 
