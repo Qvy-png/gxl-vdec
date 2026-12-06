@@ -1316,8 +1316,10 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	union rpm_param *param = &hevc->rpm_param;
 	u32 slice_segment_address = param->p.slice_segment_address;
 
-	/* First slice: new frame */
-	if (slice_segment_address == 0) {
+	/* New picture on first-slice flag (WPP: segments may arrive
+	 * out of order, so the flag — not the address — is the boundary)
+	 */
+	if (param->p.first_slice_segment_in_pic_flag || !hevc->cur_frame) {
 		codec_hevc_update_referenced(hevc);
 		codec_hevc_show_frames(sess);
 
@@ -1914,12 +1916,6 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	sess->keyframe_found = 1;
 	hevc->ev_seq++;
 
-	/* one parsed AU = one esparser buffer consumed; keep the flow
-	 * counter honest so EOS drain (queued<=1) can trigger
-	 */
-	if (atomic_read(&sess->esparser_queued_bufs) > 0)
-		atomic_dec(&sess->esparser_queued_bufs);
-
 	/* Decode-done: we had commanded a slice decode (5-kick). Output
 	 * bookkeeping happens on the next parse event (addr==0 boundary),
 	 * same as the vendor driver. Command the MCU to parse the next
@@ -1968,17 +1964,40 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 * bits 14..0 = slice_segment_address (verified live:
 		 * IDR seg0=0x8000.., seg1=0x4001.., seg2=0x4002..)
 		 */
-		/* FIXME(GXL bringup): RPM word0 high half really encodes
-		 * bit15=first_slice + bits13..0=slice_addr (live dump:
-		 * 0x8000xxxx seg0, 0x4001xxxx seg1, 0x4002xxxx seg2) and
-		 * events arrive OUT OF ORDER (WPP: 0,2,1). The frame
-		 * accounting below assumes in-order AUs, so keep the
-		 * one-slice-per-frame approximation until the WPP-aware
-		 * rewrite lands.
+		/* GXL RPM word0 high half: bit15 = first_slice_segment_in_pic,
+		 * bits13..0 = slice_segment_address (live-verified:
+		 * 0x8000xxxx seg0, 0x4001xxxx seg1, 0x4002xxxx seg2).
+		 * Events arrive out of order under WPP (0,2,1).
 		 */
-		hevc->rpm_param.p.first_slice_segment_in_pic_flag = 1;
+		{
+			__le32 *rw = (void *)hevc->rpm_param.l.data;
+			u32 w0 = le32_to_cpu(rw[0]);
+
+			u32 addr = (w0 >> 16) & 0x3fff;
+
+			/* sanity: a real slice addr is small; garbage
+			 * (stale RPM read during ladder re-kicks, e.g.
+			 * 0x3ffd) must NOT be treated as continuation
+			 * slice or the frame accounting desyncs
+			 */
+			if (addr > 8) {
+				hevc->rpm_param.p.first_slice_segment_in_pic_flag = 1;
+				hevc->rpm_param.p.slice_segment_address = 0;
+			} else {
+				hevc->rpm_param.p.first_slice_segment_in_pic_flag =
+					(w0 >> 31) & 1;
+				hevc->rpm_param.p.slice_segment_address = addr;
+			}
+		}
 	}
-	dev_info(core->dev, "hevc-ev: st=%02x addr=%u first=%u nal=%u w=%u h=%u type=%u\n",
+	/* one parsed AU = one esparser buffer consumed; count only
+	 * first-slice events so multi-slice AUs don't over-decrement
+	 */
+	if (hevc->rpm_param.p.first_slice_segment_in_pic_flag &&
+	    atomic_read(&sess->esparser_queued_bufs) > 0)
+		atomic_dec(&sess->esparser_queued_bufs);
+
+		dev_info(core->dev, "hevc-ev: st=%02x addr=%u first=%u nal=%u w=%u h=%u type=%u\n",
 		 dec_status, hevc->rpm_param.p.slice_segment_address,
 		 hevc->rpm_param.p.first_slice_segment_in_pic_flag,
 		 hevc->rpm_param.p.m_nalUnitType,
