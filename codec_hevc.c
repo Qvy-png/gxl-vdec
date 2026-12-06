@@ -2023,11 +2023,10 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 
 	/* Parse-done: RPM holds the freshly parsed slice header */
 	codec_hevc_fetch_rpm(sess);
-	if (0) {
+	if (hevc->ev_seq <= 6) {
 		char buf[512];
 		int n = 0, i;
 
-		hevc->rpm_dumped = 1;
 		for (i = 0; i < 0x40 && n < sizeof(buf) - 8; i += 8)
 			n += scnprintf(buf + n, sizeof(buf) - n,
 				       "%04x:%04x %04x %04x %04x %04x %04x %04x %04x\n",
@@ -2035,7 +2034,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 				       hevc->rpm_param.l.data[i+2], hevc->rpm_param.l.data[i+3],
 				       hevc->rpm_param.l.data[i+4], hevc->rpm_param.l.data[i+5],
 				       hevc->rpm_param.l.data[i+6], hevc->rpm_param.l.data[i+7]);
-		dev_info(core->dev, "hevc-rpm raw:\n%s", buf);
+		dev_info(core->dev, "hevc-rpm raw ev=%d:\n%s", hevc->ev_seq, buf);
 	}
 	/* Parse-done: RPM holds the freshly parsed slice header.
 	 * The GXL uCode does not fill m_nalUnitType/first_slice in the

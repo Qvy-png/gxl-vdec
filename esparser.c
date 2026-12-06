@@ -232,7 +232,15 @@ esparser_write_data(struct amvdec_core *core, dma_addr_t addr, u32 size)
 			    (size + SEARCH_PATTERN_LEN));
 
 	search_done = 0;
-	return wait_event_interruptible_timeout(wq, search_done, (HZ / 5));
+	{
+		long ret = wait_event_interruptible_timeout(wq, search_done,
+							   (HZ / 5));
+
+		if (ret == 0)
+			pr_info_ratelimited("esparser: search timeout (size=%u)\n",
+					    size);
+		return ret;
+	}
 }
 
 static u32 esparser_vififo_get_free_space(struct amvdec_session *sess)
@@ -323,14 +331,11 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 
 		if (esparser_vififo_get_free_space(sess) < payload_size)
 			return -EAGAIN;
+
 		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
 		    atomic_read(&sess->esparser_queued_bufs) > 4)
-			return -EAGAIN;	/* keep the parser search frontier
-					 * ahead of the MCU, never behind:
-					 * a completed full-stream search
-					 * leaves no live frontier and the
-					 * HEVC parser idles (pcst=fc000000)
-					 */
+			return -EAGAIN;
+
 		if (sess->fmt_out->pixfmt != V4L2_PIX_FMT_HEVC &&
 		    atomic_read(&sess->esparser_queued_bufs) >= num_dst_bufs)
 			return -EAGAIN;
