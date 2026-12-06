@@ -240,6 +240,7 @@ struct codec_hevc {
 
 	/* DEC_STATUS latched in hardirq context (vendor timing) */
 	u32 isr_dec_status;
+	u32 isr_mb1, isr_mb0;
 
 	struct amvdec_session *sess;
 
@@ -1871,10 +1872,6 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 
 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
-	if (amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT) != hevc->poll_shift) {
-		hevc->poll_shift = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
-		hevc->poll_stable = 0;
-	}
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
 		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
@@ -1936,7 +1933,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		goto unlock;
 	}
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
-	    time_after(jiffies, hevc->kick_jiffies + msecs_to_jiffies(10)) &&
+	    time_after(jiffies, hevc->kick_jiffies + msecs_to_jiffies(150)) &&
 	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
 		hevc->decode_pending = false;
 		hevc->recheck_n = 1;
@@ -2136,8 +2133,16 @@ static irqreturn_t codec_hevc_isr(struct amvdec_session *sess)
 	 * the uCode may overwrite SCRATCH_0 before the threaded handler runs.
 	 */
 	if (hevc) {
+		u32 mb1 = amvdec_read_dos(sess->core, HEVC_ASSIST_MBOX1_IRQ_REG);
+		u32 mb0 = amvdec_read_dos(sess->core, HEVC_ASSIST_MBOX0_IRQ_REG);
+
+		hevc->isr_mb1 = mb1; hevc->isr_mb0 = mb0;
 		hevc->isr_dec_status = amvdec_read_dos(sess->core,
 						      HEVC_DEC_STATUS_REG);
+		if (hevc->ev_seq < 40)
+			dev_info(sess->core->dev,
+				 "hevc-isr: mb1=%u mb0=%u dst=%02x\n",
+				 mb1, mb0, hevc->isr_dec_status);
 		/* The GXL uCode does not clear its mailbox after signalling;
 		 * the IRQs are edge-triggered, so a pending mailbox would
 		 * swallow every subsequent event. Clear both mailboxes so
