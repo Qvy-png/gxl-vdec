@@ -2056,6 +2056,8 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 			 * 0x3ffd) must NOT be treated as continuation
 			 * slice or the frame accounting desyncs
 			 */
+			dev_info(core->dev, "hevc-rpm: ev=%d w0=%08x SJ=%08x\n",
+				 hevc->ev_seq, w0, nal_j);
 			if (addr > 8) {
 				hevc->rpm_param.p.first_slice_segment_in_pic_flag = 1;
 				hevc->rpm_param.p.slice_segment_address = 0;
