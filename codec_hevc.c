@@ -1553,15 +1553,13 @@ static void codec_hevc_resume(struct amvdec_session *sess)
 {
 	struct codec_hevc *hevc = sess->priv;
 
-	/* Serialize with decode_poll/threaded_isr: resume mutates cur_frame,
-	 * the DPB lists and RPM-derived state that those contexts touch
-	 * under hevc->lock. Safe from lock-less callers only: the
-	 * amvdec_src_change direct-resume branch is unreachable from the
-	 * HEVC ISR (src_changed implies a size mismatch).
+	/* Runs WITHOUT hevc->lock: called from buf_queue (vdec context)
+	 * and from amvdec_src_change's direct-fit branch. Do not add a
+	 * lock/unlock pair here without auditing callers — an earlier
+	 * orphan unlock from exactly that corrupted the mutex and
+	 * deadlocked every teardown.
 	 */
-	mutex_lock(&hevc->lock);
 	if (codec_hevc_setup_buffers(sess, &hevc->common, hevc->is_10bit)) {
-		mutex_unlock(&hevc->lock);
 		amvdec_abort(sess);
 		return;
 	}
@@ -1573,7 +1571,6 @@ static void codec_hevc_resume(struct amvdec_session *sess)
 		sess->status = STATUS_NEEDS_RESUME;
 		sess->changed_format = 1;
 	}
-	mutex_unlock(&hevc->lock);
 }
 
 static void codec_hevc_decode_poll(struct work_struct *w)
@@ -2059,10 +2056,14 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	 */
 	if (dec_status == 0x20 || dec_status == 0x24 || dec_status == 0x22) {
 		dev_info(core->dev_dec, "hevc-ev: BUFEMPTY st=%02x\n", dec_status);
-		esparser_force_feed(sess,
-				    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
-		esparser_restart_search(sess,
-					amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+		/* Never run the blocking esparser feed here: we hold
+		 * hevc->lock and esparser_write_data waits up to 200 ms
+		 * per attempt — under a BUFEMPTY storm that starves the
+		 * whole teardown path (gst/decode_poll/esparser work all
+		 * pile up behind our mutex). Defer the feed to process
+		 * context and only re-command the decode inline.
+		 */
+		schedule_work(&sess->esparser_queue_work);
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
