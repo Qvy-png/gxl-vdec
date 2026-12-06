@@ -41,6 +41,16 @@ void esparser_force_feed(struct amvdec_session *sess, u32 stream_rd_ptr);
 void esparser_restart_search(struct amvdec_session *sess, u32 stream_rd_ptr);
 
 /**
+ * esparser_refetch_region() - re-issue a PFIFO fetch over live vififo data
+ *
+ * @sess: decoder session
+ * @addr: DMA address of the region start (vififo + rd offset)
+ * @size: bytes remaining to deliver
+ */
+void esparser_refetch_region(struct amvdec_session *sess,
+			     dma_addr_t addr, u32 size);
+
+/**
  * esparser_queue_all_src() - work handler that writes as many src buffers
  * as possible to the ESPARSER
  *

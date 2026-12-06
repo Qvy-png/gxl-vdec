@@ -324,8 +324,13 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 		if (esparser_vififo_get_free_space(sess) < payload_size)
 			return -EAGAIN;
 		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
-		    atomic_read(&sess->esparser_queued_bufs) > 32)
-			return -EAGAIN;	/* generous cap; starve handler is the safety net */
+		    atomic_read(&sess->esparser_queued_bufs) > 4)
+			return -EAGAIN;	/* keep the parser search frontier
+					 * ahead of the MCU, never behind:
+					 * a completed full-stream search
+					 * leaves no live frontier and the
+					 * HEVC parser idles (pcst=fc000000)
+					 */
 		if (sess->fmt_out->pixfmt != V4L2_PIX_FMT_HEVC &&
 		    atomic_read(&sess->esparser_queued_bufs) >= num_dst_bufs)
 			return -EAGAIN;
@@ -402,6 +407,31 @@ void esparser_queue_all_src(struct work_struct *work)
 			break;
 	}
 	mutex_unlock(&sess->lock);
+}
+
+/* Re-issue a fetch over the live vififo region so the PFIFO refills:
+ * the search engine can halt with the fetch idle (fl=0) while the HEVC
+ * parser still awaits slice bytes; FETCH over [rd, rd+len) restarts
+ * delivery exactly like esparser_write_data does for new src buffers.
+ */
+void esparser_refetch_region(struct amvdec_session *sess,
+			     dma_addr_t addr, u32 size)
+{
+	struct amvdec_core *core = sess->core;
+
+	if (!size || size > sess->vififo_size)
+		return;
+	amvdec_write_parser(core, PFIFO_RD_PTR, 0);
+	amvdec_write_parser(core, PFIFO_WR_PTR, 0);
+	amvdec_write_parser(core, PARSER_CONTROL,
+			    ES_WRITE | ES_PARSER_START | ES_SEARCH |
+			    (size << ES_PACK_SIZE_BIT));
+	amvdec_write_parser(core, PARSER_FETCH_ADDR, addr);
+	amvdec_write_parser(core, PARSER_FETCH_CMD,
+			    (7 << FETCH_ENDIAN_BIT) |
+			    (size + SEARCH_PATTERN_LEN));
+	dev_info(core->dev, "esparser: refetch addr=%pad size=%u\n",
+		 &addr, size);
 }
 
 /* Restart a halted esparser search: rewind RP to the MCU's live stream

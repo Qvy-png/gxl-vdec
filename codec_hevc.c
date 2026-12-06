@@ -251,6 +251,7 @@ struct codec_hevc {
 	int rpm_dumped;
 	struct delayed_work decode_poll;
 	u32 poll_plcu;
+	u32 poll_shift;
 	int poll_stable;
 	unsigned long kick_jiffies;
 	u32 lcu_progress;
@@ -1870,6 +1871,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 
 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
+	if (amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT) != hevc->poll_shift) {
+		hevc->poll_shift = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
+		hevc->poll_stable = 0;
+	}
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
 		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x\n",
@@ -1912,8 +1917,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		 * resumes on its own once data flows. NOT done.
 		 */
 		hevc->poll_stable = 0;
-		esparser_restart_search(sess,
-					amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+		{
+			u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+			u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
+			u32 lvl = wr >= rd ? wr - rd :
+				sess->vififo_size - (rd - wr);
+
+			esparser_refetch_region(sess,
+				sess->vififo_paddr + (rd - sess->vififo_paddr),
+				min_t(u32, lvl, 256 * SZ_1K));
+		}
 		/* re-command the segment decode now that data can flow */
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
@@ -1923,6 +1936,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		goto unlock;
 	}
 	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
+	    time_after(jiffies, hevc->kick_jiffies + msecs_to_jiffies(10)) &&
 	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
 		hevc->decode_pending = false;
 		hevc->recheck_n = 1;
