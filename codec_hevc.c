@@ -620,6 +620,10 @@ static int codec_hevc_start(struct amvdec_session *sess)
 			 (3 << 6) | BIT(5) | BIT(2) | BIT(0));
 	amvdec_write_dos(core, HEVC_CABAC_CONTROL, 1);
 	amvdec_write_dos(core, HEVC_PARSER_CORE_CONTROL, 1);
+	/* vendor hevc_dos_init: this write kicks the HEVC parser engine
+	 * into life; mainline omits it and the parser dies mid-stream
+	 */
+	amvdec_write_dos(core, HEVC_PARSER_VERSION, 0x5a5a55aa);
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, 0);
 
 	amvdec_write_dos(core, HEVC_IQIT_SCALELUT_WR_ADDR, 0);
@@ -1515,7 +1519,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 
 			if (hevc->recheck_n % 10 == 1)
 				dev_info(core->dev,
-					 "hevc-pol: retry %d st=%02x intr=%02x wr=%08x rd=%08x lvl=%08x q=%d pf=%08x/%08x pc=%08x usage=%d srcq=%d\n",
+					 "hevc-pol: retry %d st=%02x intr=%02x wr=%08x rd=%08x lvl=%08x q=%d pf=%08x/%08x pc=%08x usage=%d srcq=%d fl=%08x pm=%08x ps=%08x\n",
 					 hevc->recheck_n, st_r,
 					 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 					 amvdec_read_dos(core, HEVC_STREAM_WR_PTR),
@@ -1526,7 +1530,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					 amvdec_read_parser(core, 0x1c),
 					 amvdec_read_parser(core, 0x00),
 					 sess->fmt_out->vdec_ops->vififo_level(sess),
-					 v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx));
+					 v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx),
+					 amvdec_read_parser(core, 0x10),
+					 amvdec_read_parser(core, 0x60),
+					 amvdec_read_parser(core, 0xc0));
 			if (hevc->recheck_n > 100) {
 				/* unrecoverable wedge: fail the session
 				 * cleanly instead of spinning
@@ -1537,10 +1544,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			}
 			if (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) {
 				/* MCU awaiting parser data (AMRISC_PARSER_REQ):
-				 * force-feed past the flow-control gates
+				 * force-feed past the flow-control gates,
+				 * then re-ask the MCU to parse
 				 */
 				esparser_force_feed(sess,
 						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
+						 AMRISC_MAIN_REQ);
 			}
 			if (hevc->recheck_n == 8) {
 				/* DPB may be wedged: force-output every
@@ -1560,6 +1572,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					f->referenced = 0;
 				}
 				dev_info(core->dev, "hevc-pol: dpb flush\n");
+			}
+			if (hevc->recheck_n == 3) {
+				/* esparser search engine halted (pc bit0
+				 * clear, fetch idle) while MCU waits for
+				 * the next start code: restart the search
+				 * unconditionally at the live rd position
+				 */
+				esparser_force_feed(sess,
+						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 			}
 			if (hevc->recheck_n == 5) {
 				/* MCU awaiting parser feed (INTR bit1):
@@ -1587,37 +1608,6 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 amvdec_read_dos(core, HEVC_STREAM_FIFO_CTL) |
 						 BIT(29));
 			}
-			if (hevc->recheck_n == 12) {
-				/* parser search is wedged (MCU waits on
-				 * bit1 with data present): run a manual
-				 * NAL search to re-prime the start-code
-				 * state machine at the current position
-				 */
-				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
-				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-						 HEVC_ACTION_DONE);
-				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
-						 AMRISC_MAIN_REQ);
-				msleep(10);
-				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
-			}
-			if (hevc->recheck_n == 15) {
-				/* vendor amhevc_stop: fully stop the stream
-				 * fetch engine (both manual-rd and fetch
-				 * enable bits), then restart it to clear a
-				 * latched stream-empty condition
-				 */
-				u32 sc = amvdec_read_dos(core, HEVC_STREAM_CONTROL);
-
-				amvdec_write_dos(core, HEVC_STREAM_CONTROL,
-						 sc & ~(BIT(3) | BIT(0)));
-				udelay(50);
-				amvdec_write_dos(core, HEVC_STREAM_CONTROL,
-						 sc | BIT(3) | BIT(0));
-				amvdec_write_dos(core, HEVC_SHIFT_STATUS,
-						 amvdec_read_dos(core, HEVC_SHIFT_STATUS) |
-						 BIT(1) | BIT(0));
-			}
 			if (hevc->recheck_n == 30) {
 				/* safe stream-end marker: ask the esparser
 				 * to append its padded start code by
@@ -1626,7 +1616,25 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 */
 				schedule_work(&sess->esparser_queue_work);
 			}
-			if (hevc->recheck_n >= 60 && (hevc->recheck_n - 60) % 10 == 0) {
+			if (hevc->recheck_n == 40) {
+				/* Parser search stalled (MCU sits at the
+				 * stream end with the whole clip in the
+				 * vififo): issue a vendor manual NAL
+				 * search with skip-0 to re-anchor at the
+				 * next start code, then resume auto mode.
+				 */
+				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
+				amvdec_write_dos(core, NAL_SEARCH_CTL,
+						 (0 << 4) | 0x1);
+				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+						 HEVC_ACTION_DONE);
+				amvdec_write_dos(core, HEVC_MCPU_INTR_REQ,
+						 AMRISC_MAIN_REQ);
+				msleep(5);
+				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+				dev_info(core->dev, "hevc-pol: nal-search reanchor\n");
+			}
+			if (hevc->recheck_n >= 45 && (hevc->recheck_n - 45) % 10 == 0) {
 				/* vendor DISCARD_NAL escape: tell the uCode
 				 * to throw away the current NAL and search
 				 * on — the wedge is a firmware-hostile slice.
@@ -1673,6 +1681,33 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 BIT(11));
 				udelay(200);
 				amvdec_write_dos(core, DOS_SW_RESET3, 0);
+				/* SW_RESET3 clears the whole HEVC block:
+				 * re-run the parser-engine init the vendor
+				 * does in hevc_dos_init, or the MCU reads
+				 * raw bytes with no slice handoff
+				 */
+				amvdec_write_dos(core, HEVC_SHIFT_CONTROL,
+						 (3 << 6) | BIT(5) | BIT(2) | BIT(0));
+				amvdec_write_dos(core, HEVC_CABAC_CONTROL, 1);
+				amvdec_write_dos(core, HEVC_PARSER_CORE_CONTROL, 1);
+				amvdec_write_dos(core, HEVC_PARSER_VERSION,
+						 0x5a5a55aa);
+				amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE, BIT(16));
+				{
+					int ci;
+
+					for (ci = 0; ci < ARRAY_SIZE(vdec_hevc_parser_cmd); ++ci)
+						amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE,
+								 vdec_hevc_parser_cmd[ci]);
+				}
+				amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_0,
+						 PARSER_CMD_SKIP_CFG_0);
+				amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_1,
+						 PARSER_CMD_SKIP_CFG_1);
+				amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_2,
+						 PARSER_CMD_SKIP_CFG_2);
+				amvdec_write_dos(core, HEVC_PARSER_IF_CONTROL,
+						 BIT(5) | BIT(2) | BIT(0));
 				amvdec_write_dos(core, HEVC_STREAM_START_ADDR,
 						 sess->vififo_paddr);
 				amvdec_write_dos(core, HEVC_STREAM_END_ADDR,
