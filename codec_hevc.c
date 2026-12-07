@@ -247,6 +247,13 @@ struct hevc_frame {
 
 	int referenced;
 	int show;
+	int output_mark;	/* vendor PIC output_mark: set on prepare,
+				 * cleared on real output or explicit drop.
+				 * A frame may NEVER be freed while set,
+				 * no matter what the RPS says — early-B
+				 * pictures lose their refs before display
+				 * otherwise (deterministic wall @24).
+				 */
 	int unrefer_gen;	/* pic_gen when update_referenced last cleared
 				 * referenced; -1 while referenced. Freed only
 				 * one full picture later (vendor frees lazily;
@@ -588,6 +595,7 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 					   V4L2_FIELD_NONE, false);
 
 		tmp->show = 0;
+		tmp->output_mark = 0;
 		hevc->frames_num--;
 		hevc->out_hold = 0;
 		hevc->out_jiffies = 0;
@@ -595,7 +603,7 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 
 	/* clean output frame buffer */
 	list_for_each_entry_safe(tmp, n, &hevc->ref_frames_list, list) {
-		if (tmp->referenced || tmp->show)
+		if (tmp->referenced || tmp->show || tmp->output_mark)
 			continue;
 		/* grace: keep one extra picture; a later-decoded pic in
 		 * decode order may still list this poc in its RPS
@@ -899,6 +907,7 @@ codec_hevc_prepare_new_frame(struct amvdec_session *sess)
 
 	new_frame->vbuf = vbuf;
 	new_frame->referenced = 1;
+	new_frame->output_mark = 1;
 	new_frame->unrefer_gen = -1;
 	new_frame->show = 1;
 	hevc->pic_gen++;
@@ -1861,6 +1870,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 										   V4L2_FIELD_NONE,
 										   false);
 							ff->show = 0;
+							ff->output_mark = 0;
 						}
 						if (!ff->referenced) {
 							list_del(&ff->list);

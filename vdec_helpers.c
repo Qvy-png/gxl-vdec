@@ -492,10 +492,17 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 	    sess->width == width &&
 	    sess->height == height &&
 	    dpb_size <= sess->num_dst_bufs) {
-		pr_info("src_change: direct resume (cap %ux%u dpb%u n%u)\n",
+		pr_info("src_change: direct resume DEFERRED (cap %ux%u dpb%u n%u)\n",
 			sess->width, sess->height, dpb_size,
 			sess->num_dst_bufs);
-		sess->fmt_out->codec_ops->resume(sess);
+		/* NEVER resume inline from the ISR thread: resume ->
+		 * setup_buffers can block (CMA/DMA ops) while we hold
+		 * hevc->lock -> permanent deadlock (owner print proved
+		 * irq/47-vdec sleeping on the lock). Defer to the
+		 * buf_queue path via the NEEDS_RESUME state instead.
+		 */
+		sess->status = STATUS_NEEDS_RESUME;
+		sess->changed_format = 1;
 	} else {
 		sess->status = STATUS_NEEDS_RESUME;
 		/*
