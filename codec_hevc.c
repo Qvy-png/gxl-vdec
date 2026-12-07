@@ -1552,6 +1552,15 @@ static int codec_hevc_process_rpm(struct codec_hevc *hevc)
 	u32 lcu_size;
 	u32 is_10bit = 0;
 
+	dev_info(hevc->sess->core->dev,
+		 "hevc-rpm2: nal=%u type=%u addr=%u first=%u POClsb=%u lsb4=%u rps=%04x %04x %04x l0=%u l1=%u\n",
+		 param->p.m_nalUnitType, param->p.slice_type,
+		 param->p.slice_segment_address,
+		 param->p.first_slice_segment_in_pic_flag,
+		 param->p.POClsb, param->p.log2_max_pic_order_cnt_lsb_minus4,
+		 param->p.CUR_RPS[0], param->p.CUR_RPS[1], param->p.CUR_RPS[2],
+		 param->p.num_ref_idx_l0_active, param->p.num_ref_idx_l1_active);
+
 	if (param->p.slice_segment_address	||
 	    !param->p.pic_width_in_luma_samples	||
 	    !param->p.pic_height_in_luma_samples)
@@ -1783,6 +1792,35 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					sess->esparser_force_pending = 1;
 					schedule_work(&sess->esparser_queue_work);
 				}
+				/* Tail of stream reached with everything
+				 * fed: DPB holds pictures awaiting a
+				 * next-picture boundary that never comes
+				 * (garbage reorder window). Flush them so
+				 * capture bufs recycle and q unwedges.
+				 */
+				if (lvl_now < SZ_1K && srcq_n == 0 &&
+				    hevc->frames_num > 0) {
+					struct hevc_frame *ff, *ffn;
+
+					dev_info(core->dev, "hevc-pol: tail flush dpb=%u\n",
+						 hevc->frames_num);
+					list_for_each_entry_safe(ff, ffn,
+								 &hevc->ref_frames_list, list) {
+						if (ff->vbuf && ff->show) {
+							amvdec_dst_buf_done_offset(sess, ff->vbuf,
+										   ff->offset,
+										   V4L2_FIELD_NONE,
+										   false);
+							ff->show = 0;
+						}
+						if (!ff->referenced) {
+							list_del(&ff->list);
+							kfree(ff);
+							hevc->frames_num--;
+						}
+					}
+					schedule_work(&sess->esparser_queue_work);
+				}
 				if (lvl_now < 64 * SZ_1K && srcq_n > 0 &&
 				    atomic_read(&sess->esparser_queued_bufs) > (int)srcq_n + 8) {
 					atomic_set(&sess->esparser_queued_bufs, (int)srcq_n);
@@ -1826,6 +1864,32 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 amvdec_read_dos(core, 0xcc18),
 						 amvdec_read_dos(core, HEVC_MPSR),
 						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+			}
+			/* Parse-phase stuck engine (st=4 parks never
+			 * reach the settle gate which needs st==5):
+			 * same persistence rule — pc armed unchanged for
+			 * 16 ladder passes (~320ms) with a full vififo
+			 * and empty PFIFO means the armed engine is
+			 * deadlocked, not fetching. Release + doorbell.
+			 */
+			{
+				u32 pc_l = amvdec_read_parser(core, 0x00);
+
+				if ((pc_l & 0x33) && pc_l == hevc->poll_pc)
+					hevc->pc_stable++;
+				else {
+					hevc->poll_pc = pc_l;
+					hevc->pc_stable = 0;
+				}
+				if ((pc_l & 0x33) && hevc->pc_stable >= 16 &&
+				    amvdec_read_dos(core, HEVC_STREAM_LEVEL) > SZ_64K) {
+					dev_info(core->dev, "hevc-pol: ladder release pc=%02x st=%02x\n",
+						 pc_l, st_r);
+					amvdec_write_parser(core, 0x00, 0);
+					hevc->pc_stable = 0;
+					hevc_mcu_kick(core);
+					amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+				}
 			}
 			if (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) {
 				/* MCU awaiting parser data (AMRISC_PARSER_REQ).
@@ -2156,6 +2220,31 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
+	/* Fetch-ahead: per-buffer esparser fetches drain mid-slice when
+	 * the slice spans beyond the last armed region — MCU starves on
+	 * an empty PFIFO (fl=0) with megabytes queued in the vififo.
+	 * Keep delivery armed just ahead of the live read position.
+	 * Covers BOTH phases: mid-decode (st=5, decode_pending) and
+	 * inter-picture search (st=4) where the parser hunts the next
+	 * start code with an unarmed engine (the ff-park cascade).
+	 * Only when the engine is idle (START clear) so a live fetch is
+	 * never aborted (AXI hang class).
+	 */
+	if ((st == 5 || st == 4) &&
+	    !(amvdec_read_parser(core, 0x00) & 0x01) &&
+	    amvdec_read_parser(core, 0x10) == 0) {
+		u32 lvl_f = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
+
+		if (lvl_f > 64) {
+			esparser_refetch_region(sess,
+				amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+				min_t(u32, lvl_f, 128 * SZ_1K));
+			if ((hevc->poll_count & 15) == 0)
+				dev_info(core->dev, "hevc-pol: fetch-ahead rd=%08x lvl=%u\n",
+					 amvdec_read_dos(core, HEVC_STREAM_RD_PTR), lvl_f);
+		}
+	}
+
 	/* Trace window expired with decode still pending and no settle
 	 * match (e.g. MCU ff-parked mid-cycle): hand over to the recheck
 	 * ladder so recovery retries keep coming instead of silence.
@@ -2398,11 +2487,19 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		goto unlock;
 
 	if (dec_status == 0xff) {
-		/* MCU idle marker: nothing commanded or its reject echo.
-		 * Do NOT DISCARD here blindly — on single-GOP clips that
-		 * chews every remaining good AU (tested: 111 discards,
-		 * 4 frames). The recheck ladder owns ff recovery.
+		/* ff = MCU rejects the AU at its current position OR
+		 * answers a doorbell it had no pending work for. If a
+		 * parse was still owed (no decode_pending, no ladder),
+		 * this is the swallowed 4-kick: re-arm the parse now,
+		 * otherwise the MCU idles and a late ladder kick makes
+		 * it misparse a continuation segment as a header.
 		 */
+		if (!hevc->decode_pending && !hevc->recheck_n) {
+			hevc->recheck_n = 1;
+			hevc->recheck_ev = hevc->ev_seq;
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(5));
+		}
 		goto unlock;
 	}
 
@@ -2452,19 +2549,17 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		dev_info(core->dev, "hevc-ev: st=%02x DECODE-DONE -> parse next\n",
 			 dec_status);
-		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		hevc_mcu_kick(core);
-		/* wake the idle-loop MCU on the MBOX0 edge too */
-		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
-		/* arm the parse watchdog: if this 4-kick wakes nothing,
-		 * the recheck ladder retries it (without this, a missed
-		 * parse-wake after the last DECODE-DONE is silent death)
+		/* Do NOT command the next parse inline: the MCU is still
+		 * finalizing this picture (DPB/collocated bookkeeping)
+		 * and swallows or misparses an immediate 4-kick (the
+		 * first ff-park in every run follows DECODE-DONE by
+		 * ~4us). Defer via the ladder: retry pass at +5ms issues
+		 * the parse command once the MCU has truly parked.
 		 */
 		hevc->recheck_n = 1;
 		hevc->ff_n = 0;
 		hevc->recheck_ev = hevc->ev_seq;
-		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
+		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(5));
 		goto unlock;
 	}
 
