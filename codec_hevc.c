@@ -1936,7 +1936,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					hevc->poll_pc = pc_l;
 					hevc->pc_stable = 0;
 				}
-				if ((pc_l & 0x33) && hevc->pc_stable >= 8 &&
+				if ((pc_l & 0x33) && hevc->pc_stable >= 4 &&
 				    amvdec_read_dos(core, HEVC_STREAM_LEVEL) > SZ_64K) {
 					u32 lvl_r2 = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
 
