@@ -1073,6 +1073,23 @@ codec_hevc_set_sao(struct amvdec_session *sess, struct hevc_frame *frame)
 		amvdec_write_dos(core, HEVC_SAO_C_START_ADDR, buf_u_v_paddr);
 		amvdec_write_dos(core, HEVC_SAO_Y_WPTR, buf_y_paddr);
 		amvdec_write_dos(core, HEVC_SAO_C_WPTR, buf_u_v_paddr);
+
+		/* Vendor config_sao_hw(): per-picture SAO buffer
+		 * lengths. Mainline never wrote SAO_Y/C_LENGTH, leaving
+		 * the SAO engine's wrap boundary undefined -> plane
+		 * overrun, AXI backpressure, probabilistic
+		 * parser-core freeze (the wall).
+		 */
+		{
+			u32 mc_uv = hevc->lcu_x_num * hevc->lcu_y_num *
+				    hevc->lcu_size * hevc->lcu_size / 2;
+			u32 mc_h = (mc_uv + 0xffff) >> 16;
+
+			amvdec_write_dos(core, HEVC_SAO_Y_LENGTH,
+					 (mc_h << 16) << 1);
+			amvdec_write_dos(core, HEVC_SAO_C_LENGTH,
+					 mc_h << 16);
+		}
 	}
 
 	if (codec_hevc_use_mmu(core->platform->revision, sess->pixfmt_cap,
