@@ -503,6 +503,8 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 		 */
 		sess->status = STATUS_NEEDS_RESUME;
 		sess->changed_format = 1;
+		schedule_delayed_work(&sess->resume_work,
+				      msecs_to_jiffies(2));
 	} else {
 		sess->status = STATUS_NEEDS_RESUME;
 		/*

@@ -149,6 +149,21 @@ vdec_queue_recycle(struct amvdec_session *sess, struct vb2_buffer *vb)
 	mutex_unlock(&sess->bufs_recycle_lock);
 }
 
+static void vdec_resume_work(struct work_struct *w)
+{
+	struct amvdec_session *sess =
+		container_of(to_delayed_work(w), struct amvdec_session,
+			     resume_work);
+
+	mutex_lock(&sess->lock);
+	if (sess->status == STATUS_NEEDS_RESUME && sess->changed_format &&
+	    sess->fmt_out && sess->fmt_out->codec_ops->resume) {
+		sess->status = STATUS_RUNNING;
+		sess->fmt_out->codec_ops->resume(sess);
+	}
+	mutex_unlock(&sess->lock);
+}
+
 static void vdec_m2m_device_run(void *priv)
 {
 	struct amvdec_session *sess = priv;
@@ -923,6 +938,7 @@ static int vdec_open(struct file *file)
 	INIT_LIST_HEAD(&sess->timestamps);
 	INIT_LIST_HEAD(&sess->bufs_recycle);
 	INIT_DELAYED_WORK(&sess->esparser_queue_work, esparser_queue_all_src);
+	INIT_DELAYED_WORK(&sess->resume_work, vdec_resume_work);
 	mutex_init(&sess->lock);
 	mutex_init(&sess->bufs_recycle_lock);
 	spin_lock_init(&sess->ts_spinlock);

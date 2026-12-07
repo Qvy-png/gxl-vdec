@@ -252,6 +252,7 @@ struct amvdec_session {
 
 	atomic_t esparser_queued_bufs;
 	struct delayed_work esparser_queue_work;
+	struct delayed_work resume_work;
 
 	unsigned int streamon_cap, streamon_out;
 	unsigned int sequence_cap, sequence_out;
