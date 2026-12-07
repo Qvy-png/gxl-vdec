@@ -278,6 +278,8 @@ struct codec_hevc {
 	int poll_stable;
 	int starve_n;
 	int ff_n;
+	int wait_keyframe;
+	u32 recovered_pic;
 	u32 poll_pc;
 	int pc_stable;
 	unsigned long kick_jiffies;
@@ -1648,21 +1650,33 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->ff_n++;
 				if (hevc->ff_n == 1 ||
 				    (hevc->ff_n <= 61 && hevc->ff_n % 10 == 1)) {
-					amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
-					amvdec_write_dos(core, NAL_SEARCH_CTL,
-							 (0 << 4) | 0x1);
-					amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-							 HEVC_ACTION_DONE);
-					hevc_mcu_kick(core);
-					usleep_range(1500, 2000);
-					amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
-					dev_info(core->dev, "hevc-pol: ff reanchor n=%d rd=%08x lvl=%08x\n",
-						 hevc->recheck_n,
+					/* ff = MCU rejects the slice at rd:
+					 * its bit position is misaligned
+					 * mid-picture. Re-kicking or NAL-skipping
+					 * same-position just re-ffs. Jump
+					 * straight to the vendor full-recovery
+					 * rung (25): HW-reset the HEVC block,
+					 * reboot uCode, rewind rd to the saved
+					 * picture start (decode_idx_bak).
+					 */
+					hevc->recheck_n = 24;
+					hevc->wait_keyframe = 1;
+					/* one recovery per picture: a
+					 * second ff on the same pic means
+					 * the picture itself is hostile —
+					 * drop the rewind anchor so the
+					 * next recovery searches forward
+					 * instead of looping backwards
+					 */
+					if (hevc->recovered_pic == hevc->pic_start_rd)
+						hevc->pic_start_rd = 0;
+					hevc->recovered_pic = hevc->pic_start_rd;
+					dev_info(core->dev, "hevc-pol: ff -> full recover n=%d rd=%08x pic=%08x\n",
+						 hevc->ff_n,
 						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
-						 amvdec_read_dos(core, HEVC_STREAM_LEVEL));
-					hevc->recheck_n++;
+						 hevc->pic_start_rd);
 					schedule_delayed_work(&hevc->decode_poll,
-							      msecs_to_jiffies(20));
+							      msecs_to_jiffies(5));
 					goto unlock;
 				}
 				/* Stream starved but gst still has src
@@ -1951,6 +1965,19 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				amvdec_write_parser(core, 0x18, 0);
 				amvdec_write_parser(core, 0x1c, 0);
 				amvdec_write_parser(core, 0x30, 0xffff);
+				/* Sync the esparser video read pointer
+				 * to the rewound DOS position and re-arm
+				 * delivery over [pic_start, wr): without
+				 * this the parser sits at the vififo tail
+				 * and the rewound picture is unreachable
+				 * (pic=... never advances, ff-storm).
+				 */
+				amvdec_write_parser(core, 0x8c,
+						    saved_rd);
+				if (saved_wr > saved_rd)
+					esparser_refetch_region(sess, saved_rd,
+								min_t(u32, saved_wr - saved_rd,
+								  128 * SZ_1K));
 				amvdec_write_dos(core, HEVC_RPM_BUFFER,
 						 hevc->workspace_paddr + RPM_OFFSET);
 				amvdec_write_dos(core, LMEM_DUMP_ADR,
@@ -2431,6 +2458,26 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 hevc->rpm_param.p.CUR_RPS[2], hevc->rpm_param.p.CUR_RPS[3],
 		 hevc->rpm_param.p.CUR_RPS[4], hevc->rpm_param.p.CUR_RPS[5],
 		 hevc->rpm_param.p.CUR_RPS[6], hevc->rpm_param.p.CUR_RPS[7]);
+	if (hevc->wait_keyframe) {
+		u32 nal_t = hevc->rpm_param.p.m_nalUnitType;
+
+		if (nal_t != NAL_UNIT_CODED_SLICE_IDR &&
+		    nal_t != NAL_UNIT_CODED_SLICE_IDR_N_LP) {
+			/* orphaned picture: skip decode, ask parser
+			 * for the next AU boundary
+			 */
+			hevc->decode_pending = false;
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+			hevc_mcu_kick(core);
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(5));
+			goto unlock;
+		}
+		dev_info(core->dev, "hevc-ev: IDR reached, resume decode\n");
+		hevc->wait_keyframe = 0;
+		hevc->ff_n = 0;
+	}
 	if (codec_hevc_process_rpm(hevc)) {
 		/* amvdec_src_change may call codec_hevc_resume inline
 		 * (direct-fit branch), and resume now takes hevc->lock —
