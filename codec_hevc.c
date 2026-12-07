@@ -277,6 +277,9 @@ struct codec_hevc {
 	u32 poll_shift;
 	int poll_stable;
 	int starve_n;
+	int ff_n;
+	u32 poll_pc;
+	int pc_stable;
 	unsigned long kick_jiffies;
 	u32 lcu_progress;
 	u32 pic_start_rd;
@@ -740,9 +743,16 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 {
 	struct codec_hevc *hevc = sess->priv;
 	struct amvdec_core *core = sess->core;
+	unsigned long owner;
 
 	cancel_delayed_work_sync(&hevc->decode_poll);
-	mutex_lock(&hevc->lock);
+	while (!mutex_trylock(&hevc->lock)) {
+		owner = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+		dev_warn(core->dev, "stop: hevc->lock held by %px (%s), waiting\n",
+			 (void *)owner,
+			 owner ? ((struct task_struct *)owner)->comm : "none");
+		ssleep(1);
+	}
 	codec_hevc_flush_output(sess);
 
 	if (hevc->workspace_vaddr)
@@ -1608,13 +1618,94 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					 amvdec_read_parser(core, 0x10),
 					 amvdec_read_parser(core, 0x60),
 					 amvdec_read_parser(core, 0xc0));
-			if (hevc->recheck_n > 100) {
+			if (hevc->recheck_n > 400) {
 				/* unrecoverable wedge: fail the session
 				 * cleanly instead of spinning
 				 */
 				hevc->recheck_n = 0;
 				amvdec_abort(sess);
 				goto unlock;
+			}
+			if (st_r == 0xff) {
+				/* ff = MCU alive but REJECTS the slice at
+				 * rd (parser bit-pos misaligned): re-kicking
+				 * the same position just re-ffs. Re-anchor
+				 * the search to the NEXT start code first
+				 * (vendor manual NAL search), then command.
+				 */
+				hevc->ff_n++;
+				if (hevc->ff_n == 1 ||
+				    (hevc->ff_n <= 61 && hevc->ff_n % 10 == 1)) {
+					amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
+					amvdec_write_dos(core, NAL_SEARCH_CTL,
+							 (0 << 4) | 0x1);
+					amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+							 HEVC_ACTION_DONE);
+					hevc_mcu_kick(core);
+					usleep_range(1500, 2000);
+					amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+					dev_info(core->dev, "hevc-pol: ff reanchor n=%d rd=%08x lvl=%08x\n",
+						 hevc->recheck_n,
+						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+						 amvdec_read_dos(core, HEVC_STREAM_LEVEL));
+					hevc->recheck_n++;
+					schedule_delayed_work(&hevc->decode_poll,
+							      msecs_to_jiffies(20));
+					goto unlock;
+				}
+				/* Stream starved but gst still has src
+				 * buffers queued: the fed-but-not-output
+				 * counter is inflated by frames that
+				 * will now complete in one burst —
+				 * re-anchor it to the live queue so the
+				 * feed gate reopens.
+				 */
+				u32 srcq_n = v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx);
+				u32 lvl_now = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
+
+				if (lvl_now < 64 * SZ_1K && srcq_n > 0 &&
+				    atomic_read(&sess->esparser_queued_bufs) > (int)srcq_n + 8) {
+					atomic_set(&sess->esparser_queued_bufs, (int)srcq_n);
+					schedule_work(&sess->esparser_queue_work);
+					dev_info(core->dev, "hevc-pol: rebaseline q=%d lvl=%u\n",
+						 srcq_n, lvl_now);
+				}
+				/* MCU parked with an empty command
+				 * register: our 4-kick was swallowed.
+				 * Re-arm parse + decode command and
+				 * ring the doorbell that actually
+				 * reaches this sleep.
+				 */
+				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+				/* mpc=0x700 + pc==0: the uCode waits at
+				 * its parser-service halt for a fetch
+				 * event that no armed engine will ever
+				 * send. Re-arm the fetch engine over
+				 * the live stream region (same command
+				 * esparser_write_data uses) so the
+				 * awaited event fires.
+				 */
+				if (amvdec_read_dos(core, 0xcc18) >= 0x6fe &&
+				    amvdec_read_dos(core, 0xcc18) <= 0x701) {
+					u32 lvl = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
+
+					if (lvl > 64)
+						esparser_refetch_region(sess,
+							amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+							min_t(u32, lvl, 128 * SZ_1K));
+					dev_info(core->dev, "hevc-pol: ff refetch lvl=%u\n", lvl);
+				}
+				hevc_mcu_kick(core);
+				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+				if (hevc->recheck_n % 10 == 2)
+					dev_info(core->dev, "hevc-pol: ff re-kick n=%d lvl=%08x q=%d mpc=%05x mpsr=%08x rd=%08x\n",
+						 hevc->recheck_n,
+						 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+						 atomic_read(&sess->esparser_queued_bufs),
+						 amvdec_read_dos(core, 0xcc18),
+						 amvdec_read_dos(core, HEVC_MPSR),
+						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 			}
 			if (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) {
 				/* MCU awaiting parser data (AMRISC_PARSER_REQ):
@@ -1636,20 +1727,24 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 1);
 				dev_info(core->dev, "hevc-pol: mbox0 doorbell\n");
 			}
-			if (hevc->recheck_n == 8) {
-				/* DPB may be wedged: force-output every
-				 * pending frame so capture buffers recycle
-				 * and the esparser can feed again
+			if (hevc->recheck_n == 8 && hevc->frames_num >= 15) {
+				/* DPB genuinely full (pool size): force-output
+				 * pending frames so capture buffers recycle.
+				 * With working output-matching this rarely
+				 * fires; flushing a healthy DPB earlier only
+				 * destroyed refs the MCU needed next.
 				 */
-				struct hevc_frame *f;
+				struct hevc_frame *f, *n;
 
-				list_for_each_entry(f, &hevc->ref_frames_list, list) {
+				list_for_each_entry_safe(f, n, &hevc->ref_frames_list, list) {
 					if (f->vbuf && f->show) {
 						amvdec_dst_buf_done_offset(sess, f->vbuf,
 									   f->offset,
 									   V4L2_FIELD_NONE,
 									   false);
-						f->show = 0;
+						list_del(&f->list);
+						kfree(f);
+						continue;
 					}
 					f->referenced = 0;
 				}
@@ -1903,6 +1998,18 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
 
+	/* Trace window expired with decode still pending and no settle
+	 * match (e.g. MCU ff-parked mid-cycle): hand over to the recheck
+	 * ladder so recovery retries keep coming instead of silence.
+	 */
+	if (hevc->decode_pending &&
+	    hevc->poll_count >= hevc->kick_poll + 40 &&
+	    !hevc->recheck_n) {
+		hevc->recheck_n = 1;
+		hevc->recheck_ev = hevc->ev_seq;
+		dev_info(core->dev, "hevc-pol: window closed st=%02x -> ladder\n", st);
+	}
+
 	if (hevc->poll_count < hevc->kick_poll + 40) {
 		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x mpsr=%08x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
 			 hevc->poll_count - hevc->kick_poll,
@@ -2000,7 +2107,54 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					      msecs_to_jiffies(20));
 			goto unlock;
 		}
+		/* Stuck esparser search engine holds the shared PFIFO:
+		 * the HEVC core's vififo->PFIFO fetch then deadlocks
+		 * mid-slice with megabytes of stream queued (parked
+		 * signature: pc=0x23, pcst mid-cmd, lvl huge, MCU idle
+		 * with DEC_STATUS=5). esparser_write_data timed out
+		 * waiting search_done but left the engine armed.
+		 * Release it, then let the core re-fetch.
+		 */
+		{
+			u32 pc_now = amvdec_read_parser(core, 0x00);
+
+			if (pc_now & 0x03) {
+				if (pc_now == hevc->poll_pc)
+					hevc->pc_stable++;
+				else {
+					hevc->poll_pc = pc_now;
+					hevc->pc_stable = 0;
+				}
+			} else {
+				hevc->pc_stable = 0;
+			}
+			/* Only clear once the armed state has persisted
+			 * well past esparser_write_data's 200 ms search
+			 * wait: clearing START during a live fetch
+			 * aborts an AXI read and hard-hangs the bus
+			 * (watchdog reboot observed).
+			 */
+			if ((pc_now & 0x03) && hevc->pc_stable >= 16 &&
+			    hevc->starve_n < 30) {
+			hevc->starve_n++;
+			dev_info(core->dev, "hevc-pol: release stuck search engine n=%d (pc=%02x)\n",
+				 hevc->starve_n, amvdec_read_parser(core, 0x00));
+			amvdec_write_parser(core, 0x00, 0);
+			hevc->poll_stable = 0;
+			/* The MCU may be asleep in the parser-service
+			 * halt (mpc~0x700) awaiting the parser event
+			 * that the stuck engine blocked: ring MBOX0 as
+			 * well so the wake reaches that sleep too.
+			 */
+			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+			hevc_mcu_kick(core);
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(10));
+			goto unlock;
+		}
+		}
 		hevc->decode_pending = false;
+		hevc->ff_n = 0;
 		hevc->recheck_n = 1;
 		hevc->recheck_ev = hevc->ev_seq;
 		hevc->lcu_progress = 0;
@@ -2022,6 +2176,11 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 		hevc_mcu_kick(core);
+		/* The idle-loop MCU often sleeps on the MBOX0 edge and
+		 * misses the MAIN_REQ level: ring it on every normal
+		 * re-kick too (proven wake in the STARVE path).
+		 */
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
 		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 		goto unlock;
 	}
@@ -2071,6 +2230,44 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		hevc_mcu_kick(core);
 		goto unlock;
 	}
+	/* Our own MBOX0 doorbell (settled re-kicks) reads back the
+	 * DEC_STATUS we just wrote (4): a phantom "parse-done" with no
+	 * MCU activity. Ignore mbox0-only wakes that carry status 4.
+	 */
+	if (hevc->isr_mb0 && !hevc->isr_mb1 &&
+	    dec_status == HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
+	    !hevc->decode_pending)
+		goto unlock;
+
+	if (dec_status == 0xff) {
+		/* MCU idle marker on a wake with no pending command */
+		dev_info(core->dev, "hevc-ev: st=ff IDLE (ignore)\n");
+		goto unlock;
+	}
+
+	if (dec_status == HEVC_CODED_SLICE_SEGMENT_DAT) {
+		/* Echo of our decode command after the STARVE doorbell:
+		 * the MCU is telling us it serviced the slice. Same
+		 * completion bookkeeping as an st=8 done event.
+		 */
+		if (hevc->decode_pending) {
+			hevc->decode_pending = false;
+			cancel_delayed_work(&hevc->decode_poll);
+			amvdec_write_dos(core, HEVC_WAIT_FLAG,
+					 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+			dev_info(core->dev, "hevc-ev: st=05 DOORBELL-DONE -> parse next\n");
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+			hevc_mcu_kick(core);
+			/* keep the watchdog alive: this 4-kick produces
+			 * no event if the MCU sleeps through it, and
+			 * nothing else re-arms decode_poll from here
+			 */
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(20));
+		}
+		goto unlock;
+	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
 	    dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT) {
 		dev_err(core->dev_dec, "Unrecognized dec_status: %08X\n",
@@ -2097,6 +2294,16 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 		hevc_mcu_kick(core);
+		/* wake the idle-loop MCU on the MBOX0 edge too */
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+		/* arm the parse watchdog: if this 4-kick wakes nothing,
+		 * the recheck ladder retries it (without this, a missed
+		 * parse-wake after the last DECODE-DONE is silent death)
+		 */
+		hevc->recheck_n = 1;
+		hevc->ff_n = 0;
+		hevc->recheck_ev = hevc->ev_seq;
+		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 		goto unlock;
 	}
 
@@ -2157,12 +2364,13 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 			}
 		}
 	}
-	/* one parsed AU = one esparser buffer consumed; count only
-	 * first-slice events so multi-slice AUs don't over-decrement
+	/* NOTE: no decrement here anymore. Upstream accounting decrements
+	 * esparser_queued_bufs once per src buffer at OUTPUT completion
+	 * (amvdec_dst_buf_done_offset). The old parse-time decrement
+	 * double-counted, drove the counter negative and tripped the
+	 * `should_stop && q <= 1` EOS gate after the first drained
+	 * frame — truncating the clip at 10/150.
 	 */
-	if (hevc->rpm_param.p.first_slice_segment_in_pic_flag &&
-	    atomic_read(&sess->esparser_queued_bufs) > 0)
-		atomic_dec(&sess->esparser_queued_bufs);
 
 		dev_info(core->dev, "hevc-ev: st=%02x addr=%u first=%u nal=%u w=%u h=%u type=%u\n",
 		 dec_status, hevc->rpm_param.p.slice_segment_address,
