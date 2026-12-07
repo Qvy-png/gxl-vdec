@@ -1,0 +1,88 @@
+From: =?UTF-8?Q?=REDACTED?= <REDACTED@REDACTED>
+To: Neil Armstrong <neil.armstrong@linaro.org>
+Cc: Maxime Jourdan <mjourdan@baylibre.com>,
+    linux-media@vger.kernel.org, linux-amlogic@lists.infradead.org
+Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery + mid-stream parser-core freeze
+Date: Mon, 07 Dec 2026 22:30:00 +0100
+
+Hi Neil, Maxime,
+
+I've been bringing up HEVC decode with the staging meson-vdec driver on a
+S905W board (GXLX2, 1 GB RAM, Armbian, 7.2-edge). H.264 works fine; HEVC
+so far decodes in bursts (best 39/150 frames at ~30 fps). Along the way I
+decoded the AMRISC ISA of gxl_hevc.bin and found two protocol issues; one
+is fixed with a small patch (attached), the other is the open question
+below.
+
+1) Parse-done events during stall recovery are delivered on MBOX0 only.
+
+When the driver re-commands a parse (DEC_STATUS = NAL_UNIT_CODED_SLICE,
+MAIN_REQ) after a stall, the uCode's completion for that command often
+pulses MBOX0 rather than MBOX1. The threaded ISR treated mbox0-only
+wakeups carrying DEC_STATUS=0x04 as doorbell echoes and dropped them, so
+the driver never issued the matching decode command and the MCU sat on
+the parsed AU. Processing those events (patch attached, one-line guard
+relaxation) raised the sustained frame count from a hard 24 to 27-39.
+
+2) The remaining wall: parser core stops consuming mid-picture,
+   content-independent.
+
+After a random number of pictures (8..39; same with an I/P-only stream,
+so not B-frame or RPS related) the HEVC parser core silently stops
+advancing while everything around it is healthy:
+
+  - all stream data is delivered: vififo LEVEL=64 bytes, src queue empty
+  - PFIFO holds pending bytes (pw != pr) but fill flag fl=0
+  - esparser PARSER_CONTROL=0x23/0x22 (armed), VIDEO_RP valid
+  - MCU idles at mpc=0x3fc (its wait loop), MPSR=1, and answers every
+    re-command with DEC_STATUS=0xff
+  - PARSER_CORE_STATUS reads 0xa41f03e0 (frozen mid-command)
+
+Trace tail (register dump every 20 ms poll):
+
+  hevc-pol: retry 401 st=ff intr=05 wr=2a605300 rd=2a6052c0 lvl=00000040
+            q=1 pf=000a0220/022001d7 pc=00000023 usage=64 srcq=0
+            fl=00000000 pm=00000000 ps=60000000
+  hevc-pol: ff re-kick n=392 lvl=00000040 q=1 mpc=003fe mpsr=00000001
+  hevc-isr: mb1=0 mb0=1 dst=ff
+
+I have tried, with on-board measurement, and ruled out: esparser SRRST;
+DOS_SW_RESET3 + full hevc_dos_init re-run; toggling
+HEVC_PARSER_CORE_CONTROL + rewriting the parser command table; per-buffer
+refetch of the live region; VIDEO_RP re-anchoring (a watchdog that rewrites
+RP=0 -> live rd does rescue frames, so the RP-zeroing on fetch completion
+looks like a real secondary bug); accumulating fed bytes into
+HEVC_ASSIST_SCRATCH_N/DECODE_SIZE the way vh265.c does (the uCode never
+reads 0xc35c - ISA-scanned - and forcing it made decode worse); strict
+parse/decode serialization; and the gxl_hevc_mmu.bin variant (that is the
+MMU-mode mc, not applicable to the mainline contiguous path).
+
+Questions:
+
+a) Is there a per-picture handshake the GXL uCode expects that the
+   mainline driver does not perform? The vendor driver (vh265.c) writes
+   HEVC_DECODE_SIZE/HEVC_SHIFT_BYTE_COUNT around every slice command and
+   has a restore_decode_state() path; I could not determine from the
+   binary which of those the parser-core hardware actually latches.
+b) Is the frozen PARSER_CORE_STATUS=0xa41f03e0 state known? What is the
+   architecturally correct recovery - is there a parser-core soft reset
+   bit I have missed (something beyond DOS_SW_RESET3 bit 11)?
+c) Is the GXL vdec TRM chapter or the AMRISC uCode source available
+   anywhere I could read?
+
+Happy to test patches or provide the full trace corpus (I also have the
+uCode disassembly for the 0x700 wait loop and the halt self-loop at
+0x771). The one-liner in the attached patch is the only change needed on
+top of the current tree for the mbox0 fix.
+
+Thanks a lot for any pointer,
+
+=REDACTED=
+
+---
+ drivers/staging/media/meson/vdec/codec_hevc.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+[PATCH attached separately: process real parse-done (04) events arriving
+during the recheck storm - relax the mbox0-echo guard while a recheck
+ladder is active]
