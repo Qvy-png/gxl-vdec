@@ -427,10 +427,13 @@ void esparser_queue_all_src(struct work_struct *work)
 
 	mutex_lock(&sess->lock);
 	v4l2_m2m_for_each_src_buf_safe(sess->m2m_ctx, buf, n) {
+		bool forced = sess->esparser_force_pending;
+
 		if (sess->should_stop)
 			break;
 
-		if (esparser_queue_full(sess, &buf->vb, false) < 0)
+		sess->esparser_force_pending = 0;
+		if (esparser_queue_full(sess, &buf->vb, forced) < 0)
 			break;
 	}
 	mutex_unlock(&sess->lock);

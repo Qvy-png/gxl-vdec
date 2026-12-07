@@ -256,6 +256,10 @@ struct amvdec_session {
 	unsigned int streamon_cap, streamon_out;
 	unsigned int sequence_cap, sequence_out;
 	unsigned int should_stop;
+	/* codec priv freed: ISR/poll must bail before touching it */
+	unsigned int codec_dead;
+	/* ladder asks the feed work to force one buffer past the gates */
+	unsigned int esparser_force_pending;
 	unsigned int keyframe_found;
 	unsigned int num_dst_bufs;
 	unsigned int changed_format;

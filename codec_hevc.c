@@ -766,6 +766,15 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 
 	codec_hevc_free_fbc_buffers(sess, &hevc->common);
 	mutex_unlock(&hevc->lock);
+	/* The ISR (doorbell echoes, late slice events) can re-arm
+	 * decode_poll at any moment; cancel it AFTER the final unlock so
+	 * a re-arm between our first cancel and unlock is also caught.
+	 * Without this the work runs on the soon-freed priv: freed-mutex
+	 * deadlock that wedges ISR + poll with an "invisible" holder.
+	 */
+	cancel_delayed_work_sync(&hevc->decode_poll);
+	sess->codec_dead = 1;
+	smp_mb();
 	mutex_destroy(&hevc->lock);
 
 	return 0;
@@ -1592,6 +1601,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	struct amvdec_core *core = sess->core;
 	u32 st, plcu;
 
+	if (sess->codec_dead)
+		return;
+
 	mutex_lock(&hevc->lock);
 	if (!hevc->decode_pending) {
 		/* recheck armed after a poll-detected decode-done: if no
@@ -1663,6 +1675,15 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				u32 srcq_n = v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx);
 				u32 lvl_now = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
 
+				/* Stream empty while gst still holds src
+				 * buffers and MCU polls alive (mpc~0x3ed):
+				 * the feed chain lost its last kick —
+				 * re-schedule it every ladder pass.
+				 */
+				if (lvl_now < SZ_1K && srcq_n > 0) {
+					sess->esparser_force_pending = 1;
+					schedule_work(&sess->esparser_queue_work);
+				}
 				if (lvl_now < 64 * SZ_1K && srcq_n > 0 &&
 				    atomic_read(&sess->esparser_queued_bufs) > (int)srcq_n + 8) {
 					atomic_set(&sess->esparser_queued_bufs, (int)srcq_n);
@@ -1708,12 +1729,34 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 			}
 			if (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) {
-				/* MCU awaiting parser data (AMRISC_PARSER_REQ):
-				 * force-feed past the flow-control gates,
-				 * then re-ask the MCU to parse
+				/* MCU awaiting parser data (AMRISC_PARSER_REQ).
+				 * NEVER esparser_force_feed here: we hold
+				 * hevc->lock and the feed takes sess->lock,
+				 * while esparser_queue_all_src takes them in
+				 * the opposite order (AB-BA wedge with an
+				 * 'invisible' mutex holder). Defer the feed
+				 * to the work that uses the safe order.
 				 */
-				esparser_force_feed(sess,
-						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+				u32 lvl_r = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
+
+				sess->esparser_force_pending = 1;
+				schedule_work(&sess->esparser_queue_work);
+				/* Data already in the vififo but the
+				 * search engine is off (pc START clear):
+				 * re-arm the fetch over the live region.
+				 * Register-only, no sess->lock: safe
+				 * under hevc->lock.
+				 */
+				/* Re-arm fetch only when the search
+				 * engine is OFF (START clear): re-arming
+				 * a live fetch aborts AXI and hard-hangs
+				 * the bus (watchdog reboot observed).
+				 */
+				if (lvl_r > 64 &&
+				    !(amvdec_read_parser(core, 0x00) & 0x01))
+					esparser_refetch_region(sess,
+						amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+						min_t(u32, lvl_r, 128 * SZ_1K));
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 				hevc_mcu_kick(core);
@@ -1760,12 +1803,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 							amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
 			}
 			if (hevc->recheck_n == 5) {
-				/* MCU awaiting parser feed (INTR bit1):
-				 * force the esparser past its flow-control
-				 * gates, one buffer
+				/* deferred force: the feed work will
+				 * force one buffer under the correct
+				 * lock order (see esparser_queue_all_src)
 				 */
-				esparser_force_feed(sess,
-						    amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+				sess->esparser_force_pending = 1;
+				schedule_work(&sess->esparser_queue_work);
 			}
 			if (hevc->recheck_n == 10 || hevc->recheck_n == 30) {
 				/* vendor restore_decode_state: reprogram
@@ -1990,6 +2033,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			schedule_delayed_work(&hevc->decode_poll,
 					      msecs_to_jiffies(20));
 		} else if (hevc->recheck_n) {
+			dev_info(core->dev, "hevc-pol: ladder disarm n=%d ev=%d re=%d st=%02x\n",
+				 hevc->recheck_n, hevc->ev_seq, hevc->recheck_ev,
+				 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
 			hevc->recheck_n = 0; /* event arrived, retry done */
 		}
 		goto unlock;
@@ -2205,7 +2251,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	u32 dec_status = hevc ? hevc->isr_dec_status
 			      : amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 
-	if (!hevc)
+	if (!hevc || sess->codec_dead)
 		return IRQ_HANDLED;
 
 	mutex_lock(&hevc->lock);
