@@ -247,6 +247,12 @@ struct hevc_frame {
 
 	int referenced;
 	int show;
+	int unrefer_gen;	/* pic_gen when update_referenced last cleared
+				 * referenced; -1 while referenced. Freed only
+				 * one full picture later (vendor frees lazily;
+				 * eager free drops refs a later-decoded pic
+				 * in the same GOP still needs).
+				 */
 	u32 num_reorder_pic;
 
 	u32 cur_slice_idx;
@@ -279,6 +285,7 @@ struct codec_hevc {
 	int starve_n;
 	int ff_n;
 	int wait_keyframe;
+	u32 pic_gen;
 	int preroll;
 	struct delayed_work preroll_poll;
 	u32 recovered_pic;
@@ -518,7 +525,12 @@ static void codec_hevc_update_referenced(struct codec_hevc *hevc)
 			}
 		}
 
-		frame->referenced = is_referenced;
+		if (is_referenced)
+			frame->referenced = 1;
+		else if (frame->referenced) {
+			frame->referenced = 0;
+			frame->unrefer_gen = hevc->pic_gen;
+		}
 	}
 }
 
@@ -561,6 +573,11 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 	/* clean output frame buffer */
 	list_for_each_entry_safe(tmp, n, &hevc->ref_frames_list, list) {
 		if (tmp->referenced || tmp->show)
+			continue;
+		/* grace: keep one extra picture; a later-decoded pic in
+		 * decode order may still list this poc in its RPS
+		 */
+		if ((int)hevc->pic_gen - tmp->unrefer_gen <= 1)
 			continue;
 
 		dev_info(sess->core->dev, "DPB: -poc %u (n=%u)\n",
@@ -859,7 +876,9 @@ codec_hevc_prepare_new_frame(struct amvdec_session *sess)
 
 	new_frame->vbuf = vbuf;
 	new_frame->referenced = 1;
+	new_frame->unrefer_gen = -1;
 	new_frame->show = 1;
+	hevc->pic_gen++;
 	new_frame->poc = hevc->curr_poc;
 	new_frame->cur_slice_type = params->p.slice_type;
 	new_frame->num_reorder_pic = params->p.sps_num_reorder_pics_0;
@@ -1266,6 +1285,17 @@ static void codec_hevc_set_ref_list(struct amvdec_session *sess,
 	int i;
 	u32 buf_id_y;
 	u32 buf_id_uv;
+	{
+		char rb[64];
+		int rn = 0, i2;
+
+		for (i2 = 0; i2 < ref_num && rn < 60; i2++)
+			rn += scnprintf(rb + rn, sizeof(rb) - rn, "%u ",
+					ref_poc_list[i2]);
+		dev_info(core->dev, "hevc-ref: pic=%u type=%u refs: %s\n",
+			 hevc->curr_poc,
+			 hevc->rpm_param.p.slice_type, rb);
+	}
 
 	for (i = 0; i < ref_num; i++) {
 		ref_frame = codec_hevc_get_frame_by_poc(hevc, ref_poc_list[i]);
