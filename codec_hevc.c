@@ -1292,9 +1292,21 @@ static void codec_hevc_set_ref_list(struct amvdec_session *sess,
 		for (i2 = 0; i2 < ref_num && rn < 60; i2++)
 			rn += scnprintf(rb + rn, sizeof(rb) - rn, "%u ",
 					ref_poc_list[i2]);
-		dev_info(core->dev, "hevc-ref: pic=%u type=%u refs: %s\n",
+		dev_info(core->dev, "hevc-ref: pic=%u type=%u refs: %s rps=%04x %04x %04x %04x nref=%u l0=%u l1=%u modf=%u ml=%u,%u,%u,%u off_ml=%lu\n",
 			 hevc->curr_poc,
-			 hevc->rpm_param.p.slice_type, rb);
+			 hevc->rpm_param.p.slice_type, rb,
+			 hevc->rpm_param.p.CUR_RPS[0], hevc->rpm_param.p.CUR_RPS[1],
+			 hevc->rpm_param.p.CUR_RPS[2], hevc->rpm_param.p.CUR_RPS[3],
+			 ref_num,
+			 hevc->rpm_param.p.num_ref_idx_l0_active,
+			 hevc->rpm_param.p.num_ref_idx_l1_active,
+			 hevc->rpm_param.p.modification_flag,
+			 hevc->rpm_param.p.modification_list[0],
+			 hevc->rpm_param.p.modification_list[1],
+			 hevc->rpm_param.p.modification_list[2],
+			 hevc->rpm_param.p.modification_list[3],
+			 (unsigned long)((char *)&hevc->rpm_param.p.modification_list -
+					  (char *)&hevc->rpm_param.p.CUR_RPS));
 	}
 
 	for (i = 0; i < ref_num; i++) {
@@ -2458,7 +2470,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 
 	/* Parse-done: RPM holds the freshly parsed slice header */
 	codec_hevc_fetch_rpm(sess);
-	if (hevc->ev_seq <= 6) {
+	if (hevc->ev_seq <= 14) {
 		char buf[512];
 		int n = 0, i;
 
