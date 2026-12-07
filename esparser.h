@@ -32,6 +32,8 @@ int esparser_queue_eos(struct amvdec_session *sess, const u8 *data, u32 len);
  */
 void esparser_force_feed(struct amvdec_session *sess, u32 stream_rd_ptr);
 
+extern int esparser_hevc_reanchor_rp;
+
 /**
  * esparser_restart_search() - re-arm a halted esparser search
  *

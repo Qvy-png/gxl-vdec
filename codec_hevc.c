@@ -298,6 +298,7 @@ struct codec_hevc {
 	u32 recovered_pic;
 	int tail_flushed;
 	int out_hold;
+	int fake_n;		/* consecutive poison-RPM events */
 	unsigned long out_jiffies;
 	u32 last_ev_seq;
 	unsigned long ev_jiffies;
@@ -356,6 +357,87 @@ struct codec_hevc {
 	/* Whether we detected the bitstream as 10-bit */
 	int is_10bit;
 };
+
+/* Re-program every workspace-derived SCRATCH pointer. SW_RESET3 in the
+ * recovery rungs wipes ALL of them; restoring only RPM/LMEM/AUX (as the
+ * rungs used to) leaves SPS/VPS/PPS/RPS/SAO/SCALELUT/DBLK at 0, so every
+ * post-recovery parse yields garbage (nal=0 first=1 storm) and the
+ * session can never resume real progress.
+ */
+static void codec_hevc_restore_scratch(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+	dma_addr_t wkaddr = hevc->workspace_paddr;
+
+	amvdec_write_dos(core, HEVCD_IPP_LINEBUFF_BASE, wkaddr + IPP_OFFSET);
+	amvdec_write_dos(core, HEVC_RPM_BUFFER, wkaddr + RPM_OFFSET);
+	amvdec_write_dos(core, HEVC_SHORT_TERM_RPS, wkaddr + SH_TM_RPS_OFFSET);
+	amvdec_write_dos(core, HEVC_VPS_BUFFER, wkaddr + VPS_OFFSET);
+	amvdec_write_dos(core, HEVC_SPS_BUFFER, wkaddr + SPS_OFFSET);
+	amvdec_write_dos(core, HEVC_PPS_BUFFER, wkaddr + PPS_OFFSET);
+	amvdec_write_dos(core, HEVC_SAO_UP, wkaddr + SAO_UP_OFFSET);
+	if (codec_hevc_use_mmu(core->platform->revision, sess->pixfmt_cap,
+			       hevc->is_10bit)) {
+		amvdec_write_dos(core, HEVC_SAO_MMU_VH0_ADDR,
+				 wkaddr + MMU_VBH_OFFSET);
+		amvdec_write_dos(core, HEVC_SAO_MMU_VH1_ADDR,
+				 wkaddr + MMU_VBH_OFFSET + (MMU_VBH_SIZE / 2));
+		if (core->platform->revision >= VDEC_REVISION_G12A)
+			amvdec_write_dos(core, HEVC_ASSIST_MMU_MAP_ADDR,
+					 hevc->common.mmu_map_paddr);
+		else
+			amvdec_write_dos(core, H265_MMU_MAP_BUFFER,
+					 hevc->common.mmu_map_paddr);
+	} else if (core->platform->revision < VDEC_REVISION_G12A) {
+		amvdec_write_dos(core, HEVC_STREAM_SWAP_BUFFER,
+				 wkaddr + SWAP_BUF_OFFSET);
+		amvdec_write_dos(core, HEVC_STREAM_SWAP_BUFFER2,
+				 wkaddr + SWAP_BUF2_OFFSET);
+	}
+	amvdec_write_dos(core, HEVC_SCALELUT, wkaddr + SCALELUT_OFFSET);
+	amvdec_write_dos(core, HEVC_DBLK_CFG4, wkaddr + DBLK_PARA_OFFSET);
+	amvdec_write_dos(core, HEVC_DBLK_CFG5, wkaddr + DBLK_DATA_OFFSET);
+	if (core->platform->revision >= VDEC_REVISION_G12A)
+		amvdec_write_dos(core, HEVC_DBLK_CFGE,
+				 wkaddr + DBLK_DATA2_OFFSET);
+	amvdec_write_dos(core, LMEM_DUMP_ADR, wkaddr + LMEM_OFFSET);
+}
+
+/* Deep recovery: NAL-skip past the poison AU, full uCode reboot with
+ * scratch restore, search re-arm. Caller must hold hevc->lock.
+ */
+static void codec_hevc_deep_recover(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+			/* skip the poison NAL forward (vendor manual
+			 * search): one manual parse consumes the wedged
+			 * AU so the rebooted MCU starts on fresh data
+			 */
+			amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
+			amvdec_write_dos(core, NAL_SEARCH_CTL,
+					 (1 << 4) | 0x1);
+			udelay(500);
+			amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+			/* T8: full uCode reboot at the deep rung. The
+			 * stuck-rd loop (MCU re-parses the same AU,
+			 * RPM reads all-zero, rd frozen) is MCU-internal
+			 * state; register-level re-kicks cannot clear
+			 * it and the fake parse events kept resetting
+			 * the ladder so nothing deep ever ran.
+			 */
+			amvdec_write_dos(core, HEVC_MPSR, 0);
+			udelay(200);
+			codec_hevc_restore_scratch(hevc);
+			amvdec_write_dos(core, HEVC_MPSR, 1);
+			udelay(200);
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_ACTION_DONE);
+			hevc_mcu_kick(core);
+			dev_info(core->dev, "hevc-pol: rung25 mcu reboot\n");
+}
 
 static void codec_hevc_decode_poll(struct work_struct *w);
 
@@ -1567,6 +1649,24 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 		}
 	}
 
+	/* T2: the parser command table lives in RAM inside the HEVC
+	 * block and can be corrupted by aborted AXI traffic mid-run.
+	 * Rewrite it before every decode command (cheap: ~20 regs) so
+	 * a corrupted entry self-heals at the next picture boundary
+	 * instead of freezing the core mid-command.
+	 */
+	amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE, BIT(16));
+	{
+		int ci;
+
+		for (ci = 0; ci < ARRAY_SIZE(vdec_hevc_parser_cmd); ++ci)
+			amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE,
+					 vdec_hevc_parser_cmd[ci]);
+	}
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_0, PARSER_CMD_SKIP_CFG_0);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_1, PARSER_CMD_SKIP_CFG_1);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_2, PARSER_CMD_SKIP_CFG_2);
+
 	amvdec_write_dos_bits(core, HEVC_WAIT_FLAG, BIT(1));
 	dev_info(core->dev, "hevc-kick: intr=%02x st=%02x lvl=%08x q=%d\n",
 		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
@@ -1783,7 +1883,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 
 			if (hevc->recheck_n % 10 == 1)
 				dev_info(core->dev,
-					 "hevc-pol: retry %d st=%02x intr=%02x wr=%08x rd=%08x lvl=%08x q=%d pf=%08x/%08x pc=%08x usage=%d srcq=%d fl=%08x pm=%08x ps=%08x\n",
+					 "hevc-pol: retry %d st=%02x intr=%02x wr=%08x rd=%08x lvl=%08x q=%d pf=%08x/%08x pc=%08x usage=%d srcq=%d fl=%08x pm=%08x ps=%08x pis=%08x\n",
 					 hevc->recheck_n, st_r,
 					 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 					 amvdec_read_dos(core, HEVC_STREAM_WR_PTR),
@@ -1797,7 +1897,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					 v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx),
 					 amvdec_read_parser(core, 0x10),
 					 amvdec_read_parser(core, 0x60),
-					 amvdec_read_parser(core, 0xc0));
+					 amvdec_read_parser(core, 0xc0),
+					 amvdec_read_dos(core,
+							 HEVC_PARSER_INT_STATUS));
 			if (hevc->recheck_n > 400) {
 				/* unrecoverable wedge: fail the session
 				 * cleanly instead of spinning
@@ -1837,6 +1939,30 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					if (hevc->recovered_pic == hevc->pic_start_rd)
 						hevc->pic_start_rd = 0;
 					hevc->recovered_pic = hevc->pic_start_rd;
+					/* Theory-7 probe: MCU idles in its
+					 * parser-IRQ path (0xc484 read, 0xf040
+					 * ack at uCode 0x3fc). A stuck status
+					 * bit there loops the MCU in the
+					 * handler forever. W1C it and mirror
+					 * the ack before escalating.
+					 */
+					{
+						u32 pis = amvdec_read_dos(core,
+							HEVC_PARSER_INT_STATUS);
+
+						if (pis) {
+							amvdec_write_dos(core,
+								     HEVC_PARSER_INT_STATUS,
+								     pis);
+							/* NO write to 0xf040: undocumented
+							 * DOS reg, suspected cause of a
+							 * hard hang (watchdog reboot)
+							 */
+							dev_info(core->dev,
+								 "hevc-pol: pis W1C %08x\n",
+								 pis);
+						}
+					}
 					dev_info(core->dev, "hevc-pol: ff -> full recover n=%d rd=%08x pic=%08x\n",
 						 hevc->ff_n,
 						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
@@ -2218,10 +2344,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					esparser_refetch_region(sess, saved_rd,
 								min_t(u32, saved_wr - saved_rd,
 								  128 * SZ_1K));
-				amvdec_write_dos(core, HEVC_RPM_BUFFER,
-						 hevc->workspace_paddr + RPM_OFFSET);
-				amvdec_write_dos(core, LMEM_DUMP_ADR,
-						 hevc->workspace_paddr + LMEM_OFFSET);
+				codec_hevc_restore_scratch(hevc);
 				amvdec_write_dos(core, HEVC_AUX_ADR,
 						 hevc->aux_paddr);
 				amvdec_write_dos(core, HEVC_AUX_DATA_SIZE,
@@ -2264,9 +2387,31 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_FIQ_SEL, 0);
 				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
+				/* skip the poison NAL forward (vendor manual
+				 * search): one manual parse consumes the wedged
+				 * AU so the rebooted MCU starts on fresh data
+				 */
+				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
+				amvdec_write_dos(core, NAL_SEARCH_CTL,
+						 (1 << 4) | 0x1);
+				udelay(500);
+				amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+				/* T8: full uCode reboot at the deep rung. The
+				 * stuck-rd loop (MCU re-parses the same AU,
+				 * RPM reads all-zero, rd frozen) is MCU-internal
+				 * state; register-level re-kicks cannot clear
+				 * it and the fake parse events kept resetting
+				 * the ladder so nothing deep ever ran.
+				 */
+				amvdec_write_dos(core, HEVC_MPSR, 0);
+				udelay(200);
+				codec_hevc_restore_scratch(hevc);
+				amvdec_write_dos(core, HEVC_MPSR, 1);
+				udelay(200);
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_ACTION_DONE);
 				hevc_mcu_kick(core);
+				dev_info(core->dev, "hevc-pol: rung25 mcu reboot\n");
 			}
 			if (hevc->recheck_n == 20) {
 				/* vendor amhevc_stop + restart: halt the
@@ -2275,10 +2420,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 */
 				amvdec_write_dos(core, HEVC_MPSR, 0);
 				udelay(100);
-				amvdec_write_dos(core, LMEM_DUMP_ADR,
-						 hevc->workspace_paddr + LMEM_OFFSET);
-				amvdec_write_dos(core, HEVC_RPM_BUFFER,
-						 hevc->workspace_paddr + RPM_OFFSET);
+				codec_hevc_restore_scratch(hevc);
 				hevc_mcu_kick(core);
 				amvdec_write_dos(core, HEVC_MPSR, 1);
 				udelay(100);
@@ -2768,6 +2910,28 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 hevc->rpm_param.p.pic_width_in_luma_samples,
 		 hevc->rpm_param.p.pic_height_in_luma_samples,
 		 hevc->rpm_param.p.slice_type);
+	if (le32_to_cpu(*(__le32 *)hevc->rpm_param.l.data) == 0x80007fffU) {
+		/* poison-AU signature: RPM slice addr = 0x7fff (impossible)
+		 * means the MCU re-parsed a dead boundary. Do NOT decode it.
+		 * Real decode-completions keep resetting the ladder, so
+		 * escalation via recheck_n never reaches the deep rungs in
+		 * an interleaved fake/real stream: count fakes directly and
+		 * deep-recover (NAL-skip + uCode reboot) after a burst.
+		 */
+		hevc->fake_n++;
+		hevc->recheck_ev = hevc->ev_seq;
+		if (hevc->fake_n >= 5) {
+			hevc->fake_n = 0;
+			dev_info(core->dev, "hevc-ev: fake burst -> deep recover\n");
+			codec_hevc_deep_recover(hevc);
+		}
+		if (!hevc->recheck_n)
+			hevc->recheck_n = 1;
+		schedule_delayed_work(&hevc->decode_poll,
+				      msecs_to_jiffies(5));
+		goto unlock;
+	}
+	hevc->fake_n = 0;
 	dev_info(core->dev, "hevc-rps: poc=%u rps=%04x %04x %04x %04x %04x %04x %04x %04x\n",
 		 hevc->curr_poc,
 		 hevc->rpm_param.p.CUR_RPS[0], hevc->rpm_param.p.CUR_RPS[1],
