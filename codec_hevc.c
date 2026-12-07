@@ -839,12 +839,27 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 	hevc->preroll = 0;
 	cancel_delayed_work_sync(&hevc->preroll_poll);
 	cancel_delayed_work_sync(&hevc->decode_poll);
-	while (!mutex_trylock(&hevc->lock)) {
-		owner = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
-		dev_warn(core->dev, "stop: hevc->lock held by %px (%s), waiting\n",
-			 (void *)owner,
-			 owner ? ((struct task_struct *)owner)->comm : "none");
-		ssleep(1);
+	{
+		int tries = 0;
+
+		while (!mutex_trylock(&hevc->lock)) {
+			owner = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+			dev_warn(core->dev, "stop: hevc->lock held by %px (%s), waiting\n",
+				 (void *)owner,
+				 owner ? ((struct task_struct *)owner)->comm : "none");
+			if (++tries >= 30) {
+				/* The holder (ISR thread mid-storm) is not
+				 * making progress we can wait on. Bail out
+				 * with a bounded leak (~10MB workspace)
+				 * rather than hanging vb2 teardown forever:
+				 * freeing while the holder may still touch
+				 * it would be a use-after-free.
+				 */
+				dev_err(core->dev, "stop: bailout after 30s, leaking workspace\n");
+				return 0;
+			}
+			ssleep(1);
+		}
 	}
 	codec_hevc_flush_output(sess);
 
@@ -2564,6 +2579,14 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	if (!hevc || sess->codec_dead)
 		return IRQ_HANDLED;
 
+	{
+		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+
+		if (ow)
+			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
+				 (void *)ow,
+				 ow ? ((struct task_struct *)ow)->comm : "?");
+	}
 	mutex_lock(&hevc->lock);
 	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
 	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
@@ -2772,20 +2795,21 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		hevc->ff_n = 0;
 	}
 	if (codec_hevc_process_rpm(hevc)) {
-		/* amvdec_src_change may call codec_hevc_resume inline
-		 * (direct-fit branch), and resume now takes hevc->lock —
-		 * release ours first to avoid self-deadlock.
+		/* src_change now defers resume to a workqueue (never
+		 * inline), so there is no self-deadlock to dodge: keep
+		 * the lock and exit via the common unlock path. The old
+		 * unlock-then-return here was an orphan (no re-lock)
+		 * and wedged hevc->lock permanently (owner-bit stuck).
 		 */
 		u32 dw = hevc->dst_width, dh = hevc->dst_height;
 		int bd = hevc->is_10bit ? 10 : 8;
 
-		mutex_unlock(&hevc->lock);
 		amvdec_src_change(sess, dw, dh, 16, bd);
 		/* Do not kick here: codec_hevc_resume issues the decode
 		 * command for this already-parsed slice once capture
 		 * buffers are queued.
 		 */
-		return IRQ_HANDLED;
+		goto unlock;
 	}
 
 	codec_hevc_process_segment_header(sess);

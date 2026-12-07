@@ -155,6 +155,14 @@ static void vdec_resume_work(struct work_struct *w)
 		container_of(to_delayed_work(w), struct amvdec_session,
 			     resume_work);
 
+	{
+		unsigned long ow = (unsigned long)atomic_long_read(&sess->lock.owner) & ~7UL;
+
+		if (ow)
+			dev_warn(sess->core->dev, "resume_work: sess->lock HELD by %px (%s)\n",
+				 (void *)ow,
+				 ow ? ((struct task_struct *)ow)->comm : "?");
+	}
 	mutex_lock(&sess->lock);
 	if (sess->status == STATUS_NEEDS_RESUME && sess->changed_format &&
 	    sess->fmt_out && sess->fmt_out->codec_ops->resume) {
