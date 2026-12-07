@@ -558,8 +558,13 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 
 	while ((tmp = codec_hevc_get_next_ready_frame(hevc))) {
 		if (hevc->curr_poc &&
-		   (hevc->frames_num <= tmp->num_reorder_pic))
+		   (hevc->frames_num <= tmp->num_reorder_pic)) {
+			dev_info(sess->core->dev,
+				 "hevc-out: hold poc=%u reorder=%u n=%u curr=%u\n",
+				 tmp->poc, tmp->num_reorder_pic,
+				 hevc->frames_num, hevc->curr_poc);
 			break;
+		}
 
 		dev_dbg(sess->core->dev, "DONE frame poc %u; vbuf %u\n",
 			tmp->poc, tmp->vbuf->vb2_buf.index);
@@ -1700,7 +1705,18 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	if (sess->codec_dead)
 		return;
 
-	mutex_lock(&hevc->lock);
+	while (!mutex_trylock(&hevc->lock)) {
+		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+		static unsigned long last_ow_print;
+
+		if (ow != last_ow_print) {
+			last_ow_print = ow;
+			dev_warn(core->dev, "poll: hevc->lock owner %px (%s)\n",
+				 (void *)ow,
+				 ow ? ((struct task_struct *)ow)->comm : "none");
+		}
+		usleep_range(2000, 3000);
+	}
 	if (!hevc->decode_pending) {
 		/* recheck armed after a poll-detected decode-done: if no
 		 * parse event arrived, the MCU missed our 4-kick; retry
@@ -1881,12 +1897,42 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					hevc->poll_pc = pc_l;
 					hevc->pc_stable = 0;
 				}
-				if ((pc_l & 0x33) && hevc->pc_stable >= 16 &&
+				if ((pc_l & 0x33) && hevc->pc_stable >= 8 &&
 				    amvdec_read_dos(core, HEVC_STREAM_LEVEL) > SZ_64K) {
-					dev_info(core->dev, "hevc-pol: ladder release pc=%02x st=%02x\n",
-						 pc_l, st_r);
+					dev_info(core->dev, "hevc-pol: ladder release pc=%02x st=%02x vwp=%08x vrp=%08x rd=%08x wr=%08x fa=%08x\n",
+						 pc_l, st_r,
+						 amvdec_read_parser(core, 0x88),
+						 amvdec_read_parser(core, 0x8c),
+						 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+						 amvdec_read_dos(core, HEVC_STREAM_WR_PTR),
+						 amvdec_read_parser(core, 0x04));
 					amvdec_write_parser(core, 0x00, 0);
 					hevc->pc_stable = 0;
+					/* SMOKING GUN: frozen engine has
+					 * VIDEO_RP=0 (reads from DRAM addr
+					 * 0: no fetch ever completes, fl
+					 * stays 0). Re-anchor RP to the
+					 * live stream read position; WP
+					 * is hardware-managed, never
+					 * written (AXI hang class).
+					 */
+					amvdec_write_parser(core, 0x8c,
+							    amvdec_read_dos(core,
+									    HEVC_STREAM_RD_PTR));
+					/* Engine is now OFF and RP is
+					 * sane: arming a fetch here is
+					 * safe (no live burst to abort)
+					 * and completes the recovery —
+					 * deliver [rd, rd+lvl) to the
+					 * starving parser core.
+					 */
+					if (amvdec_read_dos(core,
+							    HEVC_STREAM_LEVEL) > 64)
+						esparser_refetch_region(sess,
+							amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+							min_t(u32,
+							      amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+							      128 * SZ_1K));
 					hevc_mcu_kick(core);
 					amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
 				}
@@ -2207,7 +2253,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			hevc->recheck_ev = hevc->ev_seq;
 			hevc->recheck_n++;
 			schedule_delayed_work(&hevc->decode_poll,
-					      msecs_to_jiffies(20));
+					      msecs_to_jiffies(hevc->pc_stable ? 5 : 20));
 		} else if (hevc->recheck_n) {
 			dev_info(core->dev, "hevc-pol: ladder disarm n=%d ev=%d re=%d st=%02x\n",
 				 hevc->recheck_n, hevc->ev_seq, hevc->recheck_ev,
