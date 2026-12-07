@@ -2275,7 +2275,14 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			dev_info(core->dev, "hevc-pol: ladder disarm n=%d ev=%d re=%d st=%02x\n",
 				 hevc->recheck_n, hevc->ev_seq, hevc->recheck_ev,
 				 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
-			hevc->recheck_n = 0; /* event arrived, retry done */
+			/* progress arrived: keep watching — the event's
+			 * own phase completion can still stall silently
+			 * (observed: post-disarm silence at GOP bounds)
+			 */
+			hevc->recheck_n = 1;
+			hevc->recheck_ev = hevc->ev_seq;
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(50));
 		}
 		goto unlock;
 	}
