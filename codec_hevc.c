@@ -1856,10 +1856,13 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * capture bufs recycle and q unwedges.
 				 */
 				if (lvl_now < SZ_1K && srcq_n == 0 &&
+				    atomic_read(&sess->esparser_queued_bufs) <= 1 &&
 				    hevc->frames_num > 0 && !hevc->tail_flushed) {
 					struct hevc_frame *ff, *ffn;
 
 					hevc->tail_flushed = 1;
+					if (atomic_read(&sess->esparser_queued_bufs) > 0)
+						atomic_dec(&sess->esparser_queued_bufs);
 					dev_info(core->dev, "hevc-pol: tail flush dpb=%u\n",
 						 hevc->frames_num);
 					list_for_each_entry_safe(ff, ffn,
@@ -2589,7 +2592,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	 */
 	if (hevc->isr_mb0 && !hevc->isr_mb1 &&
 	    dec_status == HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
-	    !hevc->decode_pending)
+	    !hevc->decode_pending && !hevc->recheck_n)
 		goto unlock;
 
 	if (dec_status == 0xff) {
