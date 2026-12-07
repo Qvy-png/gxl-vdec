@@ -2645,18 +2645,24 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		dev_info(core->dev, "hevc-ev: st=%02x DECODE-DONE -> parse next\n",
 			 dec_status);
-		/* Do NOT command the next parse inline: the MCU is still
-		 * finalizing this picture (DPB/collocated bookkeeping)
-		 * and swallows or misparses an immediate 4-kick (the
-		 * first ff-park in every run follows DECODE-DONE by
-		 * ~4us). Defer via the ladder: retry pass at +5ms issues
-		 * the parse command once the MCU has truly parked.
+		/* Empirically tuned post-decode gap: kicking immediately
+		 * races the MCU's picture finalization (ff-cascade);
+		 * deferring via the 5ms ladder workqueue landed the kick
+		 * too late/erratic (median 16). Busy-wait 5ms in the
+		 * threaded ISR then kick inline: median 28, best 34.
 		 */
+		usleep_range(5000, 5100);
+		amvdec_write_dos(core, HEVC_WAIT_FLAG,
+		 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+		hevc_mcu_kick(core);
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
 		hevc->recheck_n = 1;
 		hevc->ff_n = 0;
 		hevc->tail_flushed = 0;
 		hevc->recheck_ev = hevc->ev_seq;
-		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(5));
+		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 		goto unlock;
 	}
 
