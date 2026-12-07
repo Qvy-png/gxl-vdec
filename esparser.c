@@ -423,18 +423,31 @@ void esparser_queue_all_src(struct work_struct *work)
 {
 	struct v4l2_m2m_buffer *buf, *n;
 	struct amvdec_session *sess =
-		container_of(work, struct amvdec_session, esparser_queue_work);
+		container_of(to_delayed_work(work), struct amvdec_session,
+				 esparser_queue_work);
 
 	mutex_lock(&sess->lock);
 	v4l2_m2m_for_each_src_buf_safe(sess->m2m_ctx, buf, n) {
 		bool forced = sess->esparser_force_pending;
+		int ret;
 
 		if (sess->should_stop)
 			break;
 
 		sess->esparser_force_pending = 0;
-		if (esparser_queue_full(sess, &buf->vb, forced) < 0)
+		ret = esparser_queue_full(sess, &buf->vb, forced);
+		if (ret < 0) {
+			/* Gate closed with buffers still queued: without
+			 * a re-schedule the pump dies until the next
+			 * external event (which a stalled decoder may
+			 * never produce — the feed-starvation half of
+			 * the freeze). Retry on a slow timer.
+			 */
+			if (ret == -EAGAIN && !sess->should_stop)
+				schedule_delayed_work(&sess->esparser_queue_work,
+						      msecs_to_jiffies(10));
 			break;
+		}
 	}
 	mutex_unlock(&sess->lock);
 }

@@ -325,7 +325,7 @@ static void dst_buf_done(struct amvdec_session *sess,
 	v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_DONE);
 
 	/* Buffer done probably means the vififo got freed */
-	schedule_work(&sess->esparser_queue_work);
+	schedule_delayed_work(&sess->esparser_queue_work, 0);
 }
 
 void amvdec_dst_buf_done(struct amvdec_session *sess,

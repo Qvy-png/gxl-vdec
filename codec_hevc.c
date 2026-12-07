@@ -1838,7 +1838,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 */
 				if (lvl_now < SZ_1K && srcq_n > 0) {
 					sess->esparser_force_pending = 1;
-					schedule_work(&sess->esparser_queue_work);
+					schedule_delayed_work(&sess->esparser_queue_work, 0);
 				}
 				/* Tail of stream reached with everything
 				 * fed: DPB holds pictures awaiting a
@@ -1868,7 +1868,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 							hevc->frames_num--;
 						}
 					}
-					schedule_work(&sess->esparser_queue_work);
+					schedule_delayed_work(&sess->esparser_queue_work, 0);
 					/* stream truly done: stop the
 					 * retry storm; new QBUF data will
 					 * re-arm via buf_queue/resume
@@ -1879,7 +1879,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				if (lvl_now < 64 * SZ_1K && srcq_n > 0 &&
 				    atomic_read(&sess->esparser_queued_bufs) > (int)srcq_n + 8) {
 					atomic_set(&sess->esparser_queued_bufs, (int)srcq_n);
-					schedule_work(&sess->esparser_queue_work);
+					schedule_delayed_work(&sess->esparser_queue_work, 0);
 					dev_info(core->dev, "hevc-pol: rebaseline q=%d lvl=%u\n",
 						 srcq_n, lvl_now);
 				}
@@ -1966,7 +1966,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				u32 lvl_r = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
 
 				sess->esparser_force_pending = 1;
-				schedule_work(&sess->esparser_queue_work);
+				schedule_delayed_work(&sess->esparser_queue_work, 0);
 				/* Data already in the vififo but the
 				 * search engine is off (pc START clear):
 				 * re-arm the fetch over the live region.
@@ -2034,7 +2034,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * lock order (see esparser_queue_all_src)
 				 */
 				sess->esparser_force_pending = 1;
-				schedule_work(&sess->esparser_queue_work);
+				schedule_delayed_work(&sess->esparser_queue_work, 0);
 			}
 			if (hevc->recheck_n == 10 || hevc->recheck_n == 30) {
 				/* vendor restore_decode_state: reprogram
@@ -2060,7 +2060,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * re-queueing; never poke WR by hand (a
 				 * bogus WR value wedges the AXI bus)
 				 */
-				schedule_work(&sess->esparser_queue_work);
+				schedule_delayed_work(&sess->esparser_queue_work, 0);
 			}
 			if (hevc->recheck_n == 40) {
 				/* Parser search stalled (MCU sits at the
@@ -2565,7 +2565,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 * pile up behind our mutex). Defer the feed to process
 		 * context and only re-command the decode inline.
 		 */
-		schedule_work(&sess->esparser_queue_work);
+		schedule_delayed_work(&sess->esparser_queue_work, 0);
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,

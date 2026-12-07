@@ -251,7 +251,7 @@ struct amvdec_session {
 	struct v4l2_fract pixelaspect;
 
 	atomic_t esparser_queued_bufs;
-	struct work_struct esparser_queue_work;
+	struct delayed_work esparser_queue_work;
 
 	unsigned int streamon_cap, streamon_out;
 	unsigned int sequence_cap, sequence_out;

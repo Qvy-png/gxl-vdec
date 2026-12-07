@@ -153,7 +153,7 @@ static void vdec_m2m_device_run(void *priv)
 {
 	struct amvdec_session *sess = priv;
 
-	schedule_work(&sess->esparser_queue_work);
+	schedule_delayed_work(&sess->esparser_queue_work, 0);
 }
 
 static void vdec_m2m_job_abort(void *priv)
@@ -282,7 +282,7 @@ static void vdec_vb2_buf_queue(struct vb2_buffer *vb)
 	    vdec_codec_needs_recycle(sess))
 		vdec_queue_recycle(sess, vb);
 
-	schedule_work(&sess->esparser_queue_work);
+	schedule_delayed_work(&sess->esparser_queue_work, 0);
 }
 
 static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
@@ -355,7 +355,7 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 
 	sess->status = STATUS_INIT;
 	core->cur_sess = sess;
-	schedule_work(&sess->esparser_queue_work);
+	schedule_delayed_work(&sess->esparser_queue_work, 0);
 	return 0;
 
 vififo_free:
@@ -922,7 +922,7 @@ static int vdec_open(struct file *file)
 
 	INIT_LIST_HEAD(&sess->timestamps);
 	INIT_LIST_HEAD(&sess->bufs_recycle);
-	INIT_WORK(&sess->esparser_queue_work, esparser_queue_all_src);
+	INIT_DELAYED_WORK(&sess->esparser_queue_work, esparser_queue_all_src);
 	mutex_init(&sess->lock);
 	mutex_init(&sess->bufs_recycle_lock);
 	spin_lock_init(&sess->ts_spinlock);
