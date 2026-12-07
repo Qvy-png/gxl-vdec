@@ -279,6 +279,8 @@ struct codec_hevc {
 	int starve_n;
 	int ff_n;
 	int wait_keyframe;
+	int preroll;
+	struct delayed_work preroll_poll;
 	u32 recovered_pic;
 	u32 poll_pc;
 	int pc_stable;
@@ -623,6 +625,35 @@ codec_hevc_setup_workspace(struct amvdec_session *sess,
 	return 0;
 }
 
+/* Preroll watchdog: doorbell + parse-kick until the first MCU event.
+ * Register-only (no locks beyond hevc->lock), safe with empty queues.
+ */
+static void codec_hevc_preroll_poll(struct work_struct *w)
+{
+	struct codec_hevc *hevc =
+		container_of(w, struct codec_hevc, preroll_poll.work);
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+	if (sess->codec_dead || !hevc->preroll)
+		return;
+
+	mutex_lock(&hevc->lock);
+	if (hevc->ev_seq || sess->codec_dead) {
+		hevc->preroll = 0;	/* first event arrived */
+		mutex_unlock(&hevc->lock);
+		return;
+	}
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_CODED_SLICE_SEGMENT_DAT);
+	hevc_mcu_kick(core);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	dev_info(core->dev, "hevc-pre: preroll kick lvl=%08x\n",
+		 amvdec_read_dos(core, HEVC_STREAM_LEVEL));
+	mutex_unlock(&hevc->lock);
+	schedule_delayed_work(&hevc->preroll_poll, msecs_to_jiffies(200));
+}
+
 static int codec_hevc_start(struct amvdec_session *sess)
 {
 	struct amvdec_core *core = sess->core;
@@ -716,6 +747,16 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	hevc->decode_pending = false;
 	INIT_DELAYED_WORK(&hevc->decode_poll, codec_hevc_decode_poll);
 	sess->priv = hevc;
+	/* Watchdog from t=0: the preroll 5-kick can be swallowed by the
+	 * idle-loop MCU and nothing re-arms (observed: frames=0 runs).
+	 * A dedicated poll watches DEC_STATUS until the first event;
+	 * it only doorbells + re-kicks the parse (no force_feed: the
+	 * vififo may be empty and blocking feeds under hevc->lock is
+	 * the AB-BA/hang class we already fixed).
+	 */
+	hevc->preroll = 1;
+	INIT_DELAYED_WORK(&hevc->preroll_poll, codec_hevc_preroll_poll);
+	schedule_delayed_work(&hevc->preroll_poll, msecs_to_jiffies(100));
 
 	return 0;
 
@@ -747,6 +788,8 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 	struct amvdec_core *core = sess->core;
 	unsigned long owner;
 
+	hevc->preroll = 0;
+	cancel_delayed_work_sync(&hevc->preroll_poll);
 	cancel_delayed_work_sync(&hevc->decode_poll);
 	while (!mutex_trylock(&hevc->lock)) {
 		owner = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
@@ -2313,8 +2356,11 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		goto unlock;
 
 	if (dec_status == 0xff) {
-		/* MCU idle marker on a wake with no pending command */
-		dev_info(core->dev, "hevc-ev: st=ff IDLE (ignore)\n");
+		/* MCU idle marker: nothing commanded or its reject echo.
+		 * Do NOT DISCARD here blindly — on single-GOP clips that
+		 * chews every remaining good AU (tested: 111 discards,
+		 * 4 frames). The recheck ladder owns ff recovery.
+		 */
 		goto unlock;
 	}
 
