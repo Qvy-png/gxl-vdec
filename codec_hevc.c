@@ -3101,6 +3101,17 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		u32 nal_j = amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_J);
 
 		hevc->rpm_param.p.m_nalUnitType = nal_j & 0x3f;
+		if (hevc_vendor_mc && (nal_j & 0x3f) == 0x3f) {
+			/* vendor mc sometimes leaves SCRATCH_J reset;
+			 * RPM word 62 carries the NAL type reliably
+			 * (raw dump: d[62] valid even when J=0x3f)
+			 */
+			hevc->rpm_param.p.m_nalUnitType =
+				hevc->rpm_param.l.data[62] & 0x3f;
+			if (hevc->rpm_param.p.m_nalUnitType > 40 &&
+			    hevc->rpm_param.p.slice_type <= 2)
+				hevc->rpm_param.p.m_nalUnitType = 1;
+		}
 		/* GXL uCode encodes the slice context in RPM word 0 upper
 		 * half: bit15 = first_slice_segment_in_pic_flag,
 		 * bits 14..0 = slice_segment_address (verified live:
