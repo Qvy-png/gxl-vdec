@@ -658,7 +658,7 @@ static void codec_hevc_show_frames(struct amvdec_session *sess)
 	struct codec_hevc *hevc = sess->priv;
 
 	while ((tmp = codec_hevc_get_next_ready_frame(hevc))) {
-		if (hevc->curr_poc &&
+		if (hevc->curr_poc && !hevc_vendor_mc &&
 		   (hevc->frames_num <= tmp->num_reorder_pic)) {
 			if (!hevc->out_hold) {
 				hevc->out_hold = 1;
@@ -1989,7 +1989,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	if (hevc_vendor_mc && hevc->decode_pending) {
 		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 
-		if ((inq & 0xfff0) == 0x500) {
+		if ((inq & 0xff0) == 0x500) {
 			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x -> parse next\n",
 				 inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
 			hevc->decode_pending = false;
@@ -2675,8 +2675,8 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	}
 
 	if (hevc->poll_count < hevc->kick_poll + 40) {
-		dev_info(core->dev, "hevc-tr: n=%d st=%02x intr=%02x msp=%05x mpc=%05x mpsr=%08x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
-			 hevc->poll_count - hevc->kick_poll,
+		dev_info(core->dev, "hevc-tr: n=%d dp=%d st=%02x intr=%02x msp=%05x mpc=%05x mpsr=%08x shst=%08x plcu=%08x shift=%08x lvl=%08x pc=%08x shctl=%08x rd=%08x wr=%08x mcur=%08x pist=%08x pcst=%08x pctl=%08x dinfo=%08x fa=%08x fc=%08x fl=%08x pw=%08x pr=%08x\n",
+			 hevc->poll_count - hevc->kick_poll, hevc->decode_pending,
 			 st, amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
 			 amvdec_read_dos(core, HEVC_MSP),
 			 amvdec_read_dos(core, 0xcc18),
@@ -2707,8 +2707,11 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	 * command" flag: cleared while busy, re-asserted on completion.
 	 * Treat it as done once set after a minimum decode head start.
 	 */
-	if (st != HEVC_CODED_SLICE_SEGMENT_DAT) {
-		/* firmware did signal via DEC_STATUS after all */
+	if (st != HEVC_CODED_SLICE_SEGMENT_DAT && !hevc_vendor_mc) {
+		/* firmware did signal via DEC_STATUS after all.
+		 * Vendor mode: DEC_STATUS holds the NAL type (0x08),
+		 * NOT a completion — pending must survive for the
+		 * single arbiter (vendor DONE below). */
 		hevc->decode_pending = false;
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
@@ -2728,9 +2731,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	 * picture is done.
 	 */
 	if (hevc_vendor_mc && hevc->decode_pending &&
-	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
+	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xff0) == 0x500 &&
 	    time_after(jiffies, hevc->kick_jiffies +
-			       msecs_to_jiffies(hevc_settle_ms))) {
+			       msecs_to_jiffies(30))) {
 		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x -> parse next\n",
 			 st, plcu);
 		hevc->decode_pending = false;
@@ -2997,11 +3000,12 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		goto unlock;
 	}
 	if (hevc_vendor_mc && dec_status == 0x08 && hevc->decode_pending) {
-		/* Vendor mc dialect: answers the DECODE command (5) with
-		 * 0x08 when the slice is decoded (mainline mc answers
-		 * 0x50/echo-5). Route to decode-done path.
+		/* Vendor mc echoes NAL type 0x08 while a decode is
+		 * pending: NOT a completion (completion is decided
+		 * solely by the poll arbiter: st + INTR bit8 + settle).
+		 * Ignore the echo; keep decode_pending alive.
 		 */
-		dec_status = HEVC_SLICE_SEGMENT_DONE;
+		goto unlock;
 	}
 	if (hevc_vendor_mc && dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
 	    dec_status != HEVC_CODED_SLICE_SEGMENT_DAT &&
@@ -3032,7 +3036,12 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	 * bookkeeping happens on the next parse event (addr==0 boundary),
 	 * same as the vendor driver. Command the MCU to parse the next
 	 * slice segment header.
+	 * Vendor mode: an event arriving while decode is pending is just
+	 * an echo, NOT a completion — the poll arbiter owns completion
+	 * exclusively; ignore the echo here.
 	 */
+	if (hevc_vendor_mc && hevc->decode_pending)
+		goto unlock;
 	if (hevc->decode_pending) {
 		hevc->decode_pending = false;
 		cancel_delayed_work(&hevc->decode_poll);
