@@ -282,7 +282,7 @@ struct codec_hevc {
 
 	/* DEC_STATUS latched in hardirq context (vendor timing) */
 	u32 isr_dec_status;
-	u32 isr_mb1, isr_mb0;
+	u32 isr_mb1, isr_mb0, isr_intr;
 
 	struct amvdec_session *sess;
 
@@ -2929,6 +2929,36 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		}
 		goto unlock;
 	}
+	if (hevc_vendor_mc && (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xfff0) == 0x500) {
+		/* Vendor mc dialect: completion rides MCPU_INTR_REQ as
+		 * (0x50<<4)|cmd — 0x504 = parse-done, 0x505 = decode-done.
+		 * Read LIVE here: the hardirq latch sees 0 because the mc
+		 * writes this after the mailbox pulse. DEC_STATUS carries
+		 * the parsed NAL type separately.
+		 */
+		u32 ans = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xf;
+
+		dec_status = (ans == 0x05) ? HEVC_SLICE_SEGMENT_DONE
+					   : HEVC_NAL_UNIT_CODED_SLICE_SEGMENT;
+	}
+	/* Vendor mc rejects a re-parse of a dead boundary with
+	 * 0xFE ACTION_ERROR (khadas vocabulary) — that is a normal
+	 * ladder-retry artifact, not fatal: park via the ladder.
+	 */
+	if (hevc_vendor_mc && dec_status == 0xfe) {
+		dev_info(core->dev, "hevc-ev: vendor ERROR fe -> ladder\n");
+		hevc->recheck_n = 1;
+		hevc->recheck_ev = hevc->ev_seq;
+		schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(5));
+		goto unlock;
+	}
+	if (hevc_vendor_mc && dec_status == 0x08 && hevc->decode_pending) {
+		/* Vendor mc dialect: answers the DECODE command (5) with
+		 * 0x08 when the slice is decoded (mainline mc answers
+		 * 0x50/echo-5). Route to decode-done path.
+		 */
+		dec_status = HEVC_SLICE_SEGMENT_DONE;
+	}
 	if (hevc_vendor_mc && dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
 	    dec_status != HEVC_CODED_SLICE_SEGMENT_DAT &&
 	    dec_status != HEVC_SLICE_SEGMENT_DONE &&
@@ -3170,6 +3200,8 @@ static irqreturn_t codec_hevc_isr(struct amvdec_session *sess)
 		u32 mb0 = amvdec_read_dos(sess->core, HEVC_ASSIST_MBOX0_IRQ_REG);
 
 		hevc->isr_mb1 = mb1; hevc->isr_mb0 = mb0;
+		hevc->isr_intr = amvdec_read_dos(sess->core,
+						HEVC_MCPU_INTR_REQ);
 		hevc->isr_dec_status = amvdec_read_dos(sess->core,
 						      HEVC_DEC_STATUS_REG);
 		if (hevc->ev_seq < 40)
