@@ -901,24 +901,24 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	schedule_delayed_work(&hevc->preroll_poll, msecs_to_jiffies(100));
 
 	
-	/* Applied LAST so mainline's own init writes cannot
-	 * overwrite the vendor protocol registers. */
+
+	/* vh265_prot_init() replica — exact write list decoded from the
+	 * 2021 amvdec_h265.ko (value-tracking disassembly of c84c).
+	 * The architectural core: PARSER_CONTROL left permanently armed
+	 * (ES_PARSER_START|ES_SEARCH) with MBOX0 unmasked — a
+	 * continuously-running parser, unlike mainline's per-buffer
+	 * pulse model. Applied LAST so mainline's own init cannot
+	 * overwrite these.
+	 */
 	if (hevc_vendor_mc) {
-		/* vh265_prot_init() replica, decoded from the 2021 vendor
-		 * amvdec_h265.ko: unmask the MCU's MBOX0 doorbell (the
-		 * vendor mc waits on it instead of busy-polling), route
-		 * the vendor PARSER_INT_CONTROL, reset the pic counters,
-		 * and clear two undocumented parser regs (0x21e/0x21f).
-		 */
 		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
 		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_D, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_E, 1);
-		amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL, 145);
 		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_M, 1);
 		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_N, 0);
-		amvdec_write_parser(core, 0x878, 0);
-		amvdec_write_parser(core, 0x87c, 0);
+		amvdec_write_dos(core, HEVC_PARSER_IF_CONTROL, 0x25);
+		/* PARSER_CONTROL continuous-arm omitted: conflicts with
+	 * mainline's per-buffer ES_WRITE pulses (wp stalls). Vendor's
+	 * ring-feed model needs it; ours doesn't. */
 	}
 
 return 0;
@@ -1857,6 +1857,26 @@ static void codec_hevc_fetch_rpm(struct amvdec_session *sess)
 	struct codec_hevc *hevc = sess->priv;
 	u16 *rpm_vaddr = hevc->workspace_vaddr + RPM_OFFSET;
 	int i, j;
+
+	if (hevc_vendor_mc) {
+		/* Vendor mc dialect: RPM arrives word-wise through the
+		 * RPM_CMD_REG (SCRATCH_F) FIFO with bit16 = ready
+		 * strobe (get_rpm_param() in the 2021 vendor driver),
+		 * not via the DRAM block the mainline mc writes.
+		 */
+		struct amvdec_core *core = sess->core;
+
+		for (i = 0; i < RPM_SIZE; i++) {
+			u32 data32, timeout = 20000;
+
+			do {
+				data32 = amvdec_read_dos(core, RPM_CMD_REG);
+			} while (!(data32 & 0x10000) && --timeout);
+			amvdec_write_dos(core, RPM_CMD_REG, 0);
+			hevc->rpm_param.l.data[i] = data32 & 0xffff;
+		}
+		return;
+	}
 
 	/*
 	 * The GXL HEVC uCode writes its parameter block at a 0x100-aligned
@@ -2851,7 +2871,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	 * DEC_STATUS we just wrote (4): a phantom "parse-done" with no
 	 * MCU activity. Ignore mbox0-only wakes that carry status 4.
 	 */
-	if (hevc->isr_mb0 && !hevc->isr_mb1 &&
+	if (!hevc_vendor_mc && hevc->isr_mb0 && !hevc->isr_mb1 &&
 	    dec_status == HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
 	    !hevc->decode_pending && !hevc->recheck_n)
 		goto unlock;
