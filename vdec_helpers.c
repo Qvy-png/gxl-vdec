@@ -236,7 +236,8 @@ int amvdec_set_canvases(struct amvdec_session *sess,
 EXPORT_SYMBOL_GPL(amvdec_set_canvases);
 
 int amvdec_add_ts(struct amvdec_session *sess, u64 ts,
-		  struct v4l2_timecode tc, u32 offset, u32 vbuf_flags)
+		  struct v4l2_timecode tc, u32 offset, u32 vbuf_flags,
+		  u32 size)
 {
 	struct amvdec_timestamp *new_ts;
 	unsigned long flags;
@@ -249,6 +250,7 @@ int amvdec_add_ts(struct amvdec_session *sess, u64 ts,
 	new_ts->tc = tc;
 	new_ts->offset = offset;
 	new_ts->flags = vbuf_flags;
+	new_ts->size = size;
 
 	spin_lock_irqsave(&sess->ts_spinlock, flags);
 	list_add_tail(&new_ts->list, &sess->timestamps);

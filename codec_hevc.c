@@ -51,6 +51,13 @@ MODULE_PARM_DESC(hevc_settle_ms, "min ms after 5-kick before silent decode-done 
 
 #define AMRISC_MAIN_REQ		 0x04
 
+bool hevc_vendor_mc;
+module_param(hevc_vendor_mc, bool, 0644);
+MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
+
+static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
+static void codec_hevc_config_decode_size(struct amvdec_session *sess);
+
 /*
  * The GXL uCode sometimes exits its VLD service by writing MPSR=0 (deep
  * halt at mpc~0x6ff/0x1eb). A halted core ignores MAIN_REQ entirely —
@@ -774,6 +781,7 @@ static void codec_hevc_preroll_poll(struct work_struct *w)
 		mutex_unlock(&hevc->lock);
 		return;
 	}
+	codec_hevc_config_decode_size(sess);
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 			 HEVC_CODED_SLICE_SEGMENT_DAT);
 	hevc_mcu_kick(core);
@@ -789,6 +797,27 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	struct amvdec_core *core = sess->core;
 	struct codec_hevc *hevc;
 	u32 val;
+
+	/* Vendor mc feed watermark starts at zero (see codec_hevc_add_decode_size) */
+	amvdec_write_dos(core, HEVC_DECODE_SIZE, 0);
+
+	if (hevc_vendor_mc) {
+		/* vh265_prot_init() replica, decoded from the 2021 vendor
+		 * amvdec_h265.ko: unmask the MCU's MBOX0 doorbell (the
+		 * vendor mc waits on it instead of busy-polling), route
+		 * the vendor PARSER_INT_CONTROL, reset the pic counters,
+		 * and clear two undocumented parser regs (0x21e/0x21f).
+		 */
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_D, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_E, 1);
+		amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL, 145);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_M, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_N, 0);
+		amvdec_write_parser(core, 0x21e, 0);
+		amvdec_write_parser(core, 0x21f, 0);
+	}
 	int i;
 	int ret;
 
@@ -1597,6 +1626,40 @@ static void codec_hevc_process_segment_header(struct amvdec_session *sess)
 	codec_hevc_update_pocs(sess);
 }
 
+/* Vendor mc (gxl_hevc.bin v0.2 2021) gates the parser on a byte
+ * watermark in SCRATCH_N (HEVC_DECODE_SIZE): reset at start, incremented
+ * by every fed byte, plus the AU size + vififo misalignment at config
+ * time. The mainline mc never reads it; the vendor mc parses nothing
+ * beyond it -- the architecturally safe feed model that mainline lacks.
+ */
+static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n)
+{
+	struct amvdec_core *core = sess->core;
+
+	amvdec_write_dos(core, HEVC_DECODE_SIZE,
+			 amvdec_read_dos(core, HEVC_DECODE_SIZE) + n);
+}
+
+static void codec_hevc_add_decode_size_ops(struct amvdec_session *sess, u32 n)
+{
+	codec_hevc_add_decode_size(sess, n);
+}
+
+static void codec_hevc_config_decode_size(struct amvdec_session *sess)
+{
+	struct amvdec_timestamp *t;
+	unsigned long flags;
+	u32 n = 0;
+
+	spin_lock_irqsave(&sess->ts_spinlock, flags);
+	t = list_first_entry_or_null(&sess->timestamps,
+				     struct amvdec_timestamp, list);
+	if (t && t->size)
+		n = t->size + (t->offset & 127);
+	spin_unlock_irqrestore(&sess->ts_spinlock, flags);
+	codec_hevc_add_decode_size(sess, n);
+}
+
 static int codec_hevc_process_segment(struct amvdec_session *sess)
 {
 	struct codec_hevc *hevc = sess->priv;
@@ -1690,6 +1753,7 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
 		 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
 		 atomic_read(&sess->esparser_queued_bufs));
+	codec_hevc_config_decode_size(sess);
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 			 HEVC_CODED_SLICE_SEGMENT_DAT);
 
@@ -2595,6 +2659,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		 * path below).
 		 */
 		/* re-command the segment decode now that data can flow */
+		codec_hevc_config_decode_size(sess);
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
 		hevc_mcu_kick(core);
@@ -2630,6 +2695,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 hevc->starve_n, mpc,
 				 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS));
 			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+			codec_hevc_config_decode_size(sess);
 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 					 HEVC_CODED_SLICE_SEGMENT_DAT);
 			hevc_mcu_kick(core);
@@ -2763,6 +2829,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		schedule_delayed_work(&sess->esparser_queue_work, 0);
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+		codec_hevc_config_decode_size(sess);
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_CODED_SLICE_SEGMENT_DAT);
 		hevc_mcu_kick(core);
@@ -3056,4 +3123,5 @@ struct amvdec_codec_ops codec_hevc_ops = {
 	.drain = codec_hevc_flush_output,
 	.eos_sequence = codec_hevc_eos_sequence,
 	.resume = codec_hevc_resume,
+	.add_decode_size = codec_hevc_add_decode_size_ops,
 };

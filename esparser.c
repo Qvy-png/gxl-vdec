@@ -371,7 +371,8 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 
 	offset = esparser_get_offset(sess);
 
-	ret = amvdec_add_ts(sess, vb->timestamp, vbuf->timecode, offset, vbuf->flags);
+	ret = amvdec_add_ts(sess, vb->timestamp, vbuf->timecode, offset,
+			    vbuf->flags, vb2_get_plane_payload(vb, 0));
 	if (ret) {
 		v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_ERROR);
 		return ret;
@@ -400,6 +401,25 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 	wp = amvdec_read_parser(core, PARSER_VIDEO_WP);
 	ret = esparser_write_data(core, phy, payload_size + pad_size);
 	wp2 = amvdec_read_parser(core, PARSER_VIDEO_WP);
+
+	/* Vendor mc feed watermark (see codec_hevc_add_decode_size) */
+	if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
+	    sess->fmt_out->codec_ops &&
+	    sess->fmt_out->codec_ops->add_decode_size)
+		sess->fmt_out->codec_ops->add_decode_size(sess,
+							 payload_size + pad_size);
+
+	/* Vendor per-chunk discipline, corrected: the parser may only
+	 * search bytes actually fed. Mainline leaves END_PTR at the
+	 * window end, so a parser running ahead of the feed reads
+	 * stale vififo bytes and can lock onto fake start codes in
+	 * garbage (wall candidate). Bound END to the live write
+	 * pointer, exactly as the vendor sets start+size-8 per chunk.
+	 * HEVC-only: other codecs demonstrably don't need it.
+	 */
+	if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
+	    wp2 > sess->vififo_paddr + 8)
+		amvdec_write_parser(core, PARSER_VIDEO_END_PTR, wp2 - 8);
 
 	if (ret <= 0) {
 		amvdec_write_parser(core, PARSER_FETCH_CMD, 0);

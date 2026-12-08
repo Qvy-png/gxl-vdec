@@ -36,6 +36,7 @@ struct amvdec_buffer {
  * @used_count: times this timestamp was checked for a match with a dst buffer
  */
 struct amvdec_timestamp {
+	u32 size;
 	struct list_head list;
 	struct v4l2_timecode tc;
 	u64 ts;
@@ -137,6 +138,7 @@ struct amvdec_codec_ops {
 	void (*recycle)(struct amvdec_core *core, u32 buf_idx);
 	void (*drain)(struct amvdec_session *sess);
 	void (*resume)(struct amvdec_session *sess);
+	void (*add_decode_size)(struct amvdec_session *sess, u32 n);
 	const u8 * (*eos_sequence)(u32 *len);
 	irqreturn_t (*isr)(struct amvdec_session *sess);
 	irqreturn_t (*threaded_isr)(struct amvdec_session *sess);
