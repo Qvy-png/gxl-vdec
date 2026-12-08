@@ -1859,23 +1859,36 @@ static void codec_hevc_fetch_rpm(struct amvdec_session *sess)
 	int i, j;
 
 	if (hevc_vendor_mc) {
-		/* Vendor mc dialect: RPM arrives word-wise through the
-		 * RPM_CMD_REG (SCRATCH_F) FIFO with bit16 = ready
-		 * strobe (get_rpm_param() in the 2021 vendor driver),
-		 * not via the DRAM block the mainline mc writes.
+		/* Vendor mc dialect: the bulk of the RPM lands in the
+		 * DRAM block (as mainline mc) AND a sparse set of
+		 * per-event words arrives through RPM_CMD_REG
+		 * (SCRATCH_F) with bit16 = ready strobe. Read DRAM
+		 * first (below), then overlay every FIFO word that is
+		 * actually pending (short timeout: absent words are
+		 * simply not re-sent).
 		 */
 		struct amvdec_core *core = sess->core;
+		int got = 0, misses = 0;
 
 		for (i = 0; i < RPM_SIZE; i++) {
-			u32 data32, timeout = 20000;
+			u32 data32, timeout = 3000;
 
 			do {
 				data32 = amvdec_read_dos(core, RPM_CMD_REG);
 			} while (!(data32 & 0x10000) && --timeout);
+			if (!(data32 & 0x10000)) {
+				if (++misses >= 2)
+					break;
+				i--;
+				continue;
+			}
+			misses = 0;
 			amvdec_write_dos(core, RPM_CMD_REG, 0);
 			hevc->rpm_param.l.data[i] = data32 & 0xffff;
+			got++;
 		}
-		return;
+		if (got)
+			dev_info(core->dev, "hevc-rpmF: %d fifo words\n", got);
 	}
 
 	/*
@@ -2970,18 +2983,24 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 
 	/* Parse-done: RPM holds the freshly parsed slice header */
 	codec_hevc_fetch_rpm(sess);
-	if (hevc->ev_seq <= 14) {
-		char buf[512];
-		int n = 0, i;
+	{
+		static atomic_t raw_n;
+		int rn = atomic_inc_return(&raw_n);
 
-		for (i = 0; i < 0x40 && n < sizeof(buf) - 8; i += 8)
-			n += scnprintf(buf + n, sizeof(buf) - n,
-				       "%04x:%04x %04x %04x %04x %04x %04x %04x %04x\n",
-				       i, hevc->rpm_param.l.data[i], hevc->rpm_param.l.data[i+1],
-				       hevc->rpm_param.l.data[i+2], hevc->rpm_param.l.data[i+3],
-				       hevc->rpm_param.l.data[i+4], hevc->rpm_param.l.data[i+5],
-				       hevc->rpm_param.l.data[i+6], hevc->rpm_param.l.data[i+7]);
-		dev_info(core->dev, "hevc-rpm raw ev=%d:\n%s", hevc->ev_seq, buf);
+		if (rn <= 4) {
+			u16 *d = hevc->rpm_param.l.data;
+
+			dev_info(core->dev, "rawA%d: %04x %04x %04x %04x %04x %04x %04x %04x\n",
+				 rn, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+			dev_info(core->dev, "rawB%d: %04x %04x %04x %04x %04x %04x %04x %04x\n",
+				 rn, d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]);
+			dev_info(core->dev, "rawC%d: %04x %04x %04x %04x %04x %04x %04x %04x\n",
+				 rn, d[16], d[17], d[18], d[19], d[20], d[21], d[22], d[23]);
+			dev_info(core->dev, "rawD%d: %04x %04x %04x %04x %04x %04x %04x %04x\n",
+				 rn, d[24], d[25], d[26], d[27], d[28], d[29], d[30], d[31]);
+			dev_info(core->dev, "rawE%d: %04x %04x %04x %04x %04x %04x %04x %04x\n",
+				 rn, d[56], d[57], d[58], d[59], d[60], d[61], d[62], d[63]);
+		}
 	}
 	/* Parse-done: RPM holds the freshly parsed slice header.
 	 * The GXL uCode does not fill m_nalUnitType/first_slice in the
@@ -3002,7 +3021,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 * 0x8000xxxx seg0, 0x4001xxxx seg1, 0x4002xxxx seg2).
 		 * Events arrive out of order under WPP (0,2,1).
 		 */
-		{
+		if (!hevc_vendor_mc) {
 			__le32 *rw = (void *)hevc->rpm_param.l.data;
 			u32 w0 = le32_to_cpu(rw[0]);
 
