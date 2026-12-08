@@ -3067,7 +3067,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		 * 0x8000xxxx seg0, 0x4001xxxx seg1, 0x4002xxxx seg2).
 		 * Events arrive out of order under WPP (0,2,1).
 		 */
-		if (!hevc_vendor_mc) {
+		if (1) {
 			__le32 *rw = (void *)hevc->rpm_param.l.data;
 			u32 w0 = le32_to_cpu(rw[0]);
 
