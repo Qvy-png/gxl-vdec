@@ -1979,6 +1979,31 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		}
 		usleep_range(2000, 3000);
 	}
+	/* Vendor mc (v25): decode-done arrives as MCPU_INTR_REQ
+	 * (0x50<<4)|cmd while we poll; the ISR live-read window misses
+	 * it. Consume it here: any 0x5xy while a decode is pending
+	 * completes the picture (ans nibble records which command was
+	 * answered: 4 = parse re-ack, 5 = decode done — both mean the
+	 * MCU is now idle and owed the next parse).
+	 */
+	if (hevc_vendor_mc && hevc->decode_pending) {
+		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
+
+		if ((inq & 0xfff0) == 0x500) {
+			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x -> parse next\n",
+				 inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
+			hevc->decode_pending = false;
+			cancel_delayed_work(&hevc->decode_poll);
+			amvdec_write_dos(core, HEVC_WAIT_FLAG,
+				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+				 hevc_mcu_kick(core);
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(20));
+			goto unlock;
+		}
+	}
 	if (!hevc->decode_pending) {
 		/* Output inactivity watchdog (runs while parked): the
 		 * reorder gate holds every frame while decode keeps
@@ -2692,7 +2717,36 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		hevc_mcu_kick(core);
 		goto unlock;
 	}
-	if ((amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) &&
+	if (hevc_vendor_mc && st == HEVC_CODED_SLICE_SEGMENT_DAT &&
+	    (hevc->poll_count % 7) == 0)
+		dev_info(core->dev, "vpol: dp=%d stable=%d n=%d\n",
+			 hevc->decode_pending, hevc->poll_stable, hevc->poll_count);
+	/* Vendor mc (v26): completion = DEC_STATUS echo 05 + INTR bit8
+	 * (idle level) + stable plcu after settle. The mainline mc's
+	 * mpc halt-window and bit1-starvation semantics do not apply:
+	 * the vendor mc idles at mpc~0x1dc with 0x106 forever once the
+	 * picture is done.
+	 */
+	if (hevc_vendor_mc && hevc->decode_pending &&
+	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x100) &&
+	    time_after(jiffies, hevc->kick_jiffies +
+			       msecs_to_jiffies(hevc_settle_ms))) {
+		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x -> parse next\n",
+			 st, plcu);
+		hevc->decode_pending = false;
+		hevc->poll_stable = 0;
+		cancel_delayed_work(&hevc->decode_poll);
+		amvdec_write_dos(core, HEVC_WAIT_FLAG,
+			 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+		hevc_mcu_kick(core);
+		schedule_delayed_work(&hevc->decode_poll,
+				      msecs_to_jiffies(20));
+		goto unlock;
+	}
+	if (!hevc_vendor_mc &&
+	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0x02) &&
 	    plcu == hevc->poll_plcu && ++hevc->poll_stable >= 4) {
 		/* MCU starved mid-slice: parser search halted (pc=0x22)
 		 * while PARSER_REQ pending. Restart the search; the MCU
@@ -2929,21 +2983,11 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		}
 		goto unlock;
 	}
-	if (hevc_vendor_mc && (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xfff0) == 0x500) {
-		/* Vendor mc dialect: completion rides MCPU_INTR_REQ as
-		 * (0x50<<4)|cmd — 0x504 = parse-done, 0x505 = decode-done.
-		 * Read LIVE here: the hardirq latch sees 0 because the mc
-		 * writes this after the mailbox pulse. DEC_STATUS carries
-		 * the parsed NAL type separately.
-		 */
-		u32 ans = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xf;
-
-		dec_status = (ans == 0x05) ? HEVC_SLICE_SEGMENT_DONE
-					   : HEVC_NAL_UNIT_CODED_SLICE_SEGMENT;
-	}
-	/* Vendor mc rejects a re-parse of a dead boundary with
-	 * 0xFE ACTION_ERROR (khadas vocabulary) — that is a normal
-	 * ladder-retry artifact, not fatal: park via the ladder.
+	/* Vendor mc: completion codes (0x504/0x505 in MCPU_INTR_REQ)
+	 * are LEVEL signals that persist across events — reading them
+	 * live in the ISR mis-routes parse events (v27 regression:
+	 * vf 33->0). They are consumed in decode_poll instead, scoped
+	 * to decode_pending (see vpol/vendor DONE below).
 	 */
 	if (hevc_vendor_mc && dec_status == 0xfe) {
 		dev_info(core->dev, "hevc-ev: vendor ERROR fe -> ladder\n");
