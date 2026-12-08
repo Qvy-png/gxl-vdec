@@ -801,23 +801,6 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	/* Vendor mc feed watermark starts at zero (see codec_hevc_add_decode_size) */
 	amvdec_write_dos(core, HEVC_DECODE_SIZE, 0);
 
-	if (hevc_vendor_mc) {
-		/* vh265_prot_init() replica, decoded from the 2021 vendor
-		 * amvdec_h265.ko: unmask the MCU's MBOX0 doorbell (the
-		 * vendor mc waits on it instead of busy-polling), route
-		 * the vendor PARSER_INT_CONTROL, reset the pic counters,
-		 * and clear two undocumented parser regs (0x21e/0x21f).
-		 */
-		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_D, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_E, 1);
-		amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL, 145);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_M, 1);
-		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_N, 0);
-		amvdec_write_parser(core, 0x21e, 0);
-		amvdec_write_parser(core, 0x21f, 0);
-	}
 	int i;
 	int ret;
 
@@ -917,7 +900,28 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	INIT_DELAYED_WORK(&hevc->preroll_poll, codec_hevc_preroll_poll);
 	schedule_delayed_work(&hevc->preroll_poll, msecs_to_jiffies(100));
 
-	return 0;
+	
+	/* Applied LAST so mainline's own init writes cannot
+	 * overwrite the vendor protocol registers. */
+	if (hevc_vendor_mc) {
+		/* vh265_prot_init() replica, decoded from the 2021 vendor
+		 * amvdec_h265.ko: unmask the MCU's MBOX0 doorbell (the
+		 * vendor mc waits on it instead of busy-polling), route
+		 * the vendor PARSER_INT_CONTROL, reset the pic counters,
+		 * and clear two undocumented parser regs (0x21e/0x21f).
+		 */
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_D, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_E, 1);
+		amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL, 145);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_M, 1);
+		amvdec_write_dos(core, HEVC_ASSIST_SCRATCH_N, 0);
+		amvdec_write_parser(core, 0x878, 0);
+		amvdec_write_parser(core, 0x87c, 0);
+	}
+
+return 0;
 
 free_hevc:
 	kfree(hevc);
@@ -1677,6 +1681,8 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 		hevc->cur_frame = codec_hevc_prepare_new_frame(sess);
 		if (!hevc->cur_frame)
 			return -1;
+		if (hevc_vendor_mc)
+			dev_info(core->dev, "hevc-vf: new frame created\n");
 		/* vendor decode_idx_bak equivalent: remember where this
 		 * picture's data begins so recovery can rewind to it
 		 */
@@ -2124,6 +2130,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * ring the doorbell that actually
 				 * reaches this sleep.
 				 */
+				dev_info(core->dev, "hevc-pre4: mcu_said st=%02x intr=%02x\n",
+					 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+					 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ));
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 				/* mpc=0x700 + pc==0: the uCode waits at
@@ -2218,6 +2227,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					esparser_refetch_region(sess,
 						amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
 						min_t(u32, lvl_r, 128 * SZ_1K));
+				dev_info(core->dev, "hevc-pre4: mcu_said st=%02x intr=%02x\n",
+					 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+					 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ));
 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 						 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 				hevc_mcu_kick(core);
@@ -2883,6 +2895,20 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 					      msecs_to_jiffies(20));
 		}
 		goto unlock;
+	}
+	if (hevc_vendor_mc && dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
+	    dec_status != HEVC_CODED_SLICE_SEGMENT_DAT &&
+	    dec_status != HEVC_SLICE_SEGMENT_DONE &&
+	    dec_status <= 0x27) {
+		/* Vendor mc dialect: answers the parse command with the
+		 * NAL type it just parsed (0x01 VPS .. 0x27 reserved);
+		 * the slice header RPM is valid for slice types. Map to
+		 * the parse-done path; the RPM read sorts slice vs
+		 * param-set exactly as the vendor work-loop does.
+		 */
+		dev_info(core->dev, "hevc-ev: vendor NAL st=%02x\n",
+			 dec_status);
+		dec_status = HEVC_NAL_UNIT_CODED_SLICE_SEGMENT;
 	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
 	    dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT) {
