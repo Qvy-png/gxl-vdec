@@ -2981,6 +2981,22 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		goto unlock;
 	}
 
+	/* Vendor mc writes its RPM DRAM block, then pulses SCRATCH_F
+	 * (nonzero = data valid; write 0 = ack) — the 2021 isr_thread
+	 * polls exactly this before consuming. Wait for the strobe so
+	 * the DRAM block we read is the one the mc just wrote for THIS
+	 * picture, not the init-time content.
+	 */
+	if (hevc_vendor_mc) {
+		u32 f, wait = 50000;
+
+		do {
+			f = amvdec_read_dos(core, RPM_CMD_REG);
+		} while (!f && --wait && !sess->codec_dead);
+		dev_info(core->dev, "hevc-strb: f=%08x left=%u\n", f, wait);
+		amvdec_write_dos(core, RPM_CMD_REG, 0);
+	}
+
 	/* Parse-done: RPM holds the freshly parsed slice header */
 	codec_hevc_fetch_rpm(sess);
 	{
