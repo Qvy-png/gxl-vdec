@@ -2960,7 +2960,7 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 		goto unlock;
 	}
 
-	if (dec_status == HEVC_CODED_SLICE_SEGMENT_DAT) {
+	if (dec_status == HEVC_CODED_SLICE_SEGMENT_DAT && !hevc_vendor_mc) {
 		/* Echo of our decode command after the STARVE doorbell:
 		 * the MCU is telling us it serviced the slice. Same
 		 * completion bookkeeping as an st=8 done event.
