@@ -386,3 +386,8 @@ from make line only).
   (note: marker lives at ~/hevc-unattended/.watch-fired, not hevc-runs). Host-side
   queue empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER CYCLE (user);
   watcher fires the full P3(b) test within ~30 s of the board returning.
+- 2026-12-09 tick 20 — Board STILL DOWN (~6h05m; ping 100% loss, ssh no route). Watcher
+  HEALTHY: pid 1523611 alive 43 min into 10 h ceiling (expires ~01:57), log has only the
+  start line (poll silent until board returns), no .watch-fired marker. Host-side queue
+  empty → idle-hold. Awaiting PHYSICAL POWER CYCLE (user); first action when .104 answers
+  = post-cycle-check.sh via watcher (VERDICT line decides P3(b)).
