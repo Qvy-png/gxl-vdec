@@ -211,6 +211,33 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 autonomous event (AUTONOMOUS) or fall back to the old kick
                 after 100 ms (FALLBACK); counters decide if the vendor mc
                 chains decode->search. Design + verdict space in the doc §4.
+            (h) **[P8a DONE+TESTED 2026-12-09 tick 32 — REACTIVE MODEL DEAD]**
+                ko 26019b6f (param `hevc_p8a_swait_ms`, 0=A/B baseline with
+                same ko; BTF-stripped artifact 81dbcd0e needed for .136 —
+                its kernel rejects module BTF, EINVAL). .104 fresh boot
+                e7fadcd8 roll1: outputs=38, **AUTONOMOUS=0 / FALLBACK=38**
+                — the vendor mc NEVER chains decode->search on this blob;
+                every decode-done sat 100 ms silent until the host 4-kick.
+                Verdict case 2 in design doc §4: P8b/P8c premised on
+                autonomous chaining are MOOT; the host-driven skeleton is
+                architecturally required. No regression (38 in lottery band).
+                NEW LEAD from the tail wall (P9 candidate): after the pic-38
+                FALLBACK kick the MCU answers a FRESH intr=506/st=04 level
+                (rd advanced, mpc~0x1dc = class B, awaiting DECODE cmd) but
+                parked_gen refuses re-consume because level answers without
+                mbox pulse leave ev_seq frozen — generation guard cannot
+                distinguish new-answer-from-stuck-same-level. Fix sketch:
+                invalidate parked_gen at each parse_next_kick + require
+                rd-advanced since last ack. Evidence:
+                testdata/rouge-p8a-boote7fadcd8-r1.txt.
+                HARNESS FACTS LEARNED: (1) KILL-teardown zombie ('Zl',
+                PPID=1, unreapable) holds module ref -> rmmod impossible ->
+                reboot-per-roll mandatory once a run leaks; (2) .136 is
+                CONTESTED — ge2d-work-loop kill -9s stray gst there and ate
+                one roll mid-flight; HEVC sampling on .136 needs coordination
+                or its own board; (3) .104 second warm reboot (23:47) came up
+                ping-only, sshd connection-refused 11+ min (watchdog NOT
+                armed at boot, so a late-boot stall needs a power cycle).
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -625,3 +652,17 @@ from make line only).
   (flash ko, wd inactive — provisioning deferred, not needed until P8a sampling).
   NEXT TICK: implement P8a (edit vendor-DONE arbiter + search-wait branch), build,
   live-deploy, same-boot A/B >=3 rolls vs e6310969 floor of 31-43.
+- 2026-12-09 tick 32 — P8a IMPLEMENTED+BUILT+TESTED (verdict: REACTIVE MODEL DEAD,
+  AUTONOMOUS=0/FALLBACK=38 on fresh boot e7fadcd8 roll1 outputs=38 no-regression).
+  .136 fully provisioned as second arm (stage kit, hevc-wd active, gst plugins,
+  BTF-stripped ko 81dbcd0e — .136 kernel rejects module BTF) but proved CONTESTED
+  (ge2d loop killed a roll) and hard-hung once (watchdog recovered it, boot 15217207).
+  A/B baseline roll2 (sw0, aged) 0/29vdone; roll3 blocked by unreapable zombie ref ->
+  reboot-per-roll; .104 second reboot came up ping-only, sshd refused 15+ min —
+  POWER CYCLE MAY BE NEEDED for .104 (user), see worklog-continuation next tick.
+  NEXT: (1) if .104 returns: sw0 baseline roll on fresh boot to complete A/B;
+  (2) P9 candidate = parked_gen invalidation at parse_next_kick + rd-advanced
+  requirement (fix-sketch in checklist (h)); (3) RFC update: finding (3) = mc does
+  not chain decode->search autonomously on gxl blob_12 even in vendor protocol —
+  the vendor REACTIVE loop works because its SEGMENT_DONE(8) event arrives via
+  mbox pulse, our hybrid sees level-only answers: worth asking maintainers.

@@ -1,0 +1,35 @@
+P8a reactive decode-done — ko 26019b6f (BTF-stripped deploy artifact 81dbcd0e)
+Board aml-q96x-rouge (.104), boot e7fadcd8 (fresh), hevc_p8a_swait_ms=100
+
+RESULT rid=p8a-r1-sw100 boot=e7fadcd8 rc=137 elapsed=120 outputs=38 vdone=38 dpb=38 vf=38 aborts=0 nomatch=0 stall=,SEARCHTIMEOUT,NOREF
+
+VERDICT COUNTERS: P8a SWAIT arm=38, AUTONOMOUS=0, FALLBACK=38
+=> the vendor mc does NOT chain decode->search autonomously on this blob.
+Every decode-done was followed by 100 ms of total MCU silence; only the
+host 4-kick resumed the chain. Reactive model (P8a) DEAD per design doc §4
+verdict case 2. No regression: 38 outputs is within the good-boot lottery
+band (record 43).
+
+Tail wall (last lines of run):
+[  152.060151] hevc-pol: P8a SWAIT arm ev=37 (100 ms)
+[  152.163382] hevc-pol: P8a FALLBACK intr=502 st=05 aut=0 fb=37 -> parse next
+[  152.271448] hevc-pol: PARKED-ACK intr=506 st=04 rk=0 wf=00000001 -> parse-done
+[  152.402251] hevc-pol: P8a SWAIT arm ev=38 (100 ms)
+[  152.511294] hevc-pol: P8a FALLBACK intr=506 st=05 aut=0 fb=38 -> parse next
+[  152.619319] hevc-pswd: SILENT 100ms st=04 intr=506 pcst=fc000000 lvl=00198f0e mpc=001dc rd=2a289b80 wr=2a422a8e q=113 srcq=0 dp=0 rc=0/0 wf=00000001 pis=69400091
+[  152.731294] (same x5)
+[  153.194934] hevc-pswd: exhausted, park (silent=1)
+
+OBSERVATION for next tick: after the FALLBACK kick at pic 38 the MCU answers
+with a FRESH intr=506/st=04 level (rd advanced, mpc~0x1dc = tick-27 class B:
+parse completed, awaiting the DECODE command) but parked_gen refuses to
+re-consume because ev_seq did not move between the two 506 answers (level
+delivery without mbox pulse => generation indistinguishable). Candidate P9:
+reset parked_gen when a new command is issued (parse_next_kick), so a
+re-answered level after a NEW kick is consumable again. Risk: re-consuming a
+truly stuck level — mitigate by requiring rd to have advanced since last ack.
+
+A/B context same boot: r2 (sw0, aged session) outputs=0 vdone=29.
+r3+ blocked: zombie gst (KILL-teardown leak, 'Zl', PPID=1 unreapable) held
+module ref -> reboot-per-roll required. Second reboot (23:47): board pings
+(MAC 58:63:56:a8:e9:a1) but sshd connection-refused 11+ min — under watch.

@@ -62,6 +62,17 @@ static int hevc_pswd_ms = 100;
 module_param(hevc_pswd_ms, int, 0644);
 MODULE_PARM_DESC(hevc_pswd_ms, "parse-silence watchdog grace in ms (0 = off)");
 
+/* P8a reactive decode-done (vendor_mc only): the vendor single-instance
+ * driver NEVER sends a host 4-kick after decode-done — the MCU decodes
+ * AND searches ahead autonomously, raising its own event. Wait this long
+ * for that autonomous event after decode-done; on silence fall back to
+ * the old host-driven parse-next kick (floor = pre-P8a behavior).
+ * 0 = always kick immediately (A/B baseline with the same ko).
+ */
+static int hevc_p8a_swait_ms = 100;
+module_param(hevc_p8a_swait_ms, int, 0644);
+MODULE_PARM_DESC(hevc_p8a_swait_ms, "search-wait grace after decode-done (0 = old kick)");
+
 /* P7 experiment: at the parked HALT/STARVE re-arm point, replay the
  * vendor vh265_hw_ctx_restore SHIFT_BYTE_COUNT rebaseline (align the
  * shift-engine byte counter to the current rd position in the ring)
@@ -350,6 +361,17 @@ struct codec_hevc {
 	u32 psilent_silent;	/* arms that went silent and stayed dead */
 	u32 parked_gen;		/* ev_seq of last consumed parked ack */
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
+
+	/* P8a search-wait: armed at vendor decode-done instead of the
+	 * host parse-next 4-kick. ev_seq moving before the deadline =
+	 * AUTONOMOUS (mc chains decode->search); deadline hit = FALLBACK
+	 * (old kick). Counters decide the port verdict.
+	 */
+	int swait_armed;
+	u32 swait_ev;
+	unsigned long swait_deadline;
+	u32 swait_autonomous;
+	u32 swait_fallback;
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -2124,6 +2146,43 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 			      msecs_to_jiffies(hevc_pswd_ms));
 }
 
+/* The old host-driven parse-next: DEC_STATUS=4 + kick + pswd arm. */
+static void codec_hevc_parse_next_kick(struct codec_hevc *hevc)
+{
+	struct amvdec_core *core = hevc->sess->core;
+
+	cancel_delayed_work(&hevc->decode_poll);
+	amvdec_write_dos(core, HEVC_WAIT_FLAG,
+			 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+	hevc_mcu_kick(core);
+	codec_hevc_pswd_arm(hevc);
+}
+
+/* P8a: vendor decode-done completion. In reactive (vendor) semantics the
+ * MCU chains decode->search on its own and raises the next event; the
+ * host must NOT command the next parse. Arm the search-wait and let
+ * decode_poll watch ev_seq; FALLBACK to the old kick on silence.
+ */
+static void codec_hevc_vendor_done(struct codec_hevc *hevc)
+{
+	struct amvdec_core *core = hevc->sess->core;
+
+	hevc->decode_pending = false;
+	hevc->poll_stable = 0;
+	if (!hevc_p8a_swait_ms) {
+		codec_hevc_parse_next_kick(hevc);
+		return;
+	}
+	hevc->swait_armed = 1;
+	hevc->swait_ev = hevc->ev_seq;
+	hevc->swait_deadline = jiffies + msecs_to_jiffies(hevc_p8a_swait_ms);
+	dev_info(core->dev, "hevc-pol: P8a SWAIT arm ev=%u (%d ms)\n",
+		 hevc->ev_seq, hevc_p8a_swait_ms);
+	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
+}
+
 static void codec_hevc_decode_poll(struct work_struct *w)
 {
 	struct codec_hevc *hevc = container_of(to_delayed_work(w),
@@ -2148,6 +2207,37 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		}
 		usleep_range(2000, 3000);
 	}
+	/* P8a: search-wait in progress (decode done, awaiting the MCU's
+	 * autonomous next event). ev_seq moved => AUTONOMOUS; deadline
+	 * => FALLBACK with the old host kick.
+	 */
+	if (hevc->swait_armed) {
+		if (hevc->ev_seq != hevc->swait_ev) {
+			hevc->swait_armed = 0;
+			hevc->swait_autonomous++;
+			dev_info(core->dev,
+				 "hevc-pol: P8a AUTONOMOUS ev=%u aut=%u fb=%u\n",
+				 hevc->ev_seq, hevc->swait_autonomous,
+				 hevc->swait_fallback);
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(20));
+			goto unlock;
+		}
+		if (time_after(jiffies, hevc->swait_deadline)) {
+			hevc->swait_armed = 0;
+			hevc->swait_fallback++;
+			dev_info(core->dev,
+				 "hevc-pol: P8a FALLBACK intr=%03x st=%02x aut=%u fb=%u -> parse next\n",
+				 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+				 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+				 hevc->swait_autonomous, hevc->swait_fallback);
+			codec_hevc_parse_next_kick(hevc);
+			goto unlock;
+		}
+		schedule_delayed_work(&hevc->decode_poll,
+				      msecs_to_jiffies(20));
+		goto unlock;
+	}
 	/* Vendor mc (v25): decode-done arrives as MCPU_INTR_REQ
 	 * (0x50<<4)|cmd while we poll; the ISR live-read window misses
 	 * it. Consume it here: any 0x5xy while a decode is pending
@@ -2159,17 +2249,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 
 		if ((inq & 0xff0) == 0x500) {
-			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x wf=%08x -> parse next\n",
-			inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
-			amvdec_read_dos(core, HEVC_WAIT_FLAG));
-			hevc->decode_pending = false;
-			cancel_delayed_work(&hevc->decode_poll);
-			amvdec_write_dos(core, HEVC_WAIT_FLAG,
-				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
-			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-			 hevc_mcu_kick(core);
-			codec_hevc_pswd_arm(hevc);
+			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x wf=%08x\n",
+		inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+		amvdec_read_dos(core, HEVC_WAIT_FLAG));
+			codec_hevc_vendor_done(hevc);
 			goto unlock;
 		}
 	}
@@ -2965,17 +3048,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xff0) == 0x500 &&
 	    time_after(jiffies, hevc->kick_jiffies +
 			       msecs_to_jiffies(30))) {
-		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x -> parse next\n",
+		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x\n",
 			 st, plcu);
-		hevc->decode_pending = false;
-		hevc->poll_stable = 0;
-		cancel_delayed_work(&hevc->decode_poll);
-		amvdec_write_dos(core, HEVC_WAIT_FLAG,
-			 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
-		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-		 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		hevc_mcu_kick(core);
-		codec_hevc_pswd_arm(hevc);
+		codec_hevc_vendor_done(hevc);
 		goto unlock;
 	}
 	if (!hevc_vendor_mc &&
