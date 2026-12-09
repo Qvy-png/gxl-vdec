@@ -219,7 +219,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       for the pulse-driven/pending-gated ISR split; best count corrected
       39→43 (vendor mc). 0001 patch unchanged (mbox0 fix still the only
       validated change; parked-ack patch waits for P3(b) board validation).
-- [ ] **C — Code hygiene**: commit each step, push to forgejo master, worklog updated.
+- [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
 ## Hard safety rules (violating any = board brick / user anger)
 
