@@ -119,9 +119,13 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
 Host controller /home/qvy/hevc-unattended/hevc-loop.sh (boot×run sampler, RESULT lines
 with boot_id), board stage /home/qvy/hevc-stage/{prep.sh,run-one.sh}, per-run logs
 /home/qvy/hevc-runs/, analysis notes /home/qvy/hevc-unattended/analysis.md.
+POST-POWER-CYCLE one-shot: `/home/qvy/hevc-unattended/post-cycle-check.sh [wait_s]` —
+waits for .104, verifies boot_id/ko-md5(9b80a8bc)/hevc-wd, runs prep+one run, dumps
+PARKED-ACK/pswd/RESCUE dmesg lines. Run this FIRST after the user power-cycles.
 Test: `timeout -s KILL 45 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 !
 h265parse ! v4l2h265dec ! fakesink sync=false`, count 'Buffer .* done, ts'.
-Build loop: rouge worktree ~/Downloads/aml-x96x-rouge-905l/... (see skill Dec-8 CURRENT
+Build loop: rouge worktree ~/Downloads/aml-x96q-rouge-905l/cache/sources/
+linux-kernel-worktree/7.2__meson64__arm64 (see skill Dec-8 CURRENT
 STATE note: full `make modules` in podman armbian image, LOCALVERSION=-edge-meson64
 from make line only).
 
@@ -189,3 +193,10 @@ from make line only).
   host, no DHCP migration; panel has no serial tap). Likely zombie shutdown or boot-hang
   before hevc-wd starts. AWAITING PHYSICAL POWER CYCLE. Next tick after cycle: boot
   hygiene + prep.sh + run-one.sh; grep PARKED-ACK, compare outputs vs 43/150 record.
+- 2026-12-09 tick 6 — Board STILL DOWN (~46 min post-lost-reboot): .104 no route (v4+v6),
+  no DNS A record, no DHCP migration. P3(b) remains UNTESTED — awaiting PHYSICAL POWER
+  CYCLE (user). Host-side prep instead: wrote ~/hevc-unattended/post-cycle-check.sh
+  (one-shot: wait .104 → boot_id + ko-md5 gate 9b80a8bc + hevc-wd active → prep.sh →
+  run-one.sh → PARKED-ACK/pswd/RESCUE dmesg dump; syntax-checked). Pushed e76275b+7c99142
+  to forgejo (tick-5 push had silently not run). Fixed build worktree path in Harness
+  section (aml-x96q-rouge-905l, not x96x). NEXT TICK: run post-cycle-check.sh first.
