@@ -5,7 +5,7 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 log), do ONE bounded step, update checklist + worklog, commit.
 
 Board: **wall panel aml-q96x-rouge @ 192.168.1.104** (identify by hostname, never IP alone)
-PLUS second sampling arm **aml-rouge-d @ root@192.168.1.136** (added 2026-12-09: wired,
+PLUS second sampling arm **aml-rouge-d @ root@192.168.1.136 — LEASED TO GE2D until 2026-12-10 08:30 CET, DO NOT TOUCH (no ssh, no deploys, no reboots) in that window (added 2026-12-09: wired,
 key auth, provisioned kernel 7.2.15-Pf800 + vdec fw). Run the boot-lottery protocol on
 BOTH boards in parallel each tick (rolls interleave; identical ko builds, same protocol).
 First tick on .136: provision the stage kit (copy hevc-stage/{prep.sh,run-one.sh},
