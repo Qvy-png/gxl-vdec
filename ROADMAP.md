@@ -379,3 +379,10 @@ from make line only).
   sessions — harvest from the log file, not process notifications.
   NEXT TICK: if .watch-fired exists → read return-watch log, analyze VERDICT vs 43
   record; else confirm watcher alive (restart if died) + board status.
+- 2026-12-09 tick 19 — Board STILL DOWN (~5h45m; ssh no-route, ping 100% loss). Watcher
+  HEALTH CHECK: pid 1523611 alive (21 min into 10 h ceiling, expires ~02:00 — if the
+  cycle happens after that, next tick restarts it), poll loop + post-cycle wiring
+  re-read and confirmed sound, both scripts bash -n clean, no .watch-fired marker yet
+  (note: marker lives at ~/hevc-unattended/.watch-fired, not hevc-runs). Host-side
+  queue empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER CYCLE (user);
+  watcher fires the full P3(b) test within ~30 s of the board returning.
