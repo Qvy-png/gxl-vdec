@@ -277,3 +277,14 @@ from make line only).
   are purely empirical (MCU accepting a work-context decode cmd; chain past pic 30/43) —
   board test decides. NEXT TICK: .104 answers → post-cycle-check.sh; else begin drafting
   the 0002 parked-ack patch for rfc/ (format only; sending stays user's call).
+- 2026-12-09 tick 11 — Board STILL DOWN (~2h40m; ping fails, ARP INCOMPLETE). Host-side
+  step DONE: **0002 parked-ack patch drafted** — rfc/0002-media-meson-vdec-hevc-consume-
+  parked-parse-ack-level.patch, generated from e76275b via scratch-branch amend +
+  format-patch (subject rewritten upstream-style, no internal jargon; body carries the
+  level-ack evidence + parked_gen rationale + explicit DRAFT/not-board-validated note).
+  checkpatch --no-tree: 1 expected error (no Signed-off-by — signing is user's call) and
+  1 warning on the MOVED debug %px lock-owner block (pre-existing port instrumentation;
+  must be stripped from the ISR wrapper before any real send). eml untouched (finding (2)
+  already documented tick 9; patch is unvalidated so the RFC must not claim a fix).
+  NEXT TICK: .104 answers → post-cycle-check.sh (live-deploy 9b80a8bc, PARKED-ACK grep);
+  else strip the %px debug block from the draft + review 0001/0002 series ordering.

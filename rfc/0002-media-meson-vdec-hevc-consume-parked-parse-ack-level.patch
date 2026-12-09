@@ -1,0 +1,160 @@
+From 0dbe3b7872552ef6c4870776d4f5aecb80ec06fa Mon Sep 17 00:00:00 2001
+From: Hermes Agent <hermes@fatbird.local>
+Date: Wed, 9 Dec 2026 10:30:58 +0100
+Subject: [PATCH 2/2] media: meson/vdec: hevc: consume parked parse-ack level with
+ vendor mc
+
+With the vendor HEVC microcode, the answer to a parse-next command can
+arrive as an INTR_REQ *level* (0x5x4: the 0x5 pending bit plus the
+DEC_STATUS echo nibble 4) with no mailbox pulse. The threaded ISR is
+edge-driven, and the poll path only consumes 0x5xy events while
+decode_pending is set, so once the session parks the answer is never
+read: the driver waits for an interrupt that has already been
+delivered, and re-kicks cannot fix an already-answered command. This
+is the observed hard stop after ~30 pictures of an otherwise healthy
+7.7 fps decode chain (40 s of total kernel silence until teardown).
+
+Factor the threaded ISR body into codec_hevc_isr_body() (the caller
+holds hevc->lock) and call it from decode_poll's parked branch when
+the live INTR_REQ is a 0x5x4 parse answer with a plausible DEC_STATUS
+NAL-type echo. The ISR parse-done tail then performs the vendor-
+correct next step: SCRATCH_F strobe wait, RPM fetch, and the decode
+command - whose host-side INTR_REQ=0x04 write also clears the level.
+In the vendor firmware vh265_isr() reads only DEC_STATUS and never
+ack-writes INTR_REQ: the DEC_STATUS + AMRISC_MAIN_REQ control
+transfer itself is the ack, so routing the parked level through the
+normal parse-done tail is the correct consumption path.
+
+A parked_gen snapshot of the event sequence prevents double
+consumption when the body exits without setting decode_pending
+(output-park and keyframe-skip paths).
+
+DRAFT: not yet board-validated (the test board went offline before the
+first run). Applies on top of the vendor-mc port work
+(hevc_vendor_mc, parse-silence watchdog), not to mainline HEAD.
+---
+ codec_hevc.c | 76 +++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 61 insertions(+), 15 deletions(-)
+
+diff --git a/codec_hevc.c b/codec_hevc.c
+index 8d316c1..aed4f2d 100644
+--- a/codec_hevc.c
++++ b/codec_hevc.c
+@@ -337,6 +337,7 @@ struct codec_hevc {
+ 	u32 psilent_ev;		/* ev_seq snapshot at arming/kick */
+ 	u32 psilent_rescued;	/* events that arrived only after re-kicks */
+ 	u32 psilent_silent;	/* arms that went silent and stayed dead */
++	u32 parked_gen;		/* ev_seq of last consumed parked ack */
+ 
+ 	/* Common part of the HEVC decoder */
+ 	struct codec_hevc_common common;
+@@ -465,6 +466,7 @@ static void codec_hevc_deep_recover(struct codec_hevc *hevc)
+ }
+ 
+ static void codec_hevc_decode_poll(struct work_struct *w);
++static void codec_hevc_isr_body(struct amvdec_session *sess);
+ 
+ static u32 codec_hevc_num_pending_bufs(struct amvdec_session *sess)
+ {
+@@ -2094,6 +2096,38 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+ 		}
+ 	}
+ 	if (!hevc->decode_pending) {
++		/* P3(b): parked parse-ack. The vendor mc answers the
++		 * parse-next with INTR_REQ=0x504 LEVEL and NO mbox1
++		 * pulse (the pic-30 wall: while parked nobody reads
++		 * it => 40 s silence). Consume it here and route
++		 * through the exact ISR parse-done tail (strobe wait +
++		 * fetch_rpm + decode command). The decode kick inside
++		 * overwrites INTR_REQ (host 0x04), clearing the level.
++		 * parked_gen prevents double-consumption when the body
++		 * exits without setting decode_pending (dst-park /
++		 * keyframe-skip paths).
++		 */
++		if (hevc_vendor_mc && hevc->psilent_armed &&
++		    !hevc->recheck_n && hevc->parked_gen != hevc->ev_seq) {
++			u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
++			u32 stq = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
++
++			if ((inq & 0xff0) == 0x500 && (inq & 0x0f) == 4 &&
++			    stq <= 0x27 &&
++			    stq != HEVC_SLICE_SEGMENT_DONE &&
++			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
++				dev_info(core->dev,
++					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d -> parse-done\n",
++					 inq, stq, hevc->psilent_n);
++				hevc->isr_mb1 = 1;
++				hevc->isr_mb0 = 0;
++				hevc->isr_intr = inq;
++				hevc->isr_dec_status = stq;
++				codec_hevc_isr_body(sess);
++				hevc->parked_gen = hevc->ev_seq;
++				goto unlock;
++			}
++		}
+ 		/* Output inactivity watchdog (runs while parked): the
+ 		 * reorder gate holds every frame while decode keeps
+ 		 * producing -> capture pool drains -> session parks
+@@ -3004,25 +3038,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+ unlock:
+ 	mutex_unlock(&hevc->lock);
+ }
+-static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
++/* Body of the threaded ISR; hevc->lock MUST already be held. Split out
++ * so decode_poll can route a parked parse-ack (P3b) through the exact
++ * same parse-done tail as a real mbox1 IRQ.
++ */
++static void codec_hevc_isr_body(struct amvdec_session *sess)
+ {
+ 	struct amvdec_core *core = sess->core;
+ 	struct codec_hevc *hevc = sess->priv;
+-	u32 dec_status = hevc ? hevc->isr_dec_status
+-			      : amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
+-
+-	if (!hevc || sess->codec_dead)
+-		return IRQ_HANDLED;
++	u32 dec_status = hevc->isr_dec_status;
+ 
+-	{
+-		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+-
+-		if (ow)
+-			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
+-				 (void *)ow,
+-				 ow ? ((struct task_struct *)ow)->comm : "?");
+-	}
+-	mutex_lock(&hevc->lock);
+ 	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
+ 	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
+ 	 * Respond by feeding the esparser and re-commanding the decode.
+@@ -3356,6 +3381,27 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
+ 	}
+ 
+ unlock:
++	return;
++}
++
++static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
++{
++	struct amvdec_core *core = sess->core;
++	struct codec_hevc *hevc = sess->priv;
++
++	if (!hevc || sess->codec_dead)
++		return IRQ_HANDLED;
++
++	{
++		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
++
++		if (ow)
++			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
++				 (void *)ow,
++				 ow ? ((struct task_struct *)ow)->comm : "?");
++	}
++	mutex_lock(&hevc->lock);
++	codec_hevc_isr_body(sess);
+ 	mutex_unlock(&hevc->lock);
+ 	return IRQ_HANDLED;
+ }
+-- 
+2.56.1
+
