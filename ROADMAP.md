@@ -237,3 +237,12 @@ from make line only).
   stays the deploy. Added PREVBOOT classification to post-cycle-check.sh
   (journalctl -b -1 tail distinguishes clean-shutdown-then-boot-stall vs zombie).
   NEXT TICK: post-cycle-check.sh the moment .104 answers.
+- 2026-12-09 tick 8 — Board STILL DOWN (~1h40m; ARP incomplete, no route). Host-side:
+  built **live-deploy harness** ~/hevc-unattended/live-deploy.sh implementing the new
+  never-install rule: scp ko + reload script to /tmp (md5-gated both ends), refuses if gst
+  holds the module or hevc-wd inactive, rmmod meson_vdec + insmod /tmp/meson-vdec-live.ko,
+  verifies lsmod — flash modules dir never touched, bad ko costs only a watchdog reboot.
+  post-cycle-check.sh rewired: flash ko md5 now informational, live-deploy of 9b80a8bc runs
+  unconditionally after boot (covers the tick-5 install possibly being truncated by the
+  reboot race). Syntax-checked. NEXT TICK: if .104 answers → post-cycle-check.sh (tests
+  P3(b) PARKED-ACK live); else host-side only.
