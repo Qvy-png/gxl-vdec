@@ -2039,10 +2039,38 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 	}
 	hevc->psilent_n++;
 	hevc->psilent_ev = hevc->ev_seq;
-	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-	hevc_mcu_kick(core);
-	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	{
+		u32 mpc = amvdec_read_dos(core, 0xcc18);
+
+		if (mpc >= 0x6e8 && mpc <= 0x701) {
+			/* P4: MCU sits inside the parser-service halt
+			 * window (same class the decode-pending STARVE
+			 * path provably recovers): the plain 0x4 re-kick
+			 * lands on an already-answered command. Apply the
+			 * proven recipe instead: MBOX0 wake + watermark
+			 * top-up + decode command, and take over pending
+			 * so the v26 arbiter consumes the answer and the
+			 * chain continues.
+			 */
+			dev_info(core->dev,
+				 "hevc-pswd: HALT mpc=%05x -> STARVE recipe\n",
+				 mpc);
+			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+			codec_hevc_config_decode_size(sess);
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_CODED_SLICE_SEGMENT_DAT);
+			hevc_mcu_kick(core);
+			hevc->decode_pending = true;
+			hevc->kick_jiffies = jiffies;
+			hevc->kick_poll = hevc->poll_count;
+			hevc->poll_stable = 0;
+		} else {
+			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+					 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+			hevc_mcu_kick(core);
+			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+		}
+	}
 	schedule_delayed_work(&hevc->decode_poll,
 			      msecs_to_jiffies(hevc_pswd_ms));
 }

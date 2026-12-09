@@ -110,7 +110,25 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 re-consume the same stuck level. Verdict: P3(b) = necessary hygiene
                 (converts 40 s silence into clean +1 cycle + park) but NOT sufficient;
                 the real pic-31 wall belongs to the chunk-feed/parse-discipline work
-                (P core). Evidence: testdata/rouge-p3b-boot85cf51bf-pcc2.txt.
+                (P core).                Evidence: testdata/rouge-p3b-boot85cf51bf-pcc2.txt.
+            (c) **[P4 DIFF DONE + DEPLOYED 2026-12-09 tick 27]** halt-window escalation:
+                vendor diff shows the parked-side re-kick lacked the decode-pending
+                STARVE recipe (MBOX0 + config_decode_size + DEC_STATUS=0x5 + kick,
+                pending takeover so the v26 arbiter consumes the answer). ko b4c2e404
+                gates it on mpc in [0x6e8,0x701] (parser-service halt trio). TESTED
+                3 rolls boot 85cf51bf: base27(9b80a8bc)=31, p4a=2 (bad lottery),
+                p4b=**38** (best on this boot; STARVE fired 0x — wall was a DIFFERENT
+                class), p4c=0 (kill-poison). No regression, but the halt-window class
+                did not recur this session — recipe stays as gated hygiene.
+                **NEW WALL CLASS FOUND (p4b, also pcc1): intr=506 st=04 pcst=fc000000
+                mpc~0x1dc** — MCU ALIVE in the DEC_STATUS idle-poll loop, rd ADVANCED
+                (parse completed), DEC_STATUS=04 unconsumed-stale: the parse answer
+                arrived as nibble 6 (vendor SLICE_DECODING event) and the PARKED-ACK
+                gate only accepts nibble==4, so nobody commands the decode the MCU is
+                waiting for. Re-kicking 0x4 is useless (MCU already serviced it).
+                => P5: extend parked gate to accept (inq&0xf)==6 (same parse-done tail
+                route; parked_gen guard unchanged). Evidence:
+                testdata/rouge-p4-boot85cf51bf-p4b.txt.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -445,3 +463,20 @@ from make line only).
   codec_hevc_start (what does vendor program at the point where we get pcst=a41f03e0?).
   Evidence saved testdata/rouge-p3b-boot85cf51bf-pcc2.txt. Board left healthy
   (module loaded vendor mode, refcnt 0, wd active). ko 9b80a8bc VALIDATED for live use.
+- 2026-12-09 tick 27 — STEP P4 DONE (vendor feed/parse-discipline diff) + halt-window
+  escalation DEPLOYED+TESTED. Diff facts: vendor DEC_STATUS is the command register
+  (MCU idle loop polls it; MAIN_REQ only wakes); per-picture loop = 0xff search ->
+  naltype -> 0x4 segment-hdr -> 0x8 SEGMENT_DONE+RPM -> 0x5 segment-data; every host
+  command site pairs DEC_STATUS write with MAIN_REQ; parser cmd table init-only (mainline
+  matches + per-kick rewrite); DECODE_SIZE discipline matches (feed += payload+pad,
+  config += AU+offset&127). The parked-side gap: pswd re-kick (0x4+kick+MBOX0) never
+  applies the proven STARVE recipe (MBOX0+config_decode_size+0x5+kick) that the
+  decode-pending side uses for the mpc 0x6fe-0x701 parser-service halt. ko b4c2e404 adds
+  it gated on mpc in [0x6e8,0x701] with pending takeover. Live-deployed (flash untouched),
+  4 rolls same boot 85cf51bf: base27=31 (old ko), p4a=2 bad-lottery (BUFEMPTY pic2, mpc
+  ~0x3f0 idle — gate abstained), p4b=38 best-of-boot (STARVE 0x; wall = NEW CLASS
+  intr=506 st=04 pcst=fc000000 mpc~0x1dc: MCU alive in idle-poll, rd advanced, awaiting
+  the decode command nobody sends because PARKED-ACK only accepts nibble 4), p4c=0
+  kill-poison. Verdict: no regression, hygiene kept; the actionable discovery is P5 =
+  extend parked gate to nibble 6. Evidence testdata/rouge-p4-boot85cf51bf-p4b.txt.
+  Board left healthy with b4c2e404 live, vendor mode Y, hevc-wd active. NEXT: P5 one-liner.
