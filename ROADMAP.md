@@ -6,6 +6,8 @@ log), do ONE bounded step, update checklist + worklog, commit.
 
 Board: **wall panel aml-q96x-rouge @ 192.168.1.104** (identify by hostname, never IP alone).
 NEVER touch .174/.178 (aml-p295-test = encoder bench) or any other board from this loop.
+LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/hevc.log
+(`echo "$(date +%H:%M) <action + key number>" >> ...`) — a forwarder relays to the user live.
 
 ## Goal ("done")
 
@@ -40,9 +42,32 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             5-byte payload mid-stream (114 src bufs remain, lvl=1.16MB vififo ~full),
             search timed out 200ms, session aborted at ~5s. dmesg was ratelimited —
             earlier search timeouts possibly suppressed.
-      - [ ] P2 — attribute the 5-byte mid-stream write: trace esparser_queue payload_size
-            + ts entries at the wall (raise ratelimit or dev_info the feed sizes);
-            is it h265parse AU boundary, ts-list corruption, or vififo-full partial write?
+      - [x] P2 — 5-byte write ATTRIBUTED (tick 3): it is `hevc_eos_seq {00 00 00 01 FF}`
+            written by vdec_queue_eos on the gst V4L2_DEC_CMD_STOP — NOT a feed bug.
+            Feed pump provably delivers the ENTIRE clip: dyndbg esparser.c trace shows
+            149/149 AUs (2.24 MB) fed in 4.2 s into the 16 MB vififo; "114/119 bufs
+            remain" from tick 2 was esparser_queued_bufs (fed-minus-output), not
+            unfed src bufs. Decode ran a HEALTHY 7.7 fps chain (30 kicks = 30
+            vendor-done polls = 30 outputs, 129 ms/frame, zero NOREF/ff) then went
+            SILENT: after the pic-30 "vendor done -> parse next" the MCU never
+            answered the next parse kick — 40 s of total kernel silence until the
+            45 s KILL. Drain-race theory DISPROVEN by feed_cap=20 control run:
+            source-EOF delayed to teardown, wall unchanged at 31 outputs (52 fed,
+            q=21 gated, then silence). cap=2 starves vendor mc (BUFEMPTY storm —
+            MCU needs >3-AU lookahead). Evidence: testdata/rouge-dmesg-34945259-p2-fullfeed.txt.
+      - [ ] P3 — the REAL wall is now precisely bounded: parse-next kick at pic ~30
+            lands on an MCU that never responds, and NO watchdog exists for that
+            state (decode_pending=false after vendor-done, so decode_poll parks;
+            ladder only arms on ff/ISR events). Two sub-steps in order:
+            (a) add a parse-silence watchdog: after every vendor parse-next, arm a
+                poll that re-kicks (doorbell+4) if no ISR event for ~100 ms — cheap
+                ko-only change, and log pcst/lvl/mpc at the freeze for the RFC;
+            (b) vendor DEC_STATUS-clear discipline: vendor waits for the MCU to
+                CLEAR DEC_STATUS before writing the next command; we overwrite
+                st=05 immediately (codec_hevc.c:1999). Port the wait as part of the
+                state-machine unit. NOTE Dec-8 warning: blind re-kicks on the
+                a41f03e0-class freeze caused misaligned-parse garbage — (a) must
+                log-before-kick and count rescue outcomes, not shotgun.
 - [ ] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master, worklog updated.
@@ -100,3 +125,16 @@ from make line only).
   aborted ~5s in. Ratelimited dmesg may hide earlier timeouts. NEXT: P2 — instrument
   feed payload sizes + ts entries to attribute the 5-byte write. Board healthy,
   watchdog active, same boot.
+- 2026-12-09 tick 3 — STEP P2 DONE (no rebuild needed — dyndbg + feed_cap experiments).
+  The tick-2 "5-byte mid-stream feed write" was WRONG: it is the 5-byte hevc_eos_seq
+  written by vdec_queue_eos at gst DEC_CMD_STOP/teardown. Full esparser.c dyndbg trace
+  (boot 34945259, run3): 149/149 AUs = 2.24 MB fed in 4.2 s (16 MB vififo swallows the
+  whole clip; feed gate never blocked), decode chain HEALTHY at 7.7 fps (30 kicks=30
+  vendor-done=30 outputs, no NOREF/ff), then MCU never answered the pic-31 parse kick:
+  40 s total kernel silence until 45 s KILL (rc=137). "114/119 bufs remain" =
+  esparser_queued_bufs (fed−output), not unfed. Control run feed_cap=20 (delays source
+  EOF to near-decode-end): wall UNCHANGED at 31 outputs → drain-race theory disproven,
+  ~30-picture MCU silence is the true wall. feed_cap=2 starves vendor mc (BUFEMPTY
+  st=22/20 storm) — MCU needs >3-AU lookahead. Board restored (cap=0, ratelimit=5,
+  hevc-wd active). Evidence saved testdata/rouge-dmesg-34945259-p2-fullfeed.txt.
+  NEXT: P3(a) parse-silence watchdog + freeze-state logging (ko build required).
