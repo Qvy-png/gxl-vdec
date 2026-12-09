@@ -356,3 +356,9 @@ from make line only).
   branch (3057) handles them (re-command decode), not the parse-done tail — correct.
   NEXT TICK: .104 answers -> post-cycle-check.sh (VERDICT line decides P3(b)); else
   idle-hold (host-side queue empty; preserve context for the board tick).
+- 2026-12-09 tick 16 — Board STILL DOWN (~4h35m; ping 100% loss v4+v6, ARP incomplete,
+  no route). Full /24 port-22 sweep: only .90/.94/.107/.109/.174/.178 answer — no DHCP
+  migration candidate for the panel. Host-side: deploy-artifact integrity verified —
+  pinned ko md5 9b80a8bc2c2eb0df7c38a8c4773fb983 matches live-deploy.sh PINNED_MD5 gate.
+  Host-side queue remains empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER
+  CYCLE (user, evening); first action next board-live tick = post-cycle-check.sh.
