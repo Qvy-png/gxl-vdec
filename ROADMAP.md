@@ -303,3 +303,13 @@ from make line only).
   already documented tick 9; patch is unvalidated so the RFC must not claim a fix).
   NEXT TICK: .104 answers → post-cycle-check.sh (live-deploy 9b80a8bc, PARKED-ACK grep);
   else strip the %px debug block from the draft + review 0001/0002 series ordering.
+- 2026-12-09 tick 13 — Board STILL DOWN (~3h25m; ping 100% loss, ARP incomplete, no route
+  v4+v6). Host-side step DONE (tick-12 NEXT items): (1) **patch application verified** via
+  scratch worktree + `git apply --check`: 0002 applies cleanly on e76275b~1 (e8f364b),
+  0001 applies cleanly on its own base 82a2922 (parent of 9f2d710) — series context sound.
+  (2) **post-boot measurement ladder pre-staged** in post-cycle-check.sh: now captures
+  PARKED-ACK + RESCUE counts and emits one machine-readable VERDICT line classifying the
+  first run: NEW-RECORD (>43) / P3B-WORKING (>31 with parked>0 — past the pic-30 wall,
+  below-43 = boot lottery) / P3B-FIRED-NO-GAIN (parked>0 but <=31: downstream stall) /
+  P3B-GATE-NEVER-FIRED (parked=0: check freeze signature — intr nibble != 4 or st > 0x27).
+  bash -n clean. NEXT TICK: .104 answers -> post-cycle-check.sh (verdict line decides P3(b)).
