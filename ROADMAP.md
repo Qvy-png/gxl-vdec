@@ -95,8 +95,14 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
-- [ ] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
+- [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
+      UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
+      INTR_REQ=0x504 level ack with no mbox pulse (vendor mc), incl. the
+      vh265.c no-write-clear evidence and the structural-lossiness question
+      for the pulse-driven/pending-gated ISR split; best count corrected
+      39→43 (vendor mc). 0001 patch unchanged (mbox0 fix still the only
+      validated change; parked-ack patch waits for P3(b) board validation).
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master, worklog updated.
 
 ## Hard safety rules (violating any = board brick / user anger)
@@ -246,3 +252,14 @@ from make line only).
   unconditionally after boot (covers the tick-5 install possibly being truncated by the
   reboot race). Syntax-checked. NEXT TICK: if .104 answers → post-cycle-check.sh (tests
   P3(b) PARKED-ACK live); else host-side only.
+- 2026-12-09 tick 9 — Board STILL DOWN (~2h; ping fails, ARP incomplete). Host-side step:
+  STEP R DONE — rfc/gxl-hevc-rfc.eml updated with the tick-4/5 protocol finding as new
+  section (2): with vendor mc the parse-next answer arrives as INTR_REQ=0x504 LEVEL with
+  no mbox1 pulse (mpc hot-spinning, rd frozen, re-kick useless — command already answered);
+  mainline consumes 0x5xy only while decode_pending=true, so parked = lost event = the
+  40 s silence. Includes vh265.c evidence (ISR reads only DEC_STATUS, no INTR write-clear
+  → the DEC_STATUS+MAIN_REQ transfer IS the ack) and poses the structural question: is
+  mbox-less level delivery documented, making the pulse-driven/pending-gated ISR split
+  lossy by design? Old parser-freeze section renumbered (3), best count fixed 39→43.
+  0001 patch untouched (parked-ack fix not yet board-validated). NEXT TICK: .104 answers →
+  post-cycle-check.sh; else draft the parked-ack patch file for the RFC once P3(b) passes.

@@ -2,17 +2,18 @@ From: =?UTF-8?Q?=REDACTED?= <REDACTED@REDACTED>
 To: Neil Armstrong <neil.armstrong@linaro.org>
 Cc: Maxime Jourdan <mjourdan@baylibre.com>,
     linux-media@vger.kernel.org, linux-amlogic@lists.infradead.org
-Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery + mid-stream parser-core freeze
-Date: Mon, 07 Dec 2026 22:30:00 +0100
+Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery, INTR_REQ level acks, parser-core freeze
+Date: Wed, 09 Dec 2026 12:30:00 +0100
 
 Hi Neil, Maxime,
 
 I've been bringing up HEVC decode with the staging meson-vdec driver on a
 S905W board (GXLX2, 1 GB RAM, Armbian, 7.2-edge). H.264 works fine; HEVC
-so far decodes in bursts (best 39/150 frames at ~30 fps). Along the way I
-decoded the AMRISC ISA of gxl_hevc.bin and found two protocol issues; one
-is fixed with a small patch (attached), the other is the open question
-below.
+so far decodes in bursts (best 43/150 frames at ~7.7 fps sustained with
+the vendor HEVC microcode, 39/150 with the mainline mc path). Along the
+way I decoded the AMRISC ISA of gxl_hevc.bin and found three protocol
+issues; one is fixed with a small patch (attached), the other two are the
+open questions below.
 
 1) Parse-done events during stall recovery are delivered on MBOX0 only.
 
@@ -24,12 +25,47 @@ the driver never issued the matching decode command and the MCU sat on
 the parsed AU. Processing those events (patch attached, one-line guard
 relaxation) raised the sustained frame count from a hard 24 to 27-39.
 
-2) The remaining wall: parser core stops consuming mid-picture,
-   content-independent.
+2) NEW: with the vendor HEVC mc, the parse-done answer can arrive as an
+   INTR_REQ *level* with NO mbox pulse - and nobody reads it when the
+   driver is parked.
 
-After a random number of pictures (8..39; same with an I/P-only stream,
-so not B-frame or RPS related) the HEVC parser core silently stops
-advancing while everything around it is healthy:
+Running the vendor microcode blob (blob_12, vh265.c call discipline)
+inside the mainline driver, decode runs a healthy 7.7 fps chain and then
+goes silent after ~30 pictures: the driver issues the parse-next command
+(DEC_STATUS + AMRISC_MAIN_REQ) and no interrupt ever arrives. A
+parse-silence watchdog (re-arm 100 ms after every parse-next, log state
+before any re-kick) shows the MCU *did* answer:
+
+  - INTR_REQ reads 0x504: the 0x5 level bit is pending and the
+    DEC_STATUS echo nibble is 4 (parse done)
+  - mpc is hot-spinning in the uCode (not halted, not waiting at 0x3fc),
+    rd frozen - the parse completed and its result is sitting there
+  - re-kicking the doorbell does not help: the command is already
+    answered, the MCU is waiting for the host ack
+
+The mainline driver only consumes 0x5xy while decode_pending=true inside
+decode_poll; when the session is parked (decode_pending=false after
+vendor-done), the level is never read and the session stalls until the
+upper timeout. Vendor evidence for the ack model: vh265.c's ISR reads
+ONLY DEC_STATUS - there is no INTR write-clear anywhere - so the host's
+next DEC_STATUS+AMRISC_MAIN_REQ transfer *is* the acknowledgement. I have
+a working change that consumes the parked 0x5x4 level in decode_poll and
+routes it through the normal parse-done tail (still validating).
+
+Question: is level-style INTR_REQ delivery without an mbox pulse
+documented behaviour of the AMRISC interrupt block on GXBB/GXL? It looks
+like mbox1 pulses are edge events on top of a held level, and any driver
+that only acts on the pulse can lose the event if it is not pending at
+that instant. If so, the mainline ISR/decode_poll split (pulse-driven,
+pending-gated) is structurally lossy and the fix belongs at that level,
+not in a per-codec watchdog.
+
+3) The remaining mainline-mc wall: parser core stops consuming
+   mid-picture, content-independent.
+
+With the mainline mc, after a random number of pictures (8..43; same
+with an I/P-only stream, so not B-frame or RPS related) the HEVC parser
+core silently stops advancing while everything around it is healthy:
 
   - all stream data is delivered: vififo LEVEL=64 bytes, src queue empty
   - PFIFO holds pending bytes (pw != pr) but fill flag fl=0
