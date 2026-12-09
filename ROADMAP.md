@@ -263,3 +263,17 @@ from make line only).
   lossy by design? Old parser-freeze section renumbered (3), best count fixed 39→43.
   0001 patch untouched (parked-ack fix not yet board-validated). NEXT TICK: .104 answers →
   post-cycle-check.sh; else draft the parked-ack patch file for the RFC once P3(b) passes.
+- 2026-12-09 tick 10 — Board STILL DOWN (~2h15m; ping fails, ARP incomplete). Host-side:
+  **P3(b) static review round 2 (correctness, not boot-hang) — CLEAN, no code change.**
+  Verified: (1) parked gate accepts the observed freeze signature st=04/intr=504 (the
+  st!=0x5/0x8 exclusions are CODED_SLICE_SEGMENT_DAT/SLICE_SEGMENT_DONE; the true
+  no-answer wall intr=500 nibble≠4 correctly does NOT fire); (2) the body's vendor-NAL
+  dialect branch (codec_hevc.c:3143) remaps parsed NAL types 0x01..0x27 to the parse-done
+  path — the exact tail the parked branch routes through; (3) parked_gen guard is sound:
+  ev_seq++ (line 3166) runs inside the body BEFORE the parked branch snapshots it, so no
+  double-consume and later freezes still fire; (4) liveness while parked: pswd_arm
+  schedules decode_poll at 100 ms and the parked branch precedes the 5-kick exhaustion
+  (which disarms) — ack consumed on first poll after the level appears. Remaining unknowns
+  are purely empirical (MCU accepting a work-context decode cmd; chain past pic 30/43) —
+  board test decides. NEXT TICK: .104 answers → post-cycle-check.sh; else begin drafting
+  the 0002 parked-ack patch for rfc/ (format only; sending stays user's call).
