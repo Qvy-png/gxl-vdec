@@ -391,3 +391,7 @@ from make line only).
   start line (poll silent until board returns), no .watch-fired marker. Host-side queue
   empty → idle-hold. Awaiting PHYSICAL POWER CYCLE (user); first action when .104 answers
   = post-cycle-check.sh via watcher (VERDICT line decides P3(b)).
+- 2026-12-09 tick 21 — Board STILL DOWN (~6h25m; ssh no route, ping 100% loss). Watcher
+  HEALTHY: pid 1523611 alive 1h04 into 10 h ceiling (expires ~01:57), log still only the
+  start line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting
+  PHYSICAL POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
