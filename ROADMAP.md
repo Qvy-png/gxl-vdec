@@ -59,13 +59,31 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             lands on an MCU that never responds, and NO watchdog exists for that
             state (decode_pending=false after vendor-done, so decode_poll parks;
             ladder only arms on ff/ISR events). Two sub-steps in order:
-            (a) add a parse-silence watchdog: after every vendor parse-next, arm a
-                poll that re-kicks (doorbell+4) if no ISR event for ~100 ms — cheap
-                ko-only change, and log pcst/lvl/mpc at the freeze for the RFC;
-            (b) vendor DEC_STATUS-clear discipline: vendor waits for the MCU to
-                CLEAR DEC_STATUS before writing the next command; we overwrite
-                st=05 immediately (codec_hevc.c:1999). Port the wait as part of the
-                state-machine unit. NOTE Dec-8 warning: blind re-kicks on the
+            (a) **[DONE 2026-12-09 tick 4]** parse-silence watchdog: ko 3994da21
+                adds `hevc_pswd_ms=100` param — after every vendor parse-next,
+                decode_poll re-arms at 100 ms; on silence it LOGS the freeze state
+                BEFORE re-kicking (doorbell+4), caps at 5 kicks then parks (no
+                ladder handoff — Dec-8 no-shotgun rule), counts RESCUE vs silent.
+                VERIFIED on board: run1 (aged session) 9 outputs, 1 RESCUE
+                (st=05 intr=500 mpc=00726 freeze → 1 re-kick → ev=3 arrived);
+                run3 (fresh boot, bad-lottery 0 outputs) froze at
+                st=04 intr=504 pcst=a41f03e0 mpc=006f2 rd-frozen.
+                **KEY FINDING: the unrescuable freeze signature is INTR_REQ=0x504
+                LEVEL — the MCU ANSWERED the parse (nibble 4) but no mbox1 pulse
+                followed, and in vendor mode 0x5xy is consumed ONLY by decode_poll
+                while decode_pending=true. Parked => nobody reads it => 40 s
+                silence. Re-kicks don't help (MCU waits for INTR ack). Same class
+                as Dec-9 9f2d710 fix, but on the parked side.**
+                Evidence: testdata/rouge-pswd-run1.txt.
+            (b) **NEXT**: consume the parked 0x504: in decode_poll !decode_pending
+                branch, if (INTR_REQ & 0xff0)==0x500 and last cmd was parse(4):
+                route to the parse-done path (ev_seq++, SCRATCH_F strobe wait,
+                fetch_rpm, process) — likely needs factoring the ISR-thread
+                parse-done tail out of codec_hevc_isr_thread (it takes hevc->lock;
+                poll already holds it). Check whether vendor mc expects an INTR
+                write-to-clear (HEVC_MCPU_INTR_CLR?) before accepting cmd 5 —
+                grep h265ko.dis isr_thread for the ack sequence.
+            NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
 - [ ] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
@@ -138,3 +156,18 @@ from make line only).
   st=22/20 storm) — MCU needs >3-AU lookahead. Board restored (cap=0, ratelimit=5,
   hevc-wd active). Evidence saved testdata/rouge-dmesg-34945259-p2-fullfeed.txt.
   NEXT: P3(a) parse-silence watchdog + freeze-state logging (ko build required).
+- 2026-12-09 tick 4 — STEP P3(a) DONE. ko 3994da21: hevc_pswd_ms=100 module param;
+  codec_hevc_pswd_arm() wired into BOTH vendor parse-next sites (decode_poll 1989 +
+  2737 paths), parked-branch check log-before-kick, doorbell+4 re-kick max 5 then
+  park, RESCUE/silent counters. Deployed to .104 (md5-gated), vendor_mc=Y, hevc-wd
+  active. Run1 (aged session): 9 outputs, pswd fired twice — RESCUED a st=05
+  intr=500 mpc=00726 freeze with ONE re-kick (ev=3 arrived, chain continued), then
+  hit the hard wall st=04 intr=504 pcst=84100013 mpc~0xf30 rd-frozen (5 kicks no
+  answer). Fresh boot (run3, bad lottery 0 outputs): same intr=504 class,
+  pcst=a41f03e0 mpc=006f2. FINDING: the parse-next answer arrives as INTR_REQ=0x504
+  LEVEL with no mbox1 pulse; vendor mode consumes 0x5xy only while
+  decode_pending=true — parked, it is never read => the 40 s silence IS a lost
+  parse-done, not a dead MCU (mpc hot-spinning, rd frozen). Re-kick can't fix it
+  (command already answered). Next: P3(b) consume parked 0x504 in decode_poll
+  (factor ISR parse-done tail; check vendor INTR ack in h265ko.dis). Evidence
+  testdata/rouge-pswd-run1.txt. Board healthy after runs (rmmod-clean, refcnt 0).

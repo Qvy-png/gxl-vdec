@@ -53,6 +53,14 @@ MODULE_PARM_DESC(hevc_settle_ms, "min ms after 5-kick before silent decode-done 
 
 bool hevc_vendor_mc;
 module_param(hevc_vendor_mc, bool, 0644);
+
+/* Parse-silence watchdog grace (P3a): after every vendor parse-next
+ * 4-kick, wait this long for an ISR event; if silent, log the frozen
+ * register state and re-kick (doorbell+4), max 5 times. 0 = disabled.
+ */
+static int hevc_pswd_ms = 100;
+module_param(hevc_pswd_ms, int, 0644);
+MODULE_PARM_DESC(hevc_pswd_ms, "parse-silence watchdog grace in ms (0 = off)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -319,6 +327,16 @@ struct codec_hevc {
 	int recheck_n;
 	u32 recheck_ev;
 	u32 poll_count;
+
+	/* Parse-silence watchdog (P3a): armed at each vendor parse-next
+	 * 4-kick. If ev_seq does not move within hevc_pswd_ms, log the
+	 * freeze state BEFORE re-kicking (doorbell+4), count outcomes.
+	 */
+	int psilent_armed;
+	int psilent_n;		/* re-kicks issued since arming */
+	u32 psilent_ev;		/* ev_seq snapshot at arming/kick */
+	u32 psilent_rescued;	/* events that arrived only after re-kicks */
+	u32 psilent_silent;	/* arms that went silent and stayed dead */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -1955,6 +1973,78 @@ static void codec_hevc_resume(struct amvdec_session *sess)
 	}
 }
 
+/* Arm the parse-silence watchdog after a vendor parse-next 4-kick.
+ * Accounts for the previous arm's outcome first: an event that only
+ * arrived after re-kicks is a RESCUE (the number the RFC needs).
+ */
+static void codec_hevc_pswd_arm(struct codec_hevc *hevc)
+{
+	struct amvdec_core *core = hevc->sess->core;
+
+	if (hevc->psilent_armed && hevc->psilent_n) {
+		if (hevc->ev_seq != hevc->psilent_ev) {
+			hevc->psilent_rescued++;
+			dev_info(core->dev,
+				 "hevc-pswd: RESCUE ev=%d after %d re-kicks (rescued=%u)\n",
+				 hevc->ev_seq, hevc->psilent_n,
+				 hevc->psilent_rescued);
+		} else {
+			hevc->psilent_silent++;
+			dev_info(core->dev,
+				 "hevc-pswd: %d re-kicks unanswered (silent=%u)\n",
+				 hevc->psilent_n, hevc->psilent_silent);
+		}
+	}
+	hevc->psilent_armed = 1;
+	hevc->psilent_n = 0;
+	hevc->psilent_ev = hevc->ev_seq;
+	schedule_delayed_work(&hevc->decode_poll,
+			      msecs_to_jiffies(hevc_pswd_ms));
+}
+
+static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+	/* Log BEFORE kick (Dec-8 lesson): the freeze-state snapshot is
+	 * the RFC evidence; a post-kick read would show the next state.
+	 */
+	dev_info(core->dev,
+		 "hevc-pswd: SILENT %dms st=%02x intr=%02x pcst=%08x lvl=%08x mpc=%05x rd=%08x wr=%08x q=%d srcq=%d dp=%d rc=%u/%u\n",
+		 hevc_pswd_ms,
+		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+		 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+		 amvdec_read_dos(core, 0xcc18),
+		 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+		 amvdec_read_dos(core, HEVC_STREAM_WR_PTR),
+		 atomic_read(&sess->esparser_queued_bufs),
+		 v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx),
+		 hevc->decode_pending,
+		 hevc->psilent_rescued, hevc->psilent_silent);
+	if (hevc->psilent_n >= 5) {
+		/* gentle path proven useless on this freeze: disarm
+		 * and stay quiet (ladder handoff regressed before —
+		 * no shotgunning, Dec-8 rule)
+		 */
+		hevc->psilent_armed = 0;
+		hevc->psilent_silent++;
+		dev_info(core->dev, "hevc-pswd: exhausted, park (silent=%u)\n",
+			 hevc->psilent_silent);
+		return;
+	}
+	hevc->psilent_n++;
+	hevc->psilent_ev = hevc->ev_seq;
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+	hevc_mcu_kick(core);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	schedule_delayed_work(&hevc->decode_poll,
+			      msecs_to_jiffies(hevc_pswd_ms));
+}
+
 static void codec_hevc_decode_poll(struct work_struct *w)
 {
 	struct codec_hevc *hevc = container_of(to_delayed_work(w),
@@ -1998,9 +2088,8 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-				 hevc_mcu_kick(core);
-			schedule_delayed_work(&hevc->decode_poll,
-					      msecs_to_jiffies(20));
+			 hevc_mcu_kick(core);
+			codec_hevc_pswd_arm(hevc);
 			goto unlock;
 		}
 	}
@@ -2019,6 +2108,26 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		if (hevc->out_hold)
 			schedule_delayed_work(&hevc->decode_poll,
 					      msecs_to_jiffies(150));
+		/* Parse-silence watchdog (P3a): the parse-next 4-kick
+		 * may land on an MCU that never answers (the pic-31
+		 * wall: 40 s of total kernel silence, no watchdog armed
+		 * because decode_pending=false parks this poll).
+		 * Log-before-kick, count rescue outcomes, no shotgun.
+		 */
+		if (hevc->psilent_armed && !hevc->recheck_n) {
+			if (hevc->ev_seq != hevc->psilent_ev) {
+				if (hevc->psilent_n) {
+					hevc->psilent_rescued++;
+					dev_info(core->dev,
+						 "hevc-pswd: RESCUE ev=%d after %d re-kicks (rescued=%u)\n",
+						 hevc->ev_seq, hevc->psilent_n,
+						 hevc->psilent_rescued);
+				}
+				hevc->psilent_armed = 0;
+			} else {
+				codec_hevc_parse_silent_wd(hevc);
+			}
+		}
 		/* recheck armed after a poll-detected decode-done: if no
 		 * parse event arrived, the MCU missed our 4-kick; retry
 		 * patiently, alternating parse-kick vs search-kick.
@@ -2742,10 +2851,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 			 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+		 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 		hevc_mcu_kick(core);
-		schedule_delayed_work(&hevc->decode_poll,
-				      msecs_to_jiffies(20));
+		codec_hevc_pswd_arm(hevc);
 		goto unlock;
 	}
 	if (!hevc_vendor_mc &&
