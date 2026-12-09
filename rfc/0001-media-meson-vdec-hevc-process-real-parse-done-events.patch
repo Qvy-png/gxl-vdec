@@ -1,11 +1,14 @@
-From 9f2d71009f3cb1a37dfce5e26606daf328100d99 Mon Sep 17 00:00:00 2001
+From 723d22a68b9960db367bcfda224534abb03a172d Mon Sep 17 00:00:00 2001
 From: Hermes Agent <hermes@fatbird.local>
 Date: Mon, 7 Dec 2026 17:07:09 +0100
-Subject: [PATCH] process real parse-done (04) events arriving during the
- recheck storm: the phantom-04 guard was swallowing genuine parse completions
- (mbox0-only delivery), deadlocking the MCU-driver handshake mid-storm. B-clip
- best 27 (>24 old ceiling). + tail-flush gate relaxed for q<=1 tail case
+Subject: [PATCH] media: meson/vdec: hevc: process real parse-done events
+ during recheck storm
 
+The phantom-04 guard was swallowing genuine parse completions that
+arrive with mbox0-only delivery, deadlocking the MCU-driver handshake
+mid-storm. Accept the 04 event when a recheck is pending.
+
+Also relax the tail-flush gate for the q<=1 tail case.
 ---
  codec_hevc.c | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)

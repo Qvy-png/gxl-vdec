@@ -1,7 +1,7 @@
-From 0dbe3b7872552ef6c4870776d4f5aecb80ec06fa Mon Sep 17 00:00:00 2001
+From bb627394aa4f349ec5e150d16ec854e3edabe969 Mon Sep 17 00:00:00 2001
 From: Hermes Agent <hermes@fatbird.local>
 Date: Wed, 9 Dec 2026 10:30:58 +0100
-Subject: [PATCH 2/2] media: meson/vdec: hevc: consume parked parse-ack level with
+Subject: [PATCH] media: meson/vdec: hevc: consume parked parse-ack level with
  vendor mc
 
 With the vendor HEVC microcode, the answer to a parse-next command can
@@ -33,11 +33,11 @@ DRAFT: not yet board-validated (the test board went offline before the
 first run). Applies on top of the vendor-mc port work
 (hevc_vendor_mc, parse-silence watchdog), not to mainline HEAD.
 ---
- codec_hevc.c | 76 +++++++++++++++++++++++++++++++++++++++++-----------
- 1 file changed, 61 insertions(+), 15 deletions(-)
+ codec_hevc.c | 67 ++++++++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 52 insertions(+), 15 deletions(-)
 
 diff --git a/codec_hevc.c b/codec_hevc.c
-index 8d316c1..aed4f2d 100644
+index 8d316c1..aec092d 100644
 --- a/codec_hevc.c
 +++ b/codec_hevc.c
 @@ -337,6 +337,7 @@ struct codec_hevc {
@@ -113,11 +113,11 @@ index 8d316c1..aed4f2d 100644
 -
 -	if (!hevc || sess->codec_dead)
 -		return IRQ_HANDLED;
-+	u32 dec_status = hevc->isr_dec_status;
- 
+-
 -	{
 -		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
--
++	u32 dec_status = hevc->isr_dec_status;
+ 
 -		if (ow)
 -			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
 -				 (void *)ow,
@@ -127,7 +127,7 @@ index 8d316c1..aed4f2d 100644
  	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
  	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
  	 * Respond by feeding the esparser and re-commanding the decode.
-@@ -3356,6 +3381,27 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
+@@ -3356,6 +3381,18 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
  	}
  
  unlock:
@@ -136,20 +136,11 @@ index 8d316c1..aed4f2d 100644
 +
 +static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 +{
-+	struct amvdec_core *core = sess->core;
 +	struct codec_hevc *hevc = sess->priv;
 +
 +	if (!hevc || sess->codec_dead)
 +		return IRQ_HANDLED;
 +
-+	{
-+		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
-+
-+		if (ow)
-+			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
-+				 (void *)ow,
-+				 ow ? ((struct task_struct *)ow)->comm : "?");
-+	}
 +	mutex_lock(&hevc->lock);
 +	codec_hevc_isr_body(sess);
  	mutex_unlock(&hevc->lock);

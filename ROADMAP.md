@@ -277,6 +277,21 @@ from make line only).
   are purely empirical (MCU accepting a work-context decode cmd; chain past pic 30/43) —
   board test decides. NEXT TICK: .104 answers → post-cycle-check.sh; else begin drafting
   the 0002 parked-ack patch for rfc/ (format only; sending stays user's call).
+- 2026-12-09 tick 12 — Board STILL DOWN (~3h15m; IPv4 no route AND hostname's stale SLAAC
+  IPv6 also unreachable — board fully offline, not a v4-only PHY stall). Host-side step
+  DONE: **RFC series cleaned + ordering reviewed.** 0002 regenerated from e76275b on a
+  scratch branch with the %px lock-owner debug block DROPPED entirely (patch now shows it
+  as pure removal lines, not a move — kills tick-11's checkpatch warning); upstream-style
+  subject preserved from the draft. 0001 reworded to
+  `media: meson/vdec: hevc: process real parse-done events during recheck storm` (old
+  subject had no subsystem prefix and inlined body text). Both checkpatch --no-tree via
+  stdin: 1 error each = missing Signed-off-by ONLY (user's call). Series order verified:
+  0001 (Dec-7 validated mbox0 fix) -> 0002 (parked-ack DRAFT) is chronological AND
+  dependency-correct (0002 context includes 0001's touched regions). Old 0001 file
+  removed. NEXT TICK: .104 answers → post-cycle-check.sh (live-deploy 9b80a8bc,
+  PARKED-ACK grep); else host-side: re-verify 0002 hunk context applies on e76275b~1
+  tree, and pre-stage a ladder of what to measure first post-boot (PARKED-ACK count,
+  outputs vs 43, RESCUE/silent counters).
 - 2026-12-09 tick 11 — Board STILL DOWN (~2h40m; ping fails, ARP INCOMPLETE). Host-side
   step DONE: **0002 parked-ack patch drafted** — rfc/0002-media-meson-vdec-hevc-consume-
   parked-parse-ack-level.patch, generated from e76275b via scratch-branch amend +
