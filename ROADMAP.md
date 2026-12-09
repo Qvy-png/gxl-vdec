@@ -313,3 +313,19 @@ from make line only).
   below-43 = boot lottery) / P3B-FIRED-NO-GAIN (parked>0 but <=31: downstream stall) /
   P3B-GATE-NEVER-FIRED (parked=0: check freeze signature — intr nibble != 4 or st > 0x27).
   bash -n clean. NEXT TICK: .104 answers -> post-cycle-check.sh (verdict line decides P3(b)).
+- 2026-12-09 tick 14 — Board STILL DOWN (~4h; ping 100% loss, ARP incomplete, no route
+  v4+v6; stale DNS records only). Host-side step DONE: **ko artifact PINNED.** The
+  deployable 9b80a8bc ko lived ONLY in the build worktree — any rebuild (encoder loop,
+  kernel work) would silently swap it and post-cycle-check would deploy the wrong ko.
+  Copied to ~/hevc-unattended/ko/9b80a8bc-meson-vdec.ko (md5
+  9b80a8bc2c2eb0df7c38a8c4773fb983, verified identical to worktree build 10:32) and
+  rewired live-deploy.sh: default KO = pinned copy + hard md5 gate (ABORT on mismatch);
+  explicit-path arg still allowed for future builds (bypasses gate by design).
+  Dry-run verified: pinned md5 accepted, flow stops at 'board down' as expected.
+  NOTE: fallback ko 3994da21 (pre-parked-ack) was overwritten in the worktree and is
+  NOT pinned anywhere — if P3(b) live test misbehaves, rollback = rmmod meson_vdec +
+  insmod flash stock (board /root/hevc-deploy/meson-vdec.ko.stock-20261122), not a
+  host-side rebuild. NEXT TICK: .104 answers -> post-cycle-check.sh (VERDICT line
+  decides P3(b)); else host-side: nothing pending on RFC (0001/0002 clean, apply-checked)
+  — candidate: cross-check parked-gate st<=0x27 exclusion list against h265ko.dis
+  DEC_STATUS enum once more, or idle-hold to preserve context for the board tick.
