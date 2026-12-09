@@ -362,3 +362,8 @@ from make line only).
   pinned ko md5 9b80a8bc2c2eb0df7c38a8c4773fb983 matches live-deploy.sh PINNED_MD5 gate.
   Host-side queue remains empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER
   CYCLE (user, evening); first action next board-live tick = post-cycle-check.sh.
+- 2026-12-09 tick 17 — Board STILL DOWN (~5h; ping 100% loss, no route). Host-side: forgejo
+  sync verified (master == HEAD 8a0b6de — all tick pushes landed); host-side queue empty
+  (RFC clean, gate cross-checked, ko pinned) → idle-hold per tick-15 plan, preserving
+  context for the board tick. Awaiting PHYSICAL POWER CYCLE (user, evening); first action
+  when .104 answers = post-cycle-check.sh (live-deploy 9b80a8bc → VERDICT line decides P3(b)).
