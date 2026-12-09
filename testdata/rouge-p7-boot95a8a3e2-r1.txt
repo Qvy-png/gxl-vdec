@@ -1,0 +1,40 @@
+[  185.530756] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  185.534882] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=230)
+[  185.646763] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/230 wf=00000001 pis=69400091
+[  185.658571] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f1 -> STARVE recipe
+[  185.666530] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=231 sbc 0006ea00->0006ea00 dsz=004778d5 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  185.782753] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  185.786881] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=231)
+[  185.898775] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/231 wf=00000001 pis=69400091
+[  185.910592] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f1 -> STARVE recipe
+[  185.918529] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=232 sbc 0006ea00->0006ea00 dsz=00479c84 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  186.034746] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  186.038875] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=232)
+[  186.150750] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/232 wf=00000001 pis=69400091
+[  186.162556] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f2 -> STARVE recipe
+[  186.170537] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=233 sbc 0006ea00->0006ea00 dsz=0047c033 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  186.286763] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  186.290888] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=233)
+[  186.402749] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f3 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/233 wf=00000001 pis=69400091
+[  186.414553] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f1 -> STARVE recipe
+[  186.422486] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=234 sbc 0006ea00->0006ea00 dsz=0047e3e2 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  186.538811] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  186.542970] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=234)
+[  186.654891] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/234 wf=00000001 pis=69400091
+[  186.666857] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f1 -> STARVE recipe
+[  186.666877] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=235 sbc 0006ea00->0006ea00 dsz=00480791 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  186.790768] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  186.794913] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=235)
+[  186.906743] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/235 wf=00000001 pis=69400091
+[  186.918588] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f1 -> STARVE recipe
+[  186.926620] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=236 sbc 0006ea00->0006ea00 dsz=00482b40 lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  187.042758] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  187.046915] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=236)
+[  187.158739] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f2 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/236 wf=00000001 pis=69400091
+[  187.170571] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f3 -> STARVE recipe
+[  187.178511] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=237 sbc 0006ea00->0006ea00 dsz=00484eef lvl=001b0c84 rd=2a26ea00 buf=01000000
+[  187.294728] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=504 st=05 wf=00000001 -> parse next
+[  187.298861] meson-vdec c8820000.video-codec: hevc-pswd: 1 re-kicks unanswered (silent=237)
+[  187.410720] meson-vdec c8820000.video-codec: hevc-pswd: SILENT 100ms st=04 intr=504 pcst=a41f03e0 lvl=001b0c84 mpc=006f1 rd=2a26ea00 wr=2a41f684 q=118 srcq=0 dp=0 rc=0/237 wf=00000001 pis=69400091
+[  187.422564] meson-vdec c8820000.video-codec: hevc-pswd: HALT mpc=006f2 -> STARVE recipe
+[  187.430504] meson-vdec c8820000.video-codec: hevc-pswd: P7 n=238 sbc 0006ea00->0006ea00 dsz=0048729e lvl=001b0c84 rd=2a26ea00 buf=01000000

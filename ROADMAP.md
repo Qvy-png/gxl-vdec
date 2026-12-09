@@ -172,6 +172,26 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 wf/pis values were constant across ALL freeze samples in both,
                 and match the healthy-cycle samples in-run — boot class does not
                 affect the conclusion.
+            (f) **[P7 DONE+TESTED 2026-12-09 tick 30 — HYPOTHESIS DEAD, angle closed]**
+                SHIFT_BYTE_COUNT rd-rebaseline at the parked STARVE re-arm (ko
+                e6310969, param `hevc_p7_rebase=1`, vendor vh265_hw_ctx_restore
+                math: nb = sbc - (sbc%buf) + (rd-start) [+buf if rem>rdoff]).
+                RESULT (boot 95a8a3e2, rolls p7r1+p7r2, identical): the rebase
+                is a **provable no-op at every freeze sample** — sbc=0006ea00
+                already equals rd-start exactly (rd=2a26ea00, s0=2a200000,
+                buf=0x1000000), so nb==sbc and nothing is written. The
+                DECODE_SIZE/SHIFT_BYTE_COUNT PAIR DOES NOT DRIFT at the
+                a41f03e0 freeze; dsz grows monotonically (+0x23af/STARVE,
+                0x4778d5→0x4a1ed2) because the hollow st=05 answers re-trigger
+                the top-up while rd stays frozen — mc is NOT watermark-starved
+                (dsz−sbc ≈ 4.7 MB "available"). Both rolls froze at the SAME
+                rd (deterministic per boot class, bad lottery dpb=0).
+                => last register-pair angle closed; wall is MCU-internal
+                parser-core stop with ALL host-visible counters consistent.
+                Evidence: testdata/rouge-p7-boot95a8a3e2-r1.txt.
+                DECISION POINT: every bounded ko-level lever is now exhausted
+                (events P3b/P5/P4, bits P6, pair P7). The ONLY remaining path
+                per Goal is the full vendor chunk-feed state-machine port.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -558,3 +578,17 @@ from make line only).
   ONE unit per Goal), or a P7 experiment: replay the vendor's exact parse-start register
   WR SEQUENCE (WRITE_SHIFT macro discipline: DECODE_SIZE + SHIFT_BYTE_COUNT pair + rd
   rebaseline) at the STARVE re-arm point and diff outputs — cheap, bounded, ko-level.
+- 2026-12-09 tick 30 — STEP P7 DONE+TESTED (SHIFT_BYTE_COUNT rd-rebaseline at the
+  parked STARVE re-arm, ko e6310969, param hevc_p7_rebase). VERDICT: **HYPOTHESIS DEAD —
+  the rebase is a provable no-op**: at EVERY a41f03e0 freeze sample sbc == rd-start
+  exactly (0x6ea00 == 0x2a26ea00-0x2a200000), so the vendor ctx_restore math maps to
+  identity and nothing is written. DECODE_SIZE/SHIFT_BYTE_COUNT pair does NOT drift;
+  dsz only inflates from the hollow-st=05 STARVE re-tops (+0x23af each, dsz-sbc ~4.7MB
+  "available" — mc is not watermark-starved). Two rolls boot 95a8a3e2 (bad lottery,
+  dpb=0, identical freeze rd both rolls). Board: fresh warm reboot landed cleanly
+  (95a8a3e2), P7 ko live vendor mode, hevc-wd active, no gst residue. **All bounded
+  ko-level angles now exhausted (events P3b/P5/P4, control bits P6, counter pair P7) —
+  the Goal's remaining path is the full vendor chunk-feed state-machine port.**
+  NEXT: commit to the chunk-feed port architecture (per-picture chunk feed +
+  ACTION_DONE search restart as ONE unit) or park the project at 43/150 pending
+  RFC maintainer answer — user decision.

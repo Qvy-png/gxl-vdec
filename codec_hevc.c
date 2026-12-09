@@ -61,6 +61,17 @@ module_param(hevc_vendor_mc, bool, 0644);
 static int hevc_pswd_ms = 100;
 module_param(hevc_pswd_ms, int, 0644);
 MODULE_PARM_DESC(hevc_pswd_ms, "parse-silence watchdog grace in ms (0 = off)");
+
+/* P7 experiment: at the parked HALT/STARVE re-arm point, replay the
+ * vendor vh265_hw_ctx_restore SHIFT_BYTE_COUNT rebaseline (align the
+ * shift-engine byte counter to the current rd position in the ring)
+ * before the watermark top-up + decode command.  The pair
+ * DECODE_SIZE + SHIFT_BYTE_COUNT is the vendor parse-start discipline;
+ * mainline only ever tops up DECODE_SIZE.
+ */
+static bool hevc_p7_rebase;
+module_param(hevc_p7_rebase, bool, 0644);
+MODULE_PARM_DESC(hevc_p7_rebase, "P7: rebaseline SHIFT_BYTE_COUNT to rd at the parked STARVE re-arm");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -338,6 +349,7 @@ struct codec_hevc {
 	u32 psilent_rescued;	/* events that arrived only after re-kicks */
 	u32 psilent_silent;	/* arms that went silent and stayed dead */
 	u32 parked_gen;		/* ev_seq of last consumed parked ack */
+	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -2058,6 +2070,41 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 				 "hevc-pswd: HALT mpc=%05x -> STARVE recipe\n",
 				 mpc);
 			amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+			if (hevc_p7_rebase) {
+				/* Vendor vh265_hw_ctx_restore math: map the
+				 * shift-engine byte counter onto the current
+				 * rd offset in the vififo ring (log BEFORE
+				 * write, Dec-8 rule).
+				 */
+				u32 sbc = amvdec_read_dos(core,
+							  HEVC_SHIFT_BYTE_COUNT);
+				u32 rd = amvdec_read_dos(core,
+							 HEVC_STREAM_RD_PTR);
+				u32 s0 = amvdec_read_dos(core,
+							 HEVC_STREAM_START_ADDR);
+				u32 s1 = amvdec_read_dos(core,
+							 HEVC_STREAM_END_ADDR);
+				u32 buf = s1 - s0;
+				u32 rem = buf ? sbc % buf : 0;
+				u32 rdoff = rd - s0;
+				u32 nb = sbc - rem + rdoff;
+
+				if (buf && rem > rdoff)
+					nb += buf;
+				hevc->p7_n++;
+				dev_info(core->dev,
+					 "hevc-pswd: P7 n=%u sbc %08x->%08x dsz=%08x lvl=%08x rd=%08x buf=%08x\n",
+					 hevc->p7_n, sbc, nb,
+					 amvdec_read_dos(core,
+							 HEVC_DECODE_SIZE),
+					 amvdec_read_dos(core,
+							 HEVC_STREAM_LEVEL),
+					 rd, buf);
+				if (buf && nb != sbc)
+					amvdec_write_dos(core,
+							 HEVC_SHIFT_BYTE_COUNT,
+							 nb);
+			}
 			codec_hevc_config_decode_size(sess);
 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 					 HEVC_CODED_SLICE_SEGMENT_DAT);
