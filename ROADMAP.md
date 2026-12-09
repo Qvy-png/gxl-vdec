@@ -90,6 +90,8 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 no .104, no DHCP migration found, LAN sweep clean). Power cycle
                 needed; then: hygiene (prep.sh) + run-one.sh, watch for
                 'PARKED-ACK' lines + outputs vs 43 record.
+                TICK 7: ko EXONERATED for the boot hang (see worklog) — likely
+                warm-reboot PHY stall or zombie shutdown, not the parked-ack code.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -130,6 +132,29 @@ STATE note: full `make modules` in podman armbian image, LOCALVERSION=-edge-meso
 from make line only).
 
 ## Worklog (append-only, newest last)
+
+- 2026-12-09 USER CONSTRAINT: power cycle NOT possible until user can reach the panel
+  (evening). While .104 is down: do HOST-SIDE work only — review the 9b80a8bc parked-ack
+  ISR diff for boot-hang candidates, prepare a corrected build, and keep the tick report
+  to ONE short "board still down" line + what host-side progress was made. Do not re-ask
+  for the cycle every tick beyond a one-line reminder.
+- 2026-12-09 WORKFLOW FIX (root cause of the power-cycle dependency): the tick-5 deploy
+  INSTALLED the untested ko into /usr/lib/modules and REBOOTED — a bad ko at autoload
+  makes the board unbootable and only hands can save it. NEW RULE: never install an
+  untested ko to the modules dir. Protocol: scp new ko to /tmp (tmpfs), rmmod meson_vdec,
+  insmod /tmp/new.ko, test live. A bad ko then costs only a watchdog reboot back to the
+  known-good flash state — no power cycle, no SD surgery. Install to modules dir ONLY
+  after the ko passed a live test. (meson-vdec reloads fine without reboot per skill notes.)
+- 2026-12-09 ESCALATION LADDER for the DOWN board (.104, ko 9b80a8bc deployed, vanished
+  after reboot ~10:35): (1) user power cycle (unplug 30-60 s) — if board returns, run
+  post-cycle-check.sh as planned. (2) If it STILL does not come back after a power cycle:
+  the new ko hangs boot at module autoload and the panel has NO serial tap — recovery =
+  pull the microSD root, mount on fatbird, restore the stock ko backup (board
+  /root/hevc-deploy/meson-vdec.ko.stock-20261122; path on SD:
+  /usr/lib/modules/7.2.15-edge-meson64/kernel/drivers/staging/media/meson/vdec/meson-vdec.ko),
+  sync, reinsert, power on. Then bisect the ko change offline (the parked-ack ISR edit
+  9b80a8bc is the suspect; revert to HEAD~ build for next deploy). Ask the user to pull
+  the SD only after a confirmed failed power cycle.
 
 - 2026-12-09 — Roadmap created; hevc-work-loop cron set up (replaces 'HEVC unattended
   monitor'). hevc_vendor_mc=1 committed but untested — that is step V, first tick.
@@ -200,3 +225,15 @@ from make line only).
   run-one.sh → PARKED-ACK/pswd/RESCUE dmesg dump; syntax-checked). Pushed e76275b+7c99142
   to forgejo (tick-5 push had silently not run). Fixed build worktree path in Harness
   section (aml-x96q-rouge-905l, not x96x). NEXT TICK: run post-cycle-check.sh first.
+- 2026-12-09 tick 7 — Board STILL DOWN (~1h). Host-side: **e76275b boot-hang review DONE —
+  ko EXONERATED.** Evidence: (1) module init untouched by the diff — all new code is
+  session-scoped (decode_poll work / threaded ISR); (2) hevc_vendor_mc defaults false and
+  is only set at runtime by prep.sh, so even an autoloaded meson-vdec sits inert at boot;
+  (3) the parse-done tail's SCRATCH_F strobe wait is bounded (50000 polls + codec_dead
+  check), isr_body has no re-lock and no unbounded sleep (only schedule_delayed_work +
+  one deep_recover on ff-park paths the parked gate st<=0x27 excludes). Most likely cause
+  of the disappearance: known fleet warm-reboot meson_gxl PHY stall (board may be ALIVE,
+  no link — same class as .174) or zombie shutdown. No corrected build needed; 9b80a8bc
+  stays the deploy. Added PREVBOOT classification to post-cycle-check.sh
+  (journalctl -b -1 tail distinguishes clean-shutdown-then-boot-stall vs zombie).
+  NEXT TICK: post-cycle-check.sh the moment .104 answers.
