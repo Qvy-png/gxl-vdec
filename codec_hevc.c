@@ -337,6 +337,7 @@ struct codec_hevc {
 	u32 psilent_ev;		/* ev_seq snapshot at arming/kick */
 	u32 psilent_rescued;	/* events that arrived only after re-kicks */
 	u32 psilent_silent;	/* arms that went silent and stayed dead */
+	u32 parked_gen;		/* ev_seq of last consumed parked ack */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -465,6 +466,7 @@ static void codec_hevc_deep_recover(struct codec_hevc *hevc)
 }
 
 static void codec_hevc_decode_poll(struct work_struct *w);
+static void codec_hevc_isr_body(struct amvdec_session *sess);
 
 static u32 codec_hevc_num_pending_bufs(struct amvdec_session *sess)
 {
@@ -2094,6 +2096,38 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		}
 	}
 	if (!hevc->decode_pending) {
+		/* P3(b): parked parse-ack. The vendor mc answers the
+		 * parse-next with INTR_REQ=0x504 LEVEL and NO mbox1
+		 * pulse (the pic-30 wall: while parked nobody reads
+		 * it => 40 s silence). Consume it here and route
+		 * through the exact ISR parse-done tail (strobe wait +
+		 * fetch_rpm + decode command). The decode kick inside
+		 * overwrites INTR_REQ (host 0x04), clearing the level.
+		 * parked_gen prevents double-consumption when the body
+		 * exits without setting decode_pending (dst-park /
+		 * keyframe-skip paths).
+		 */
+		if (hevc_vendor_mc && hevc->psilent_armed &&
+		    !hevc->recheck_n && hevc->parked_gen != hevc->ev_seq) {
+			u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
+			u32 stq = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
+
+			if ((inq & 0xff0) == 0x500 && (inq & 0x0f) == 4 &&
+			    stq <= 0x27 &&
+			    stq != HEVC_SLICE_SEGMENT_DONE &&
+			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
+				dev_info(core->dev,
+					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d -> parse-done\n",
+					 inq, stq, hevc->psilent_n);
+				hevc->isr_mb1 = 1;
+				hevc->isr_mb0 = 0;
+				hevc->isr_intr = inq;
+				hevc->isr_dec_status = stq;
+				codec_hevc_isr_body(sess);
+				hevc->parked_gen = hevc->ev_seq;
+				goto unlock;
+			}
+		}
 		/* Output inactivity watchdog (runs while parked): the
 		 * reorder gate holds every frame while decode keeps
 		 * producing -> capture pool drains -> session parks
@@ -3004,25 +3038,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 unlock:
 	mutex_unlock(&hevc->lock);
 }
-static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
+/* Body of the threaded ISR; hevc->lock MUST already be held. Split out
+ * so decode_poll can route a parked parse-ack (P3b) through the exact
+ * same parse-done tail as a real mbox1 IRQ.
+ */
+static void codec_hevc_isr_body(struct amvdec_session *sess)
 {
 	struct amvdec_core *core = sess->core;
 	struct codec_hevc *hevc = sess->priv;
-	u32 dec_status = hevc ? hevc->isr_dec_status
-			      : amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
+	u32 dec_status = hevc->isr_dec_status;
 
-	if (!hevc || sess->codec_dead)
-		return IRQ_HANDLED;
-
-	{
-		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
-
-		if (ow)
-			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
-				 (void *)ow,
-				 ow ? ((struct task_struct *)ow)->comm : "?");
-	}
-	mutex_lock(&hevc->lock);
 	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
 	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
 	 * Respond by feeding the esparser and re-commanding the decode.
@@ -3356,6 +3381,27 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
 	}
 
 unlock:
+	return;
+}
+
+static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
+{
+	struct amvdec_core *core = sess->core;
+	struct codec_hevc *hevc = sess->priv;
+
+	if (!hevc || sess->codec_dead)
+		return IRQ_HANDLED;
+
+	{
+		unsigned long ow = (unsigned long)atomic_long_read(&hevc->lock.owner) & ~7UL;
+
+		if (ow)
+			dev_warn(core->dev, "isr: hevc->lock HELD by %px (%s) at entry\n",
+				 (void *)ow,
+				 ow ? ((struct task_struct *)ow)->comm : "?");
+	}
+	mutex_lock(&hevc->lock);
+	codec_hevc_isr_body(sess);
 	mutex_unlock(&hevc->lock);
 	return IRQ_HANDLED;
 }
