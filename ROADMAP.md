@@ -408,3 +408,8 @@ from make line only).
   HEALTHY: pid 1523611 alive 2h08 into 10 h ceiling (expires ~01:57), log only the start
   line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting PHYSICAL
   POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
+- 2026-12-09 tick 25 — Board STILL DOWN (~8h; ssh no route, ping 100% loss, ARP
+  incomplete). Watcher HEALTHY: pid 1523611 alive 2h29 into 10 h ceiling (expires ~01:57),
+  no .watch-fired marker, log quiet. Host-side queue empty → idle-hold. Awaiting PHYSICAL
+  POWER CYCLE (user, reachable now — evening); watcher fires the full P3(b) test
+  (live-deploy 9b80a8bc → prep → run-one → VERDICT) within ~30 s of return.
