@@ -2013,7 +2013,7 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 	 * the RFC evidence; a post-kick read would show the next state.
 	 */
 	dev_info(core->dev,
-		 "hevc-pswd: SILENT %dms st=%02x intr=%02x pcst=%08x lvl=%08x mpc=%05x rd=%08x wr=%08x q=%d srcq=%d dp=%d rc=%u/%u\n",
+		 "hevc-pswd: SILENT %dms st=%02x intr=%02x pcst=%08x lvl=%08x mpc=%05x rd=%08x wr=%08x q=%d srcq=%d dp=%d rc=%u/%u wf=%08x pis=%08x\n",
 		 hevc_pswd_ms,
 		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
 		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
@@ -2025,7 +2025,9 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 		 atomic_read(&sess->esparser_queued_bufs),
 		 v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx),
 		 hevc->decode_pending,
-		 hevc->psilent_rescued, hevc->psilent_silent);
+		 hevc->psilent_rescued, hevc->psilent_silent,
+		 amvdec_read_dos(core, HEVC_WAIT_FLAG),
+		 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL));
 	if (hevc->psilent_n >= 5) {
 		/* gentle path proven useless on this freeze: disarm
 		 * and stay quiet (ladder handoff regressed before —
@@ -2110,8 +2112,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 
 		if ((inq & 0xff0) == 0x500) {
-			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x -> parse next\n",
-				 inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
+			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x wf=%08x -> parse next\n",
+			inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+			amvdec_read_dos(core, HEVC_WAIT_FLAG));
 			hevc->decode_pending = false;
 			cancel_delayed_work(&hevc->decode_poll);
 			amvdec_write_dos(core, HEVC_WAIT_FLAG,
@@ -2154,8 +2157,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			    stq != HEVC_SLICE_SEGMENT_DONE &&
 			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
 				dev_info(core->dev,
-					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d -> parse-done\n",
-					 inq, stq, hevc->psilent_n);
+					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d wf=%08x -> parse-done\n",
+					 inq, stq, hevc->psilent_n,
+					 amvdec_read_dos(core, HEVC_WAIT_FLAG));
 				hevc->isr_mb1 = 1;
 				hevc->isr_mb0 = 0;
 				hevc->isr_intr = inq;

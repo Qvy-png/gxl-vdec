@@ -151,6 +151,27 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
+            (e) **[P6 DONE 2026-12-09 tick 29 — HYPOTHESIS DEAD, angle closed]**
+                freeze-moment control-bit snapshot: ko 61bda98c adds wf=
+                (HEVC_WAIT_FLAG/SCRATCH_E) + pis= (HEVC_PARSER_INT_CONTROL) to
+                the pswd SILENT line, wf= to vendor-done parse-next and
+                PARKED-ACK lines. RESULT (aged boot 0399b820 p6r2 + fresh boot
+                7db479a1 p6f2, identical): freeze state is wf=00000001
+                pis=69400091 — WAIT_FLAG BIT(1) CLEAR (same as every healthy
+                vendor-done parse-next sample) and pis EXACTLY the prot-init
+                value (mainline init 843-846 == vendor vh265.c:3539 bit-for-bit:
+                (3<<29)|(2<<26)|(1<<24)|(1<<22)|(1<<7)|(1<<4)|1 = 0x69400091).
+                => the parked-ack path does NOT leave any host-side control bit
+                wrong; the a41f03e0 parser freeze is entirely MCU-internal
+                (rd frozen, mpc hot in the 0x6f1-0x6f3 halt window, STARVE
+                re-answers hollow st=05 decode-dones with dpb=0). Host control-
+                bit hygiene is now COMPLETE (events: P3b/P5/P4; bits: P6).
+                Evidence: testdata/rouge-p6-boot7db479a1-f2.txt,
+                testdata/rouge-p6-boot0399b820-r2-excerpt.txt.
+                NOTE: both P6 rolls were bad-lottery boots (outputs 1-2); the
+                wf/pis values were constant across ALL freeze samples in both,
+                and match the healthy-cycle samples in-run — boot class does not
+                affect the conclusion.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -520,3 +541,20 @@ from make line only).
   the parked-ack path never touches WAIT_FLAG BIT(1) the way the arbiter does),
   or accept per-picture ceiling and pivot to the full chunk-feed port (P core).
   Board left healthy: boot 0399b820, P5 ko live vendor mode, hevc-wd active.
+- 2026-12-09 tick 29 — STEP P6 DONE (freeze-moment control-bit instrumentation, ko
+  61bda98c log-only: wf=HEVC_WAIT_FLAG + pis=HEVC_PARSER_INT_CONTROL on pswd SILENT,
+  wf on vendor-done/PARKED-ACK lines). VERDICT: **WAIT_FLAG/INT_CONTROL hypothesis
+  DEAD** — at the a41f03e0 freeze (aged boot 0399b820 p6r2 vdone=268 spin + fresh boot
+  7db479a1 p6f2 vdone=269 spin, identical): wf=1 (BIT(1) clear — same as every healthy
+  parse-next sample), pis=69400091 = exactly the prot-init value, which is bit-for-bit
+  the vendor vh265.c:3539 init (mainline == vendor here; (2<<26)==BIT(27)). No host-side
+  control bit is wrong at freeze; the MCU answers STARVE decode cmds with hollow st=05
+  dones (dpb=0, rd frozen, mpc 0x6f1-0x6f3 halt window). Host event+bit hygiene is now
+  COMPLETE — the wall is MCU-internal parse-state. Evidence testdata/rouge-p6-*.txt.
+  Harness note: run-one over ssh needs ssh timeout > 120 s gst budget (p6r1 died at the
+  60 s ssh timeout — re-ran with 200 s). Board left: boot 7db479a1 (bad lottery), P6 ko
+  live vendor mode, refcnt 0, hevc-wd active. NEXT: the P-core decision — either commit
+  to the full vendor chunk-feed port (feed discipline + DEC_STATUS/SHIFT_BYTE_COUNT as
+  ONE unit per Goal), or a P7 experiment: replay the vendor's exact parse-start register
+  WR SEQUENCE (WRITE_SHIFT macro discipline: DECODE_SIZE + SHIFT_BYTE_COUNT pair + rd
+  rebaseline) at the STARVE re-arm point and diff outputs — cheap, bounded, ko-level.
