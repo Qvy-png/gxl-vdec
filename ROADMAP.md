@@ -198,6 +198,19 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 DECISION POINT: every bounded ko-level lever is now exhausted
                 (events P3b/P5/P4, bits P6, pair P7). The ONLY remaining path
                 per Goal is the full vendor chunk-feed state-machine port.
+            (g) **[P8 PORT STARTED 2026-12-09 tick 31]** Architecture delta
+                FOUND and documented in docs/chunk-feed-port-design.md: the
+                vendor single-instance driver is purely REACTIVE — after the
+                host commands decode (5), the MCU decodes AND searches ahead
+                on its own and raises NAL_SEARCH_DONE(0x9); the vendor NEVER
+                sends "4 after decode-done". Mainline (and our hybrid) is
+                HOST-DRIVEN: the vendor-DONE arbiter 4-kicks the next parse —
+                precisely the command that collides with the a41f03e0 freeze.
+                P8a (NEXT bounded step): in vendor_mc mode, replace the
+                vendor-DONE 4-kick with a search-wait poll — accept the MCU's
+                autonomous event (AUTONOMOUS) or fall back to the old kick
+                after 100 ms (FALLBACK); counters decide if the vendor mc
+                chains decode->search. Design + verdict space in the doc §4.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -598,3 +611,17 @@ from make line only).
   NEXT: commit to the chunk-feed port architecture (per-picture chunk feed +
   ACTION_DONE search restart as ONE unit) or park the project at 43/150 pending
   RFC maintainer answer — user decision.
+- 2026-12-09 tick 31 — P-CORE STARTED: vendor state-machine architecture mapped + port
+  design written (docs/chunk-feed-port-design.md). KEY FINDING: vendor single-instance
+  mode is purely REACTIVE (per-picture loop 9->4->8->5->MCU-chains-decode+search->9;
+  NO host 4-kick after decode-done anywhere — vh265_isr_thread_fn 7331 + run() 9461
+  fully read), while our hybrid keeps mainline's HOST-DRIVEN skeleton whose vendor-DONE
+  arbiter 4-kicks exactly where the a41f03e0 freeze lands. Prime suspect: the host
+  parse-kick racing the MCU's autonomous search. Port decomposed: P8a reactive
+  decode-done (suppress 4-kick in vendor mode, search-wait poll, AUTONOMOUS vs
+  FALLBACK counters, 100 ms fallback floor = no regression possible), P8b session-start
+  alignment, P8c chunk-feed — each one bounded ko-level step, live-deploy /tmp only.
+  Boards: .104 alive boot 95a8a3e2 (P7 ko live, wd active), .136 alive up 10min
+  (flash ko, wd inactive — provisioning deferred, not needed until P8a sampling).
+  NEXT TICK: implement P8a (edit vendor-DONE arbiter + search-wait branch), build,
+  live-deploy, same-boot A/B >=3 rolls vs e6310969 floor of 31-43.
