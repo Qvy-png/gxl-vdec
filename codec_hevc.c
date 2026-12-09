@@ -2125,22 +2125,31 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	}
 	if (!hevc->decode_pending) {
 		/* P3(b): parked parse-ack. The vendor mc answers the
-		 * parse-next with INTR_REQ=0x504 LEVEL and NO mbox1
+		 * parse-next with INTR_REQ=0x5x4 LEVEL and NO mbox1
 		 * pulse (the pic-30 wall: while parked nobody reads
 		 * it => 40 s silence). Consume it here and route
 		 * through the exact ISR parse-done tail (strobe wait +
-		 * fetch_rpm + decode command). The decode kick inside
-		 * overwrites INTR_REQ (host 0x04), clearing the level.
-		 * parked_gen prevents double-consumption when the body
-		 * exits without setting decode_pending (dst-park /
-		 * keyframe-skip paths).
+		 * fetch_rpm + decode command). The level is NOT
+		 * cleared by the decode kick (tick-26 evidence: kick
+		 * log still reads intr=504 at +136 ms) — parked_gen
+		 * prevents re-consuming the same stuck level.
+		 * parked_gen also prevents double-consumption when the
+		 * body exits without setting decode_pending (dst-park
+		 * / keyframe-skip paths).
+		 * P5: nibble 6 (vendor SLICE_DECODING event class) is
+		 * a second parse-answer flavor seen at the pic-31 wall
+		 * (intr=506 st=04 pcst=fc000000 mpc~0x1dc: MCU alive
+		 * in idle-poll, rd advanced, awaiting the decode
+		 * command). Same st=04 payload, same parse-done tail
+		 * route — the body branches on dec_status only.
 		 */
 		if (hevc_vendor_mc && hevc->psilent_armed &&
 		    !hevc->recheck_n && hevc->parked_gen != hevc->ev_seq) {
 			u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 			u32 stq = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 
-			if ((inq & 0xff0) == 0x500 && (inq & 0x0f) == 4 &&
+			if ((inq & 0xff0) == 0x500 &&
+			    ((inq & 0x0f) == 4 || (inq & 0x0f) == 6) &&
 			    stq <= 0x27 &&
 			    stq != HEVC_SLICE_SEGMENT_DONE &&
 			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
