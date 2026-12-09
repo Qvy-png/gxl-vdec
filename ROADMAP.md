@@ -404,3 +404,7 @@ from make line only).
   log only the start line, no .watch-fired marker. Host-side queue empty → idle-hold.
   Awaiting PHYSICAL POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s
   of return. If the cycle lands after ~01:57 the watcher expires — next tick restarts it.
+- 2026-12-09 tick 24 — Board STILL DOWN (~7h30m; ssh no route, ping 100% loss). Watcher
+  HEALTHY: pid 1523611 alive 2h08 into 10 h ceiling (expires ~01:57), log only the start
+  line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting PHYSICAL
+  POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
