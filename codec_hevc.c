@@ -73,6 +73,16 @@ static int hevc_p8a_swait_ms = 100;
 module_param(hevc_p8a_swait_ms, int, 0644);
 MODULE_PARM_DESC(hevc_p8a_swait_ms, "search-wait grace after decode-done (0 = old kick)");
 
+/* P9: parked-ack freshness via rd-advance. A level answer (no mbox pulse)
+ * leaves ev_seq frozen, so parked_gen cannot tell a NEW answer to the
+ * latest parse-next kick from the SAME stuck level still sitting there.
+ * The discriminator is rd: a real new parse advanced it; the a41f03e0
+ * stuck level did not. 0 = old ev_seq-only rule (A/B baseline).
+ */
+static int hevc_p9_rd;
+module_param(hevc_p9_rd, int, 0644);
+MODULE_PARM_DESC(hevc_p9_rd, "accept parked level ack when rd advanced since last ack (0=off)");
+
 /* P7 experiment: at the parked HALT/STARVE re-arm point, replay the
  * vendor vh265_hw_ctx_restore SHIFT_BYTE_COUNT rebaseline (align the
  * shift-engine byte counter to the current rd position in the ring)
@@ -360,6 +370,8 @@ struct codec_hevc {
 	u32 psilent_rescued;	/* events that arrived only after re-kicks */
 	u32 psilent_silent;	/* arms that went silent and stayed dead */
 	u32 parked_gen;		/* ev_seq of last consumed parked ack */
+	u32 parked_rd;		/* P9: STREAM_RD at last consumed parked ack */
+	u32 p9_acks;		/* P9: acks accepted by the rd rule alone */
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
 
 	/* P8a search-wait: armed at vendor decode-done instead of the
@@ -2277,25 +2289,36 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		 * route — the body branches on dec_status only.
 		 */
 		if (hevc_vendor_mc && hevc->psilent_armed &&
-		    !hevc->recheck_n && hevc->parked_gen != hevc->ev_seq) {
+		    !hevc->recheck_n) {
 			u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 			u32 stq = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
+			u32 rd_now = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+			bool by_gen = hevc->parked_gen != hevc->ev_seq;
+			bool by_rd = hevc_p9_rd && hevc->parked_rd != rd_now;
 
-			if ((inq & 0xff0) == 0x500 &&
+			if ((by_gen || by_rd) &&
+			    (inq & 0xff0) == 0x500 &&
 			    ((inq & 0x0f) == 4 || (inq & 0x0f) == 6) &&
 			    stq <= 0x27 &&
 			    stq != HEVC_SLICE_SEGMENT_DONE &&
 			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
+				if (by_rd && !by_gen)
+					hevc->p9_acks++;
 				dev_info(core->dev,
-					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d wf=%08x -> parse-done\n",
+					 "hevc-pol: PARKED-ACK intr=%03x st=%02x rk=%d wf=%08x rd=%08x fresh=%s p9=%u -> parse-done\n",
 					 inq, stq, hevc->psilent_n,
-					 amvdec_read_dos(core, HEVC_WAIT_FLAG));
+					 amvdec_read_dos(core, HEVC_WAIT_FLAG),
+					 rd_now,
+					 by_gen && by_rd ? "gen+rd" :
+					 by_gen ? "gen" : "rd",
+					 hevc->p9_acks);
 				hevc->isr_mb1 = 1;
 				hevc->isr_mb0 = 0;
 				hevc->isr_intr = inq;
 				hevc->isr_dec_status = stq;
 				codec_hevc_isr_body(sess);
 				hevc->parked_gen = hevc->ev_seq;
+				hevc->parked_rd = rd_now;
 				goto unlock;
 			}
 		}
