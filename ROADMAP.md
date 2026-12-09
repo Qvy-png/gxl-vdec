@@ -75,7 +75,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 silence. Re-kicks don't help (MCU waits for INTR ack). Same class
                 as Dec-9 9f2d710 fix, but on the parked side.**
                 Evidence: testdata/rouge-pswd-run1.txt.
-            (b) **[CODE DONE 2026-12-09 tick 5, UNTESTED — board lost]** consume the
+            (b) **[TESTED 2026-12-09 tick 26: MECHANISM WORKS, WALL HOLDS]** consume the
                 parked 0x504: codec_hevc_threaded_isr factored into
                 codec_hevc_isr_body() (lock held by caller) + wrapper; decode_poll
                 parked branch now detects vendor_mc + psilent_armed + INTR_REQ
@@ -95,6 +95,22 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 TICK 15: gate set cross-checked vs vendor DEC_STATUS enum — sound;
                 known gap logged: st=0xf0 DISCARD_NAL answer while parked is rejected
                 (falls to re-kick); first amendment if VERDICT=GATE-NEVER-FIRED w/ st=f0.
+                TICK 26 (board back after power cycle, boot 85cf51bf, live-deploy OK):
+                **PARKED-ACK FIRED AND WORKED** — run pcc2: at the pic-31 parse-kick
+                silence the gate consumed intr=504/st=04 (rk=0), routed parse-done ->
+                decode cmd -> decode-done polled (st=05) -> parse next: ONE extra cycle
+                bought, outputs=31 (run pcc1 on same boot: 12, bad lottery + NEW freeze
+                class st=04 intr=506 pcst=fc000000 nibble!=4 — gate correctly abstained).
+                TWO empirical corrections: (1) the tick-5 assumption "decode cmd's
+                INTR_REQ=0x04 write clears the 0x504 level" is FALSE — kick log at
+                +136ms still reads intr=504; level persists because (2) the MCU is
+                STUCK MID-PARSE at pcst=a41f03e0 (identical to tick-4 run-3 freeze;
+                rd frozen, mpc hot-spinning) — the pic-31 wall is an MCU-side parse
+                stall, NOT a lost event. Parked_gen guard correctly refused to
+                re-consume the same stuck level. Verdict: P3(b) = necessary hygiene
+                (converts 40 s silence into clean +1 cycle + park) but NOT sufficient;
+                the real pic-31 wall belongs to the chunk-feed/parse-discipline work
+                (P core). Evidence: testdata/rouge-p3b-boot85cf51bf-pcc2.txt.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -413,3 +429,19 @@ from make line only).
   no .watch-fired marker, log quiet. Host-side queue empty → idle-hold. Awaiting PHYSICAL
   POWER CYCLE (user, reachable now — evening); watcher fires the full P3(b) test
   (live-deploy 9b80a8bc → prep → run-one → VERDICT) within ~30 s of return.
+- 2026-12-09 tick 26 — **BOARD BACK** (user power cycle ~18:26; watcher fired 18:27,
+  full pipeline worked as designed: live-deploy 9b80a8bc OK, flash untouched, hevc-wd
+  active, boot 85cf51bf). P3(b) TESTED: pcc1 outputs=12 (bad lottery; NEW freeze class
+  st=04 intr=506 pcst=fc000000 — nibble!=4, gate abstained, correct). pcc2 (same boot,
+  run manually): **PARKED-ACK FIRED** — consumed the parked 0x504 at the pic-31 wall,
+  parse-done tail ran (decode cmd + decode-done st=05 + parse next), +1 cycle, then
+  re-froze at pcst=a41f03e0 (same MCU-stuck-mid-parse signature as tick 4); parked_gen
+  guard held (level never cleared — tick-5 "decode cmd clears the level" assumption
+  DISPROVEN by the +136ms kick log still reading intr=504). Final 31/150 = tick-3 wall
+  reproduced. VERDICT: P3(b) is correct hygiene (kills the 40 s silence, clean park)
+  but the pic-31 wall is an MCU parse stall at a41f03e0, not a lost event — the fix
+  path is the vendor chunk-feed discipline (P core), next sub-step P4: diff vendor
+  feed/SHIFT_BYTE_COUNT discipline around the parse-start write vs mainline
+  codec_hevc_start (what does vendor program at the point where we get pcst=a41f03e0?).
+  Evidence saved testdata/rouge-p3b-boot85cf51bf-pcc2.txt. Board left healthy
+  (module loaded vendor mode, refcnt 0, wd active). ko 9b80a8bc VALIDATED for live use.
