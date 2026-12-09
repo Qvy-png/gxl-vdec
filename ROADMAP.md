@@ -92,6 +92,9 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 'PARKED-ACK' lines + outputs vs 43 record.
                 TICK 7: ko EXONERATED for the boot hang (see worklog) — likely
                 warm-reboot PHY stall or zombie shutdown, not the parked-ack code.
+                TICK 15: gate set cross-checked vs vendor DEC_STATUS enum — sound;
+                known gap logged: st=0xf0 DISCARD_NAL answer while parked is rejected
+                (falls to re-kick); first amendment if VERDICT=GATE-NEVER-FIRED w/ st=f0.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -329,3 +332,27 @@ from make line only).
   decides P3(b)); else host-side: nothing pending on RFC (0001/0002 clean, apply-checked)
   — candidate: cross-check parked-gate st<=0x27 exclusion list against h265ko.dis
   DEC_STATUS enum once more, or idle-hold to preserve context for the board tick.
+- 2026-12-09 tick 15 — Board STILL DOWN (~4h15m; ping 100% loss v4+v6, ARP incomplete,
+  stale SLAAC AAAA only). Host-side step DONE: **parked-gate DEC_STATUS cross-check vs
+  vendor enum (vh265.c:572 block) — GATE IS SOUND, no code change.** Vendor enum:
+  0x0 IDLE, 0x1-0x3 VPS/SPS/PPS, 0x4 CODED_SLICE_SEGMENT, 0x5 SEGMENT_DAT, 0x6
+  SLICE_DECODING, 0x7 SEI, 0x8 SEGMENT_DONE, 0x9 SEARCH_DONE, 0xa/b DECPIC_DATA_DONE/
+  ERROR, 0xc/d SEI_DAT(_DONE), 0xe NAL_DECODE_DONE, 0x12 DATA_REQUEST, 0x20-0x24
+  BUFEMPTY/TIMEOUT/OVER_SIZE, 0x30 DUMP_LMEM, 0x50/51 FIND_NEXT_PIC/DVEL_NAL, 0x80
+  4k2k_NOT_SUPPORT, 0xf0 DISCARD_NAL, 0xfd/f/e ERROR/DONE. Findings: (1) the parked
+  branch (codec_hevc.c:2110) accepts EXACTLY the same set as the ISR-body vendor-NAL
+  dialect branch (3143: !=0x4/0x5/0x8 && <=0x27) plus 0x4 itself — which is the observed
+  freeze signature (st=04/intr=504) and the body's parse-done accept value (3157), so
+  routing is consistent end-to-end; isr_dec_status is the body's actual dec_status source
+  (3049), so the parked branch feeds it correctly. (2) The 0x5/0x8 exclusions are
+  load-bearing: 0x5 would hit 'Unrecognized dec_status' -> amvdec_abort (3157-3161);
+  0x8 is the decode-pending echo the body already ignores (3135). (3) NEW GAP FOUND:
+  st=0xf0 DISCARD_NAL (vendor writes it at vh265.c:7637 when the parser discards a NAL)
+  is >0x27 so the parked gate REJECTS it — a parked 0x5x4+st=f0 answer would fall to the
+  useless re-kick path (command already answered) instead of being routed to parse-next.
+  Not observed in any trace yet (all freezes were st=04/05), so NOT changing the untested
+  ko now; logged as first amendment candidate if post-boot VERDICT = P3B-GATE-NEVER-FIRED
+  with st=f0. (4) st=0x20-0x24 BUFEMPTY-class pass the gate but the body's own early
+  branch (3057) handles them (re-command decode), not the parse-done tail — correct.
+  NEXT TICK: .104 answers -> post-cycle-check.sh (VERDICT line decides P3(b)); else
+  idle-hold (host-side queue empty; preserve context for the board tick).
