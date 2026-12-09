@@ -129,6 +129,25 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 => P5: extend parked gate to accept (inq&0xf)==6 (same parse-done tail
                 route; parked_gen guard unchanged). Evidence:
                 testdata/rouge-p4-boot85cf51bf-p4b.txt.
+            (d) **[P5 DONE+TESTED 2026-12-09 tick 28]** extend parked gate to nibble 6:
+                ko 2cd0fe92 (commit 9755987) accepts (inq&0xf) in {4,6}. VERDICT: gate
+                FIRES on the 506 class and the routed cycle is fully correct (roll 5:
+                PARKED-ACK intr=506 -> ev=14 RPM valid -> DPB +poc 13 -> frame created
+                -> decode cmd -> decode-done st=05 -> parse next; roll 1 fresh boot:
+                outputs=32 with one 506 ack = +1 cycle past the wall). But the NEXT
+                parse command then goes unanswered with rd FROZEN (roll 5: mpc~0x1dc
+                old-level persists, parked_gen correctly refuses re-consume; roll 7:
+                504-ack then pcst=84100013 mpc~0xf30 parser-core-freeze class).
+                => P5 = hygiene like P3(b): converts 506-silence into +1 clean cycle;
+                the true wall is the parser-core freeze (a41f03e0/84100013) — the RFC
+                open question, NOT an event-delivery problem. No regression (boot
+                0399b820 rolls 32/0/0/0/14dpb/2/15dpb — mostly bad lottery; STARVE
+                hygiene fired 293x on roll 4 a41f03e0 early-freeze, no recovery —
+                consistent with Dec-8 'parser core frozen, host commands land nowhere').
+                HARNESS FIX THIS TICK: prep.sh silently clobbered live deploys (modprobe
+                loads flash ko) — now prefers /tmp/meson-vdec-live.ko with explicit
+                params; force-live.sh added for per-roll reload. Evidence:
+                ~/hevc-runs/p5-boot0399b820-roll{5,7}.txt.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -480,3 +499,24 @@ from make line only).
   kill-poison. Verdict: no regression, hygiene kept; the actionable discovery is P5 =
   extend parked gate to nibble 6. Evidence testdata/rouge-p4-boot85cf51bf-p4b.txt.
   Board left healthy with b4c2e404 live, vendor mode Y, hevc-wd active. NEXT: P5 one-liner.
+- 2026-12-09 tick 28 — STEP P5 DONE (nibble-6 parked gate) + TESTED. ko 2cd0fe92
+  (9755987). Found+fixed harness trap first: prep.sh modprobe silently REPLACED live
+  deploys with the flash ko (tick 27 rolls may have mixed kos — STARVE logs prove
+  b4c2e404 was live there, but the trap is real); prep.sh now prefers
+  /tmp/meson-vdec-live.ko, force-live.sh added for per-roll reload. Aged boot
+  85cf51bf rolls 0/0/2/0 (505-class + a41f03e0 early freezes, STARVE 293x no-help —
+  boot degraded), fresh boot 0399b820: roll1 outputs=32 with PARKED-ACK intr=506
+  FIRED (+1 cycle past wall), roll5 506-ack routed a fully correct cycle (ev=14
+  RPM -> DPB +poc13 -> decode -> decode-done -> parse next) then next parse died
+  rd-frozen (mpc~0x1dc), roll7 504-ack then pcst=84100013 parser-core-freeze.
+  VERDICT: P5 = hygiene (third +1-cycle converter: 504, 506, halt-window all now
+  consumed), NO regression, but every ack converges on the SAME wall — the parser
+  core freeze class (a41f03e0/84100013, rd frozen, host commands land nowhere).
+  That is the RFC open question; event-delivery hygiene is now COMPLETE.
+  NEXT: P6 candidate = stop treating the freeze as an event problem: instrument the
+  freeze moment with a PARSER_CMD_STATUS + esparser WP/RD/LEVEL snapshot PAIR
+  (freeze vs healthy-mid-slice diff was closed on pcst values but NOT on the
+  PARSER_INT_CONTROL/WAIT_FLAG bit state the vendor toggles around each command —
+  the parked-ack path never touches WAIT_FLAG BIT(1) the way the arbiter does),
+  or accept per-picture ceiling and pivot to the full chunk-feed port (P core).
+  Board left healthy: boot 0399b820, P5 ko live vendor mode, hevc-wd active.
