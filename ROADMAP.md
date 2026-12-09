@@ -238,6 +238,26 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 or its own board; (3) .104 second warm reboot (23:47) came up
                 ping-only, sshd connection-refused 11+ min (watchdog NOT
                 armed at boot, so a late-boot stall needs a power cycle).
+            (i) **[P9 BUILT 2026-12-10 tick 33 — UNTESTED, board-blocked]**
+                parked_gen freshness via rd-advance (commit 2d41466, param
+                `hevc_p9_rd`, 0=old rule — A/B-safe same-ko). Rationale: a
+                level answer (no mbox pulse) leaves ev_seq frozen so
+                parked_gen cannot distinguish the NEW 506 answer at the
+                tail wall from the SAME stuck a41f03e0 level; rd advanced
+                since last ack IS the discriminator (stuck level => rd
+                frozen => still rejected). ko 5dd42fea pinned
+                (~/hevc-unattended/ko/), no BTF section this build (loads
+                on .136 unmodified). live-deploy-136.sh added (root/.136,
+                gate = PID1 watchdog holder OR hevc-wd; .136 systemd
+                RuntimeWatchdogSec=60 covers boot stalls — hevc-wd EBUSY-
+                loops there, disabled on that board). A/B NOT RUN: .104
+                sshd-stalled (power cycle pending); .136 proved
+                systematically hostile — boot 37112b9a total-dud (fake-RPM
+                storm w0=80008000, lvl=149MB impossible, 0 valid RPMs),
+                boot 0b8241f0 dpb=5 promising but ge2d loop tore the device
+                mid-run (poll ENOENT) then REBOOTED the board mid-roll
+                (910cbbd1). DECISION NEEDED: give HEVC a quiet board or
+                serialize with ge2d loop before further .136 sampling.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -666,3 +686,12 @@ from make line only).
   not chain decode->search autonomously on gxl blob_12 even in vendor protocol —
   the vendor REACTIVE loop works because its SEGMENT_DONE(8) event arrives via
   mbox pulse, our hybrid sees level-only answers: worth asking maintainers.
+- 2026-12-10 tick 33 — P9 IMPLEMENTED+BUILT (ko 5dd42fea, param hevc_p9_rd, A/B-safe),
+  RFC finding (4) added (P8a AUTONOMOUS=0 evidence, commit ce26a7e). Board work blocked:
+  .104 sshd-stall persists 90+ min (POWER CYCLE NEEDED — first action on return:
+  post-cycle-check flow but live-deploy the P9 ko instead of pinned 9b80a8bc); .136
+  contested by ge2d loop (tore device mid-roll, rebooted board mid-roll — see (i)).
+  NEXT TICK: (1) .104 back -> live-deploy 5dd42fea, same-boot A/B 3+ rolls p9=0 vs
+  p9=1, watch PARKED-ACK fresh=rd lines + outputs vs 43; (2) if .104 still down and
+  .136 still hostile: host-side only — consider asking user to re-assign a rouge spare
+  (.127/.197 are spoken for) or pause ge2d on .136 for HEVC windows.
