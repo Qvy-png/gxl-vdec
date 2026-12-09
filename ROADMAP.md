@@ -367,3 +367,15 @@ from make line only).
   (RFC clean, gate cross-checked, ko pinned) → idle-hold per tick-15 plan, preserving
   context for the board tick. Awaiting PHYSICAL POWER CYCLE (user, evening); first action
   when .104 answers = post-cycle-check.sh (live-deploy 9b80a8bc → VERDICT line decides P3(b)).
+- 2026-12-09 tick 18 — Board STILL DOWN (~5h20m; ping 100% loss v4+v6, ARP incomplete,
+  explicit ping6 to the SLAAC global address also dead — fully offline). Host-side step
+  DONE: **return watcher deployed to kill the 20-min detection gap.** New
+  ~/hevc-unattended/return-watch.sh (pid 1523611, persist_on_release, 30 s ssh poll,
+  10 h ceiling): the instant .104 answers ssh it runs post-cycle-check.sh end-to-end
+  (live-deploy 9b80a8bc → prep → run-one → PARKED-ACK/VERDICT) logging to
+  ~/hevc-runs/return-watch-*.log and touching .watch-fired. So the P3(b) result is
+  captured within ~30 s of the user's power cycle regardless of cron tick timing;
+  next ticks check the log/marker first. NOTE: notify patterns unsupported in cron
+  sessions — harvest from the log file, not process notifications.
+  NEXT TICK: if .watch-fired exists → read return-watch log, analyze VERDICT vs 43
+  record; else confirm watcher alive (restart if died) + board status.
