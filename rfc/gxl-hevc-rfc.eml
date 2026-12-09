@@ -11,8 +11,8 @@ I've been bringing up HEVC decode with the staging meson-vdec driver on a
 S905W board (GXLX2, 1 GB RAM, Armbian, 7.2-edge). H.264 works fine; HEVC
 so far decodes in bursts (best 43/150 frames at ~7.7 fps sustained with
 the vendor HEVC microcode, 39/150 with the mainline mc path). Along the
-way I decoded the AMRISC ISA of gxl_hevc.bin and found three protocol
-issues; one is fixed with a small patch (attached), the other two are the
+way I decoded the AMRISC ISA of gxl_hevc.bin and found four protocol
+issues; one is fixed with a small patch (attached), the others are the
 open questions below.
 
 1) Parse-done events during stall recovery are delivered on MBOX0 only.
@@ -105,6 +105,33 @@ b) Is the frozen PARSER_CORE_STATUS=0xa41f03e0 state known? What is the
    bit I have missed (something beyond DOS_SW_RESET3 bit 11)?
 c) Is the GXL vdec TRM chapter or the AMRISC uCode source available
    anywhere I could read?
+
+4) NEW: with the vendor mc, decode-done does NOT chain into the next
+   search autonomously - the vendor reactive loop needs something we
+   do not program.
+
+vh265.c's per-picture loop is purely reactive: after the host commands
+decode (DEC_STATUS=5), the MCU decodes AND searches ahead for the next
+picture on its own, raising NAL_SEARCH_DONE (0x9) without any further
+host command. To test whether the vendor mc keeps that behaviour, I
+replaced the mainline host-driven "4-kick after decode-done" with a
+search-wait: after each decode-done the driver simply watches for the
+next event for 100 ms before falling back to the old kick. Result on a
+fresh boot: 38 pictures decoded, AUTONOMOUS=0, FALLBACK=38 - the mc
+never chained decode->search once; every decode-done sat silent until
+the host commanded the next parse. No regression in frame count (38 is
+inside the boot lottery band), so the host-driven skeleton is currently
+load-bearing.
+
+Question: is the mc's autonomous search-ahead gated on something the
+mainline driver does not program? Candidates I could not evaluate: the
+continuous PARSER_CONTROL arm in vh265_prot_init (I omitted it because
+it stalls the esparser write pointer in the mainline fetch model), or
+some PARSER_INT_CONTROL / watermark bit that arms the search engine to
+run past the current AU. If the vendor mc only searches when explicitly
+commanded in this configuration, then the "4 after decode-done" is
+correct for it too and the reactive-loop difference is purely a
+host-side design choice.
 
 Happy to test patches or provide the full trace corpus (I also have the
 uCode disassembly for the 0x700 wait loop and the halt self-loop at
