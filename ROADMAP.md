@@ -75,14 +75,21 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 silence. Re-kicks don't help (MCU waits for INTR ack). Same class
                 as Dec-9 9f2d710 fix, but on the parked side.**
                 Evidence: testdata/rouge-pswd-run1.txt.
-            (b) **NEXT**: consume the parked 0x504: in decode_poll !decode_pending
-                branch, if (INTR_REQ & 0xff0)==0x500 and last cmd was parse(4):
-                route to the parse-done path (ev_seq++, SCRATCH_F strobe wait,
-                fetch_rpm, process) — likely needs factoring the ISR-thread
-                parse-done tail out of codec_hevc_isr_thread (it takes hevc->lock;
-                poll already holds it). Check whether vendor mc expects an INTR
-                write-to-clear (HEVC_MCPU_INTR_CLR?) before accepting cmd 5 —
-                grep h265ko.dis isr_thread for the ack sequence.
+            (b) **[CODE DONE 2026-12-09 tick 5, UNTESTED — board lost]** consume the
+                parked 0x504: codec_hevc_threaded_isr factored into
+                codec_hevc_isr_body() (lock held by caller) + wrapper; decode_poll
+                parked branch now detects vendor_mc + psilent_armed + INTR_REQ
+                0x5x4 + plausible DEC_STATUS echo (st<=0x27, not 05/08) and routes
+                it through the SAME parse-done tail (strobe wait, fetch_rpm, decode
+                command — whose INTR_REQ=0x04 write also clears the level; vendor
+                evidence: vh265_isr reads ONLY DEC_STATUS, host control transfer is
+                always DEC_STATUS+AMRISC_MAIN_REQ, so the decode kick IS the ack).
+                parked_gen field prevents double-consume on body exits that leave
+                decode_pending=false. ko 9b80a8bc built (vermagic OK), scp'd,
+                installed, reboot issued 10:24 — **board never came back** (~20 min,
+                no .104, no DHCP migration found, LAN sweep clean). Power cycle
+                needed; then: hygiene (prep.sh) + run-one.sh, watch for
+                'PARKED-ACK' lines + outputs vs 43 record.
             NOTE Dec-8 warning: blind re-kicks on the
                 a41f03e0-class freeze caused misaligned-parse garbage — (a) must
                 log-before-kick and count rescue outcomes, not shotgun.
@@ -171,3 +178,14 @@ from make line only).
   (command already answered). Next: P3(b) consume parked 0x504 in decode_poll
   (factor ISR parse-done tail; check vendor INTR ack in h265ko.dis). Evidence
   testdata/rouge-pswd-run1.txt. Board healthy after runs (rmmod-clean, refcnt 0).
+- 2026-12-09 tick 5 — STEP P3(b) CODE DONE (e76275b), UNTESTED — board lost.
+  Refactor: threaded ISR body split out (lock held by caller); decode_poll parked branch
+  consumes INTR_REQ=0x5x4 parse-ack (vendor_mc + pswd-armed + st<=0x27 echo, parked_gen
+  anti-double-consume) through the real parse-done tail. Vendor vh265.c evidence: ISR
+  reads ONLY DEC_STATUS, no INTR write-clear exists — host DEC_STATUS+AMRISC_MAIN_REQ
+  kick IS the ack, so the decode command the tail issues clears the 0x504 level.
+  ko 9b80a8bc (vermagic 7.2.15-edge-meson64) built via worktree make modules, scp+install+
+  reboot 10:24 — board NEVER returned (~20 min; .104 no route, LAN sweep: no new sshd
+  host, no DHCP migration; panel has no serial tap). Likely zombie shutdown or boot-hang
+  before hevc-wd starts. AWAITING PHYSICAL POWER CYCLE. Next tick after cycle: boot
+  hygiene + prep.sh + run-one.sh; grep PARKED-ACK, compare outputs vs 43/150 record.
