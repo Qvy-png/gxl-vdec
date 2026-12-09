@@ -29,6 +29,20 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       ~/.hermes/cache/scratch/hevc-re/vh265.c (re-fetch if gone: khadas 1bd6972c amports),
       amvdec_h265.ko disasm at ~/Code/tvbox-extract/h265ko.dis, amvdec.c from
       android.googlesource. Port chunk-feed + DEC_STATUS discipline matched to vendor mc.
+      - [x] P1 — DPB rule diff: **HYPOTHESIS DEAD** (tick 2). No pic_list.c exists in the
+            khadas tree (only amports/vh265.c; earlier fetches were 404 stubs). Vendor rule =
+            apply_ref_pic_set (vh265.c:2987, called at decode-done ~5203) — byte-identical
+            RPS decode to mainline codec_hevc_update_referenced (0x8000 terminator,
+            RPS_USED_BIT=14 sign). Dec-8 "vendor scans ALL pics' RPS" claim was WRONG.
+            Run-2 trace (36/150, boot 34945259): eviction healthy, -poc only after
+            output+!ref; lone NOREF = parse-order anomaly at pic 6 (poc 6 parsed before
+            poc 8 existed; re-parse rescued it). REAL WALL: after pic 40 the feed wrote a
+            5-byte payload mid-stream (114 src bufs remain, lvl=1.16MB vififo ~full),
+            search timed out 200ms, session aborted at ~5s. dmesg was ratelimited —
+            earlier search timeouts possibly suppressed.
+      - [ ] P2 — attribute the 5-byte mid-stream write: trace esparser_queue payload_size
+            + ts entries at the wall (raise ratelimit or dev_info the feed sizes);
+            is it h265parse AU boundary, ts-list corruption, or vififo-full partial write?
 - [ ] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master, worklog updated.
@@ -71,3 +85,18 @@ from make line only).
   eviction — the known Dec-8 EVENING analysis target. Board healthy, left loaded in
   vendor mode. Next tick: start P (vendor state-machine port), first sub-step =
   vendor pic_list.c update_references rule vs mainline update_referenced diff.
+- 2026-12-09 tick 2 — STEP P1 DONE: DPB hypothesis DISPROVEN. No vendor pic_list.c exists
+  (khadas 1bd6972c tree = amports/vh265.c only; scratch pic_list.c/amhevc.c were 404
+  stubs — re-verified via GitHub trees API). Vendor rule = apply_ref_pic_set (vh265.c:2987,
+  called once per picture at decode-done, vh265.c:5203): RPS decode is byte-identical to
+  mainline codec_hevc_update_referenced (0x8000 terminator, RPS_USED_BIT=14 sign, clears
+  on CURRENT picture's RPS only — the Dec-8 "scans ALL pics" note was wrong). Pulled
+  board dmesg (still boot 34945259, saved testdata/rouge-dmesg-34945259-run2.txt): run 2
+  (36 outputs) shows HEALTHY DPB — every -poc after output+!referenced; single NOREF
+  (ref 8 at pic 6) is a parse-order anomaly (MCU parsed poc 6 before poc 8 was decoded,
+  re-parsed poc 6 at ev=5 and found it) and the run survived it. Actual run-2 wall:
+  after pic 40 decode-kick the feed wrote a 5-byte payload mid-stream (114 src bufs
+  remain, lvl=0x11ae1d ~ vififo full), esparser search timed out (200ms), session
+  aborted ~5s in. Ratelimited dmesg may hide earlier timeouts. NEXT: P2 — instrument
+  feed payload sizes + ts entries to attribute the 5-byte write. Board healthy,
+  watchdog active, same boot.

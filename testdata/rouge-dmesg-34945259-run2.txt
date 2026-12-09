@@ -1,0 +1,499 @@
+[  204.139726] meson-vdec c8820000.video-codec: HEVC MCU: loading 16384 bytes of meson/vdec/gxl_hevc.bin
+[  204.161983] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  204.163189] meson-vdec c8820000.video-codec: hevc-strb: f=2cea0100 left=50000
+[  204.172216] meson-vdec c8820000.video-codec: hevc-rpm: ev=1 w0=80008000 SJ=00000014
+[  204.177886] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=20 w=1920 h=1088 type=2
+[  204.187112] meson-vdec c8820000.video-codec: hevc-rps: poc=2147483648 rps=8000 8000 8000 8000 8000 8000 8000 8000
+[  204.197270] meson-vdec c8820000.video-codec: hevc-rpm2: nal=20 type=2 addr=0 first=1 POClsb=0 lsb4=4 rps=8000 8000 8000 l0=0 l1=0
+[  204.208833] src_change: NEEDS_RESUME fits=0 (son=0 w=1920 h=1080 num_dst=0 want 1920x1088 fifo=0x000000002a200000+16777216)
+[  204.219866] meson-vdec c8820000.video-codec: Res. changed (1920x1088), DPB 16, bitdepth 8
+[  204.420920] esparser: search timeout (size=24683)
+[  204.624911] esparser: search timeout (size=16778)
+[  204.624973] meson-vdec c8820000.video-codec: esparser: input parsing error ret 0 (2a20bc48 <=> 2a20bc48)
+[  204.679169] buf_queue: resume fired (cf=1)
+[  204.679282] meson-vdec c8820000.video-codec: DPB: +poc 0 vbuf 0 reorder 2 (n=1)
+[  204.685036] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  204.691533] meson-vdec c8820000.video-codec: hevc-kick: intr=400 st=08 lvl=0000bc08 q=2
+[  204.704953] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  204.708084] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  204.727061] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  204.728959] meson-vdec c8820000.video-codec: poll: hevc->lock owner ffff000002bbe300 (irq/47-vdec)
+[  204.730244] meson-vdec c8820000.video-codec: hevc-rpm: ev=2 w0=80007ffc SJ=00000001
+[  204.744734] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  204.753857] meson-vdec c8820000.video-codec: hevc-rps: poc=0 rps=7ffc 8000 8000 8000 8000 8000 8000 8000
+[  204.763276] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=4 lsb4=4 rps=7ffc 8000 8000 l0=1 l1=0
+[  204.774746] meson-vdec c8820000.video-codec: Buffer 0 done, ts = 0, flags = 00000000
+[  204.774880] meson-vdec c8820000.video-codec: DPB: +poc 4 vbuf 1 reorder 2 (n=1)
+[  204.782006] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  204.788568] meson-vdec c8820000.video-codec: hevc-ref: pic=4 type=1 refs: 0  rps=7ffc 8000 8000 8000 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  204.801946] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00007448 q=3
+[  204.811968] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  204.819254] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  204.843387] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  204.846822] meson-vdec c8820000.video-codec: hevc-rpm: ev=3 w0=7ffc7ffe SJ=00000001
+[  204.852193] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  204.861328] meson-vdec c8820000.video-codec: hevc-rps: poc=4 rps=7ffe 7ffc 7ffa 4002 8000 8000 8000 8000
+[  204.870732] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=6 lsb4=4 rps=7ffe 7ffc 7ffa l0=1 l1=1
+[  204.882219] meson-vdec c8820000.video-codec: Buffer 1 done, ts = 1000000000, flags = 00000000
+[  204.882322] meson-vdec c8820000.video-codec: DPB: +poc 6 vbuf 2 reorder 2 (n=1)
+[  204.889458] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  204.896021] meson-vdec c8820000.video-codec: hevc-ref: pic=6 type=0 refs: 4  rps=7ffe 7ffc 7ffa 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  204.909383] meson-vdec c8820000.video-codec: hevc-ref: pic=6 type=0 refs: 8  rps=7ffe 7ffc 7ffa 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  204.922710] meson-vdec c8820000.video-codec: Couldn't find ref. frame 8 — DPB:
+[  204.930072] meson-vdec c8820000.video-codec:   poc=0 ref=1 show=0
+[  204.936080] meson-vdec c8820000.video-codec:   poc=4 ref=1 show=0
+[  204.942138] meson-vdec c8820000.video-codec:   poc=6 ref=1 show=1
+[  204.948196] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0001165a q=7
+[  204.957155] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  204.964823] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  204.981308] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  204.983641] meson-vdec c8820000.video-codec: hevc-rpm: ev=4 w0=7ffa7ffc SJ=00000001
+[  204.990087] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  204.999237] meson-vdec c8820000.video-codec: hevc-rps: poc=6 rps=7ffc 7ffa 7ff8 8000 8000 8000 8000 8000
+[  205.008626] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=8 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  205.020133] meson-vdec c8820000.video-codec: Buffer 2 done, ts = 5000000000, flags = 00000000
+[  205.020227] meson-vdec c8820000.video-codec: DPB: +poc 8 vbuf 3 reorder 2 (n=1)
+[  205.027350] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.033917] meson-vdec c8820000.video-codec: hevc-ref: pic=8 type=1 refs: 4  rps=7ffc 7ffa 7ff8 8000 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.047304] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00015415 q=8
+[  205.056090] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.064142] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.089860] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.093355] meson-vdec c8820000.video-codec: hevc-rpm: ev=5 w0=7ffc7ffe SJ=00000001
+[  205.098641] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  205.107823] meson-vdec c8820000.video-codec: hevc-rps: poc=8 rps=7ffe 7ffc 7ffa 4002 8000 8000 8000 8000
+[  205.117209] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=6 lsb4=4 rps=7ffe 7ffc 7ffa l0=1 l1=1
+[  205.128729] meson-vdec c8820000.video-codec: Buffer 3 done, ts = 4000000000, flags = 00000000
+[  205.128837] meson-vdec c8820000.video-codec: DPB: +poc 6 vbuf 4 reorder 2 (n=1)
+[  205.135938] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.142474] meson-vdec c8820000.video-codec: hevc-ref: pic=6 type=0 refs: 4  rps=7ffe 7ffc 7ffa 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.155905] meson-vdec c8820000.video-codec: hevc-ref: pic=6 type=0 refs: 8  rps=7ffe 7ffc 7ffa 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.169281] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0001b473 q=9
+[  205.179055] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.185817] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.207700] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.210127] meson-vdec c8820000.video-codec: hevc-rpm: ev=6 w0=7ffd7fff SJ=00000000
+[  205.216484] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  205.225654] meson-vdec c8820000.video-codec: hevc-rps: poc=6 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  205.235023] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=5 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  205.246553] meson-vdec c8820000.video-codec: Buffer 4 done, ts = 6000000000, flags = 00000000
+[  205.246595] meson-vdec c8820000.video-codec: DPB: -poc 6 (n=0)
+[  205.252374] meson-vdec c8820000.video-codec: DPB: +poc 5 vbuf 5 reorder 2 (n=1)
+[  205.259548] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.266091] meson-vdec c8820000.video-codec: hevc-ref: pic=5 type=0 refs: 4  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.279466] meson-vdec c8820000.video-codec: hevc-ref: pic=5 type=0 refs: 6 8  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.293020] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00029967 q=13
+[  205.302092] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.310697] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.335655] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.339300] meson-vdec c8820000.video-codec: hevc-rpm: ev=7 w0=7ffd7fff SJ=00000000
+[  205.344443] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  205.353606] meson-vdec c8820000.video-codec: hevc-rps: poc=5 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  205.362990] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=7 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  205.374484] meson-vdec c8820000.video-codec: Buffer 5 done, ts = 7000000000, flags = 00000000
+[  205.374570] meson-vdec c8820000.video-codec: DPB: +poc 7 vbuf 6 reorder 2 (n=1)
+[  205.381727] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.388264] meson-vdec c8820000.video-codec: hevc-ref: pic=7 type=0 refs: 6  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.401641] meson-vdec c8820000.video-codec: hevc-ref: pic=7 type=0 refs: 8  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.415024] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000319da q=15
+[  205.423073] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.431738] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.454063] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.457645] meson-vdec c8820000.video-codec: hevc-rpm: ev=8 w0=7ffa7ffc SJ=00000001
+[  205.462848] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  205.472014] meson-vdec c8820000.video-codec: hevc-rps: poc=7 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  205.481401] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=12 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  205.492977] meson-vdec c8820000.video-codec: Buffer 6 done, ts = 8000000000, flags = 00000000
+[  205.493037] meson-vdec c8820000.video-codec: DPB: -poc 0 (n=0)
+[  205.498839] meson-vdec c8820000.video-codec: DPB: +poc 12 vbuf 7 reorder 2 (n=1)
+[  205.506063] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.512636] meson-vdec c8820000.video-codec: hevc-ref: pic=12 type=1 refs: 8  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.526093] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0003763c q=17
+[  205.536958] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.542808] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.568713] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.572194] meson-vdec c8820000.video-codec: hevc-rpm: ev=9 w0=7ffc7ffe SJ=00000001
+[  205.577502] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  205.586659] meson-vdec c8820000.video-codec: hevc-rps: poc=12 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  205.596156] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=10 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  205.607734] meson-vdec c8820000.video-codec: Buffer 7 done, ts = 9000000000, flags = 00000000
+[  205.607787] meson-vdec c8820000.video-codec: DPB: -poc 5 (n=0)
+[  205.613522] meson-vdec c8820000.video-codec: DPB: +poc 10 vbuf 8 reorder 2 (n=1)
+[  205.620822] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.627353] meson-vdec c8820000.video-codec: hevc-ref: pic=10 type=0 refs: 8  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.640814] meson-vdec c8820000.video-codec: hevc-ref: pic=10 type=0 refs: 12  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.654374] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0004b1d4 q=23
+[  205.664960] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.671070] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.697099] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.700585] meson-vdec c8820000.video-codec: hevc-rpm: ev=10 w0=7ffd7fff SJ=00000000
+[  205.706001] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  205.715126] meson-vdec c8820000.video-codec: hevc-rps: poc=10 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  205.724612] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=9 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  205.736118] meson-vdec c8820000.video-codec: Buffer 8 done, ts = 10000000000, flags = 00000000
+[  205.736170] meson-vdec c8820000.video-codec: DPB: -poc 7 (n=0)
+[  205.741927] meson-vdec c8820000.video-codec: DPB: +poc 9 vbuf 9 reorder 2 (n=1)
+[  205.749130] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.755644] meson-vdec c8820000.video-codec: hevc-ref: pic=9 type=0 refs: 8  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.769056] meson-vdec c8820000.video-codec: hevc-ref: pic=9 type=0 refs: 10 12  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.782746] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00056df8 q=27
+[  205.792028] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.800173] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.825398] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.828933] meson-vdec c8820000.video-codec: hevc-rpm: ev=11 w0=7ffd7fff SJ=00000000
+[  205.834290] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  205.843420] meson-vdec c8820000.video-codec: hevc-rps: poc=9 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  205.852836] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=11 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  205.864409] meson-vdec c8820000.video-codec: Buffer 9 done, ts = 11000000000, flags = 00000000
+[  205.864453] meson-vdec c8820000.video-codec: DPB: -poc 4 (n=0)
+[  205.870233] meson-vdec c8820000.video-codec: DPB: +poc 11 vbuf 10 reorder 2 (n=1)
+[  205.877611] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  205.884112] meson-vdec c8820000.video-codec: hevc-ref: pic=11 type=0 refs: 10  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.897696] meson-vdec c8820000.video-codec: hevc-ref: pic=11 type=0 refs: 12  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  205.911236] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00060089 q=29
+[  205.920311] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  205.928657] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  205.953903] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  205.957472] meson-vdec c8820000.video-codec: hevc-rpm: ev=12 w0=7ffa7ffc SJ=00000001
+[  205.962765] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  205.971940] meson-vdec c8820000.video-codec: hevc-rps: poc=11 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  205.981411] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=16 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  205.992979] meson-vdec c8820000.video-codec: Buffer 10 done, ts = 12000000000, flags = 00000000
+[  205.993064] meson-vdec c8820000.video-codec: DPB: +poc 16 vbuf 11 reorder 2 (n=1)
+[  206.000398] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.006935] meson-vdec c8820000.video-codec: hevc-ref: pic=16 type=1 refs: 12  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.020500] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00066377 q=30
+[  206.029091] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.037193] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.063107] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.066767] meson-vdec c8820000.video-codec: hevc-rpm: ev=13 w0=7ffc7ffe SJ=00000001
+[  206.071977] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  206.081137] meson-vdec c8820000.video-codec: hevc-rps: poc=16 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  206.090656] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=14 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  206.102173] meson-vdec c8820000.video-codec: Buffer 11 done, ts = 13000000000, flags = 00000000
+[  206.102225] meson-vdec c8820000.video-codec: DPB: -poc 9 (n=0)
+[  206.108054] meson-vdec c8820000.video-codec: DPB: +poc 14 vbuf 12 reorder 2 (n=1)
+[  206.115352] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.121948] meson-vdec c8820000.video-codec: hevc-ref: pic=14 type=0 refs: 12  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.135465] meson-vdec c8820000.video-codec: hevc-ref: pic=14 type=0 refs: 16  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.149043] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0006617c q=31
+[  206.164928] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.168041] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.195638] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.199534] meson-vdec c8820000.video-codec: hevc-rpm: ev=14 w0=7ffd7fff SJ=00000000
+[  206.204530] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  206.213718] meson-vdec c8820000.video-codec: hevc-rps: poc=14 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  206.223163] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=13 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  206.234777] meson-vdec c8820000.video-codec: Buffer 12 done, ts = 14000000000, flags = 00000000
+[  206.234852] meson-vdec c8820000.video-codec: DPB: -poc 11 (n=0)
+[  206.240657] meson-vdec c8820000.video-codec: DPB: +poc 13 vbuf 13 reorder 2 (n=1)
+[  206.248000] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.248021] meson-vdec c8820000.video-codec: hevc-ref: pic=13 type=0 refs: 12  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.268080] meson-vdec c8820000.video-codec: hevc-ref: pic=13 type=0 refs: 14 16  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.281907] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0008aa92 q=41
+[  206.291125] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.298639] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.324912] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.328398] meson-vdec c8820000.video-codec: hevc-rpm: ev=15 w0=7ffd7fff SJ=00000000
+[  206.333804] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  206.342937] meson-vdec c8820000.video-codec: hevc-rps: poc=13 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  206.352423] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=15 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  206.364005] meson-vdec c8820000.video-codec: Buffer 13 done, ts = 15000000000, flags = 00000000
+[  206.364046] meson-vdec c8820000.video-codec: DPB: -poc 8 (n=0)
+[  206.369822] meson-vdec c8820000.video-codec: DPB: +poc 15 vbuf 14 reorder 2 (n=1)
+[  206.377205] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.383717] meson-vdec c8820000.video-codec: hevc-ref: pic=15 type=0 refs: 14  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.397290] meson-vdec c8820000.video-codec: hevc-ref: pic=15 type=0 refs: 16  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.410830] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000938cd q=43
+[  206.420426] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.427855] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.454863] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.458660] meson-vdec c8820000.video-codec: hevc-rpm: ev=16 w0=7ffa7ffc SJ=00000001
+[  206.463777] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  206.472920] meson-vdec c8820000.video-codec: hevc-rps: poc=15 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  206.482447] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=20 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  206.494030] meson-vdec c8820000.video-codec: Buffer 14 done, ts = 16000000000, flags = 00000000
+[  206.494074] meson-vdec c8820000.video-codec: DPB: -poc 6 (n=0)
+[  206.499823] meson-vdec c8820000.video-codec: DPB: +poc 20 vbuf 15 reorder 2 (n=1)
+[  206.507231] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.507253] meson-vdec c8820000.video-codec: hevc-ref: pic=20 type=1 refs: 16  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.507293] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00099962 q=45
+[  206.514031] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.514107] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.572148] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.575868] meson-vdec c8820000.video-codec: hevc-rpm: ev=17 w0=7ffc7ffe SJ=00000001
+[  206.581034] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  206.590275] meson-vdec c8820000.video-codec: hevc-rps: poc=20 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  206.599718] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=18 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  206.611318] meson-vdec c8820000.video-codec: Buffer 15 done, ts = 17000000000, flags = 00000000
+[  206.611370] meson-vdec c8820000.video-codec: DPB: -poc 13 (n=0)
+[  206.617193] meson-vdec c8820000.video-codec: DPB: +poc 18 vbuf 16 reorder 2 (n=1)
+[  206.624545] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.631106] meson-vdec c8820000.video-codec: hevc-ref: pic=18 type=0 refs: 16  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.644603] meson-vdec c8820000.video-codec: hevc-ref: pic=18 type=0 refs: 20  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.658174] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0009d779 q=46
+[  206.669711] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.676707] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.702892] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.706723] meson-vdec c8820000.video-codec: hevc-rpm: ev=18 w0=7ffd7fff SJ=00000000
+[  206.711795] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  206.720971] meson-vdec c8820000.video-codec: hevc-rps: poc=18 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  206.730469] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=17 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  206.741959] meson-vdec c8820000.video-codec: Buffer 16 done, ts = 18000000000, flags = 00000000
+[  206.741995] meson-vdec c8820000.video-codec: DPB: -poc 15 (n=0)
+[  206.747931] meson-vdec c8820000.video-codec: DPB: +poc 17 vbuf 0 reorder 2 (n=1)
+[  206.755146] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.761727] meson-vdec c8820000.video-codec: hevc-ref: pic=17 type=0 refs: 16  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.775251] meson-vdec c8820000.video-codec: hevc-ref: pic=17 type=0 refs: 18 20  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.789094] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000aa55b q=50
+[  206.800950] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.805792] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.831857] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.835353] meson-vdec c8820000.video-codec: hevc-rpm: ev=19 w0=7ffd7fff SJ=00000000
+[  206.840749] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  206.849928] meson-vdec c8820000.video-codec: hevc-rps: poc=17 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  206.859354] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=19 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  206.870969] meson-vdec c8820000.video-codec: Buffer 0 done, ts = 19000000000, flags = 00000000
+[  206.871010] meson-vdec c8820000.video-codec: DPB: -poc 12 (n=0)
+[  206.876862] meson-vdec c8820000.video-codec: DPB: +poc 19 vbuf 1 reorder 2 (n=1)
+[  206.884128] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  206.890685] meson-vdec c8820000.video-codec: hevc-ref: pic=19 type=0 refs: 18  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.904225] meson-vdec c8820000.video-codec: hevc-ref: pic=19 type=0 refs: 20  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  206.917775] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000aa559 q=50
+[  206.925999] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  206.934456] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  206.951203] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  206.954118] meson-vdec c8820000.video-codec: hevc-rpm: ev=20 w0=7ffa7ffc SJ=00000001
+[  206.960076] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  206.969235] meson-vdec c8820000.video-codec: hevc-rps: poc=19 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  206.978726] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=24 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  206.990284] meson-vdec c8820000.video-codec: Buffer 1 done, ts = 20000000000, flags = 00000000
+[  206.990311] meson-vdec c8820000.video-codec: DPB: -poc 10 (n=0)
+[  206.996224] meson-vdec c8820000.video-codec: DPB: +poc 24 vbuf 2 reorder 2 (n=1)
+[  207.003476] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.010051] meson-vdec c8820000.video-codec: hevc-ref: pic=24 type=1 refs: 20  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.023581] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000aebaf q=50
+[  207.036910] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.040217] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.066445] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.070081] meson-vdec c8820000.video-codec: hevc-rpm: ev=21 w0=7ffc7ffe SJ=00000001
+[  207.075329] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  207.084485] meson-vdec c8820000.video-codec: hevc-rps: poc=24 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  207.093978] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=22 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  207.105525] meson-vdec c8820000.video-codec: Buffer 2 done, ts = 21000000000, flags = 00000000
+[  207.105576] meson-vdec c8820000.video-codec: DPB: -poc 17 (n=0)
+[  207.111474] meson-vdec c8820000.video-codec: DPB: +poc 22 vbuf 3 reorder 2 (n=1)
+[  207.118695] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.125301] meson-vdec c8820000.video-codec: hevc-ref: pic=22 type=0 refs: 20  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.138794] meson-vdec c8820000.video-codec: hevc-ref: pic=22 type=0 refs: 24  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.152387] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000cd724 q=60
+[  207.162898] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.169051] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.195248] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.198902] meson-vdec c8820000.video-codec: hevc-rpm: ev=22 w0=7ffd7fff SJ=00000000
+[  207.204120] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  207.213292] meson-vdec c8820000.video-codec: hevc-rps: poc=22 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  207.222772] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=21 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  207.234328] meson-vdec c8820000.video-codec: Buffer 3 done, ts = 22000000000, flags = 00000000
+[  207.234377] meson-vdec c8820000.video-codec: DPB: -poc 19 (n=0)
+[  207.240267] meson-vdec c8820000.video-codec: DPB: +poc 21 vbuf 4 reorder 2 (n=1)
+[  207.247530] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.254080] meson-vdec c8820000.video-codec: hevc-ref: pic=21 type=0 refs: 20  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.267600] meson-vdec c8820000.video-codec: hevc-ref: pic=21 type=0 refs: 22 24  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.281448] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000d41cd q=61
+[  207.291903] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.299516] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.324082] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.327597] meson-vdec c8820000.video-codec: hevc-rpm: ev=23 w0=7ffd7fff SJ=00000000
+[  207.332963] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  207.342121] meson-vdec c8820000.video-codec: hevc-rps: poc=21 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  207.351611] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=23 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  207.363205] meson-vdec c8820000.video-codec: Buffer 4 done, ts = 23000000000, flags = 00000000
+[  207.363249] meson-vdec c8820000.video-codec: DPB: -poc 16 (n=0)
+[  207.369081] meson-vdec c8820000.video-codec: DPB: +poc 23 vbuf 5 reorder 2 (n=1)
+[  207.376369] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.382888] meson-vdec c8820000.video-codec: hevc-ref: pic=23 type=0 refs: 22  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.396469] meson-vdec c8820000.video-codec: hevc-ref: pic=23 type=0 refs: 24  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.410000] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000dd26c q=63
+[  207.419720] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.426695] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.452792] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.456305] meson-vdec c8820000.video-codec: hevc-rpm: ev=24 w0=7ffa7ffc SJ=00000001
+[  207.461716] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  207.470859] meson-vdec c8820000.video-codec: hevc-rps: poc=23 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  207.480316] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=28 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  207.491927] meson-vdec c8820000.video-codec: Buffer 5 done, ts = 24000000000, flags = 00000000
+[  207.491981] meson-vdec c8820000.video-codec: DPB: -poc 14 (n=0)
+[  207.497809] meson-vdec c8820000.video-codec: DPB: +poc 28 vbuf 6 reorder 2 (n=1)
+[  207.505112] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.511625] meson-vdec c8820000.video-codec: hevc-ref: pic=28 type=1 refs: 24  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.525232] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000ed32e q=67
+[  207.535877] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.542144] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.567977] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.571483] meson-vdec c8820000.video-codec: hevc-rpm: ev=25 w0=7ffc7ffe SJ=00000001
+[  207.576898] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  207.586027] meson-vdec c8820000.video-codec: hevc-rps: poc=28 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  207.595467] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=26 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  207.607091] meson-vdec c8820000.video-codec: Buffer 6 done, ts = 25000000000, flags = 00000000
+[  207.607144] meson-vdec c8820000.video-codec: DPB: -poc 21 (n=0)
+[  207.612962] meson-vdec c8820000.video-codec: DPB: +poc 26 vbuf 7 reorder 2 (n=1)
+[  207.620268] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.626795] meson-vdec c8820000.video-codec: hevc-ref: pic=26 type=0 refs: 24  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.640368] meson-vdec c8820000.video-codec: hevc-ref: pic=26 type=0 refs: 28  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.653903] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000f6150 q=70
+[  207.661977] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.670656] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.696476] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.699964] meson-vdec c8820000.video-codec: hevc-rpm: ev=26 w0=7ffd7fff SJ=00000000
+[  207.705376] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  207.714522] meson-vdec c8820000.video-codec: hevc-rps: poc=26 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  207.723963] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=25 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  207.735582] meson-vdec c8820000.video-codec: Buffer 7 done, ts = 26000000000, flags = 00000000
+[  207.735632] meson-vdec c8820000.video-codec: DPB: -poc 23 (n=0)
+[  207.741454] meson-vdec c8820000.video-codec: DPB: +poc 25 vbuf 8 reorder 2 (n=1)
+[  207.748779] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.755286] meson-vdec c8820000.video-codec: hevc-ref: pic=25 type=0 refs: 24  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.768871] meson-vdec c8820000.video-codec: hevc-ref: pic=25 type=0 refs: 26 28  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.782635] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000f6ed1 q=71
+[  207.790744] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.799413] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.825606] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.829165] meson-vdec c8820000.video-codec: hevc-rpm: ev=27 w0=7ffd7fff SJ=00000000
+[  207.834516] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  207.843677] meson-vdec c8820000.video-codec: hevc-rps: poc=25 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  207.853146] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=27 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  207.864706] meson-vdec c8820000.video-codec: Buffer 8 done, ts = 27000000000, flags = 00000000
+[  207.864745] meson-vdec c8820000.video-codec: DPB: -poc 20 (n=0)
+[  207.870637] meson-vdec c8820000.video-codec: DPB: +poc 27 vbuf 9 reorder 2 (n=1)
+[  207.877865] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  207.884448] meson-vdec c8820000.video-codec: hevc-ref: pic=27 type=0 refs: 26  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.897967] meson-vdec c8820000.video-codec: hevc-ref: pic=27 type=0 refs: 28  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  207.911553] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000fb520 q=71
+[  207.919675] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  207.928310] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  207.945770] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  207.948107] meson-vdec c8820000.video-codec: hevc-rpm: ev=28 w0=7ffa7ffc SJ=00000001
+[  207.954647] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  207.963815] meson-vdec c8820000.video-codec: hevc-rps: poc=27 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  207.973280] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=32 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  207.984889] meson-vdec c8820000.video-codec: Buffer 9 done, ts = 28000000000, flags = 00000000
+[  207.984922] meson-vdec c8820000.video-codec: DPB: -poc 18 (n=0)
+[  207.990747] meson-vdec c8820000.video-codec: DPB: +poc 32 vbuf 10 reorder 2 (n=1)
+[  207.998138] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.004698] meson-vdec c8820000.video-codec: hevc-ref: pic=32 type=1 refs: 28  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.018259] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000fce8b q=71
+[  208.026336] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.034990] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.061207] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.064696] meson-vdec c8820000.video-codec: hevc-rpm: ev=29 w0=7ffc7ffe SJ=00000001
+[  208.070098] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  208.079249] meson-vdec c8820000.video-codec: hevc-rps: poc=32 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  208.088714] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=30 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  208.100301] meson-vdec c8820000.video-codec: Buffer 10 done, ts = 29000000000, flags = 00000000
+[  208.100354] meson-vdec c8820000.video-codec: DPB: -poc 25 (n=0)
+[  208.106199] meson-vdec c8820000.video-codec: DPB: +poc 30 vbuf 11 reorder 2 (n=1)
+[  208.113567] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.120092] meson-vdec c8820000.video-codec: hevc-ref: pic=30 type=0 refs: 28  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.133676] meson-vdec c8820000.video-codec: hevc-ref: pic=30 type=0 refs: 32  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.147201] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=000fb907 q=72
+[  208.155296] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.163914] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.190063] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.193657] meson-vdec c8820000.video-codec: hevc-rpm: ev=30 w0=7ffd7fff SJ=00000000
+[  208.198943] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  208.208136] meson-vdec c8820000.video-codec: hevc-rps: poc=30 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  208.217578] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=29 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  208.229154] meson-vdec c8820000.video-codec: Buffer 11 done, ts = 30000000000, flags = 00000000
+[  208.229208] meson-vdec c8820000.video-codec: DPB: -poc 27 (n=0)
+[  208.235083] meson-vdec c8820000.video-codec: DPB: +poc 29 vbuf 12 reorder 2 (n=1)
+[  208.242393] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.249005] meson-vdec c8820000.video-codec: hevc-ref: pic=29 type=0 refs: 28  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.262513] meson-vdec c8820000.video-codec: hevc-ref: pic=29 type=0 refs: 30 32  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.276349] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=001029f0 q=73
+[  208.284376] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.293055] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.310739] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.313421] meson-vdec c8820000.video-codec: hevc-rpm: ev=31 w0=7ffd7fff SJ=00000000
+[  208.319628] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  208.328759] meson-vdec c8820000.video-codec: hevc-rps: poc=29 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  208.338259] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=31 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  208.349810] meson-vdec c8820000.video-codec: Buffer 12 done, ts = 31000000000, flags = 00000000
+[  208.349834] meson-vdec c8820000.video-codec: DPB: -poc 24 (n=0)
+[  208.355758] meson-vdec c8820000.video-codec: DPB: +poc 31 vbuf 13 reorder 2 (n=1)
+[  208.363067] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.369673] meson-vdec c8820000.video-codec: hevc-ref: pic=31 type=0 refs: 30  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.383170] meson-vdec c8820000.video-codec: hevc-ref: pic=31 type=0 refs: 32  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.396781] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0010293f q=73
+[  208.404875] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.413456] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.438605] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.442247] meson-vdec c8820000.video-codec: hevc-rpm: ev=32 w0=7ffa7ffc SJ=00000001
+[  208.447496] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  208.456653] meson-vdec c8820000.video-codec: hevc-rps: poc=31 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  208.466144] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=36 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  208.477671] meson-vdec c8820000.video-codec: Buffer 13 done, ts = 32000000000, flags = 00000000
+[  208.477718] meson-vdec c8820000.video-codec: DPB: -poc 22 (n=0)
+[  208.483628] meson-vdec c8820000.video-codec: DPB: +poc 36 vbuf 14 reorder 2 (n=1)
+[  208.490953] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.497548] meson-vdec c8820000.video-codec: hevc-ref: pic=36 type=1 refs: 32  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.511071] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=001099cc q=74
+[  208.519163] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.527934] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.554265] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.557903] meson-vdec c8820000.video-codec: hevc-rpm: ev=33 w0=7ffc7ffe SJ=00000001
+[  208.563145] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=0
+[  208.572324] meson-vdec c8820000.video-codec: hevc-rps: poc=36 rps=7ffe 7ffc 7ff8 4002 8000 8000 8000 8000
+[  208.581806] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=0 addr=0 first=1 POClsb=34 lsb4=4 rps=7ffe 7ffc 7ff8 l0=1 l1=1
+[  208.593340] meson-vdec c8820000.video-codec: Buffer 14 done, ts = 33000000000, flags = 00000000
+[  208.593380] meson-vdec c8820000.video-codec: DPB: -poc 29 (n=0)
+[  208.599288] meson-vdec c8820000.video-codec: DPB: +poc 34 vbuf 15 reorder 2 (n=1)
+[  208.606626] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.613194] meson-vdec c8820000.video-codec: hevc-ref: pic=34 type=0 refs: 32  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.626715] meson-vdec c8820000.video-codec: hevc-ref: pic=34 type=0 refs: 36  rps=7ffe 7ffc 7ff8 4002 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.640288] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0010be63 q=76
+[  208.648350] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.657028] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.684340] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.688045] meson-vdec c8820000.video-codec: hevc-rpm: ev=34 w0=7ffd7fff SJ=00000000
+[  208.693329] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  208.693354] meson-vdec c8820000.video-codec: hevc-rps: poc=34 rps=7fff 7ffd 4001 4003 8000 8000 8000 8000
+[  208.693366] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=33 lsb4=4 rps=7fff 7ffd 4001 l0=1 l1=2
+[  208.693389] meson-vdec c8820000.video-codec: Buffer 15 done, ts = 34000000000, flags = 00000000
+[  208.693430] meson-vdec c8820000.video-codec: DPB: -poc 31 (n=0)
+[  208.693506] meson-vdec c8820000.video-codec: DPB: +poc 33 vbuf 16 reorder 2 (n=1)
+[  208.693516] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.693528] meson-vdec c8820000.video-codec: hevc-ref: pic=33 type=0 refs: 32  rps=7fff 7ffd 4001 4003 nref=1 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.693545] meson-vdec c8820000.video-codec: hevc-ref: pic=33 type=0 refs: 34 36  rps=7fff 7ffd 4001 4003 nref=2 l0=1 l1=2 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.693584] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=001139a2 q=77
+[  208.693728] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.787297] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.809926] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.812262] meson-vdec c8820000.video-codec: hevc-rpm: ev=35 w0=7ffd7fff SJ=00000000
+[  208.818793] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=0 w=1920 h=1088 type=0
+[  208.827973] meson-vdec c8820000.video-codec: hevc-rps: poc=33 rps=7fff 7ffd 7ffb 4001 8000 8000 8000 8000
+[  208.837416] meson-vdec c8820000.video-codec: hevc-rpm2: nal=0 type=0 addr=0 first=1 POClsb=35 lsb4=4 rps=7fff 7ffd 7ffb l0=1 l1=1
+[  208.849017] meson-vdec c8820000.video-codec: Buffer 16 done, ts = 35000000000, flags = 00000000
+[  208.849069] meson-vdec c8820000.video-codec: DPB: -poc 28 (n=0)
+[  208.854915] meson-vdec c8820000.video-codec: DPB: +poc 35 vbuf 0 reorder 2 (n=1)
+[  208.862196] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.868743] meson-vdec c8820000.video-codec: hevc-ref: pic=35 type=0 refs: 34  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.882294] meson-vdec c8820000.video-codec: hevc-ref: pic=35 type=0 refs: 36  rps=7fff 7ffd 7ffb 4001 nref=1 l0=1 l1=1 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.895841] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=00113b50 q=77
+[  208.903969] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=500 st=05 -> parse next
+[  208.912657] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  208.939114] meson-vdec c8820000.video-codec: hevc-strb: f=00000000 left=0
+[  208.942931] meson-vdec c8820000.video-codec: hevc-rpm: ev=36 w0=7ffa7ffc SJ=00000001
+[  208.948031] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  208.957192] meson-vdec c8820000.video-codec: hevc-rps: poc=35 rps=7ffc 7ffa 7ff8 7ff6 8000 8000 8000 8000
+[  208.966702] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=40 lsb4=4 rps=7ffc 7ffa 7ff8 l0=1 l1=0
+[  208.978229] meson-vdec c8820000.video-codec: Buffer 0 done, ts = 36000000000, flags = 00000000
+[  208.978275] meson-vdec c8820000.video-codec: DPB: -poc 26 (n=0)
+[  208.984160] meson-vdec c8820000.video-codec: DPB: +poc 40 vbuf 1 reorder 2 (n=1)
+[  208.991452] meson-vdec c8820000.video-codec: hevc-vf: new frame created
+[  208.991475] meson-vdec c8820000.video-codec: hevc-ref: pic=40 type=1 refs: 36  rps=7ffc 7ffa 7ff8 7ff6 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  208.991514] meson-vdec c8820000.video-codec: hevc-kick: intr=500 st=08 lvl=0011ae1d q=78
+[  208.991654] meson-vdec c8820000.video-codec: hevc-pol: vendor done intr=502 st=05 -> parse next
+[  209.260822] esparser: search timeout (size=5)
+[  209.260914] meson-vdec c8820000.video-codec: should_stop, 114 bufs remain
+[  209.260926] meson-vdec c8820000.video-codec: Buffer 1 done, ts = 3000000000, flags = 00000000
