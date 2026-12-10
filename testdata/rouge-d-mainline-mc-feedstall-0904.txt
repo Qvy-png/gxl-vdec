@@ -1,0 +1,869 @@
+[  171.409630] meson-vdec c8820000.video-codec: HEVC MCU: loading 16384 bytes of meson/vdec/gxl_hevc.bin
+[  171.431825] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=08
+[  171.433171] meson-vdec c8820000.video-codec: rawA1: 8000 8000 8000 8000 8000 8000 8000 8000
+[  171.441315] meson-vdec c8820000.video-codec: rawB1: 8000 8000 8000 8000 8000 8000 8000 8000
+[  171.449585] meson-vdec c8820000.video-codec: rawC1: 0000 0000 0002 0001 0000 0000 0000 0780
+[  171.457894] meson-vdec c8820000.video-codec: rawD1: 0440 0001 0001 0004 0000 0001 0000 0002
+[  171.466134] meson-vdec c8820000.video-codec: rawE1: 0000 0000 040c 0000 0000 0000 0000 0000
+[  171.474442] meson-vdec c8820000.video-codec: hevc-rpm: ev=1 w0=80008000 SJ=00000014
+[  171.482001] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=20 w=1920 h=1088 type=2
+[  171.491258] meson-vdec c8820000.video-codec: hevc-rps: poc=2147483648 rps=8000 8000 8000 8000 8000 8000 8000 8000
+[  171.501413] meson-vdec c8820000.video-codec: hevc-rpm2: nal=20 type=2 addr=0 first=1 POClsb=0 lsb4=4 rps=8000 8000 8000 l0=0 l1=0
+[  171.512993] src_change: NEEDS_RESUME fits=0 (son=0 w=1920 h=1080 num_dst=0 want 1920x1088 fifo=0x000000002a200000+16777216)
+[  171.724595] esparser: search timeout (size=24683)
+[  171.928600] esparser: search timeout (size=16778)
+[  171.928660] meson-vdec c8820000.video-codec: esparser: input parsing error ret 0 (2a20bc48 <=> 2a20bc48)
+[  172.005004] buf_queue: resume fired (cf=1)
+[  172.005118] meson-vdec c8820000.video-codec: DPB: +poc 0 vbuf 0 reorder 2 (n=1)
+[  172.010862] meson-vdec c8820000.video-codec: hevc-kick: intr=00 st=08 lvl=0000bc08 q=2
+[  172.024606] meson-vdec c8820000.video-codec: hevc-pol: RP=0 watchdog fire lvl=48072
+[  172.026630] meson-vdec c8820000.video-codec: esparser: refetch addr=0x000000002a201880 size=48072
+[  172.044614] meson-vdec c8820000.video-codec: hevc-tr: n=0 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.076653] meson-vdec c8820000.video-codec: hevc-tr: n=1 dp=1 st=05 intr=100 msp=0003d mpc=00716 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.108650] meson-vdec c8820000.video-codec: hevc-tr: n=2 dp=1 st=05 intr=100 msp=0003d mpc=0071a mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.140655] meson-vdec c8820000.video-codec: hevc-tr: n=3 dp=1 st=05 intr=100 msp=0003d mpc=00719 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.172648] meson-vdec c8820000.video-codec: hevc-tr: n=4 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.204648] meson-vdec c8820000.video-codec: hevc-tr: n=5 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000bbc8 pc=00bac823 shctl=000000e5 rd=2a201980 wr=2a20d548 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e04200 fc=0000003e fl=00000000 pw=00700080 pr=00800100
+[  172.229688] esparser: search timeout (size=8986)
+[  172.236651] meson-vdec c8820000.video-codec: hevc-tr: n=6 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000d4c8 pc=00226623 shctl=000000e5 rd=2a201980 wr=2a20ee48 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e05e80 fc=00000028 fl=00000000 pw=00700380 pr=03800000
+[  172.272683] meson-vdec c8820000.video-codec: hevc-tr: n=7 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2300000b plcu=40000004 shift=00001581 lvl=0000d4c8 pc=00226623 shctl=000000e5 rd=2a201980 wr=2a20ee48 mcur=00000004 pist=00000002 pcst=84010036 pctl=00000001 dinfo=00000007 fa=29e05e80 fc=00000028 fl=00000000 pw=00700380 pr=03800000
+[  172.297762] meson-vdec c8820000.video-codec: hevc-pol: done st=05 intr=100 plcu=40000004 shift=00001581
+[  172.307118] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=1 dst=08
+[  172.313823] meson-vdec c8820000.video-codec: rawA2: 7ffc 8000 8000 8000 8000 8000 8000 8000
+[  172.322047] meson-vdec c8820000.video-codec: rawB2: 8000 8000 8000 8000 8000 8000 8000 8000
+[  172.328593] meson-vdec c8820000.video-codec: poll: hevc->lock owner ffff000004e9b180 (irq/47-vdec)
+[  172.330293] meson-vdec c8820000.video-codec: rawC2: 0001 0000 0001 0001 0000 0000 0000 0780
+[  172.347451] meson-vdec c8820000.video-codec: rawD2: 0440 0001 0001 0004 0004 0001 0000 0002
+[  172.355725] meson-vdec c8820000.video-codec: rawE2: 0000 0000 040c 0000 0000 0000 0000 0000
+[  172.364027] meson-vdec c8820000.video-codec: hevc-rpm: ev=2 w0=80007ffc SJ=00000001
+[  172.371606] meson-vdec c8820000.video-codec: hevc-ev: st=08 addr=0 first=1 nal=1 w=1920 h=1088 type=1
+[  172.380776] meson-vdec c8820000.video-codec: hevc-rps: poc=0 rps=7ffc 8000 8000 8000 8000 8000 8000 8000
+[  172.390146] meson-vdec c8820000.video-codec: hevc-rpm2: nal=1 type=1 addr=0 first=1 POClsb=4 lsb4=4 rps=7ffc 8000 8000 l0=1 l1=0
+[  172.401733] meson-vdec c8820000.video-codec: DPB: +poc 4 vbuf 1 reorder 2 (n=1)
+[  172.408879] meson-vdec c8820000.video-codec: hevc-ref: pic=4 type=1 refs: 0  rps=7ffc 8000 8000 8000 nref=1 l0=1 l1=0 modf=0 ml=0,9,0,13316 off_ml=144
+[  172.422283] meson-vdec c8820000.video-codec: hevc-kick: intr=100 st=08 lvl=00006b2e q=3
+[  172.431629] meson-vdec c8820000.video-codec: esparser: refetch addr=0x000000002a20a580 size=27438
+[  172.439021] meson-vdec c8820000.video-codec: hevc-tr: n=0 dp=1 st=05 intr=100 msp=0003d mpc=00716 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=0000d65c pc=00000022 shctl=000000e5 rd=2a20a580 wr=2a217bdc mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a203180 fc=00000054 fl=00000000 pw=00700380 pr=03800000
+[  172.469612] meson-vdec c8820000.video-codec: poll: hevc->lock owner ffff000001c55280 (kworker/3:2)
+[  172.480593] meson-vdec c8820000.video-codec: hevc-tr: n=1 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.516643] meson-vdec c8820000.video-codec: hevc-tr: n=2 dp=1 st=05 intr=100 msp=0003d mpc=00716 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.548643] meson-vdec c8820000.video-codec: hevc-tr: n=3 dp=1 st=05 intr=100 msp=0003d mpc=00719 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.580641] meson-vdec c8820000.video-codec: hevc-tr: n=4 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.612640] meson-vdec c8820000.video-codec: hevc-tr: n=5 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.644644] meson-vdec c8820000.video-codec: hevc-tr: n=6 dp=1 st=05 intr=100 msp=0003d mpc=00718 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.676642] meson-vdec c8820000.video-codec: hevc-tr: n=7 dp=1 st=05 intr=100 msp=0003d mpc=00717 mpsr=00000005 shst=2700000b plcu=00000001 shift=0000a19b lvl=00011058 pc=00274523 shctl=000000e5 rd=2a20a580 wr=2a21b5d8 mcur=00000000 pist=00000002 pcst=84100013 pctl=00000001 dinfo=00000007 fa=2a206f00 fc=0000005d fl=00000000 pw=00700180 pr=01800204
+[  172.676655] esparser: search timeout (size=24897)
+[  172.706331] meson-vdec c8820000.video-codec: hevc-pol: done st=05 intr=100 plcu=00000001 shift=0000a19b
+[  172.715763] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=1 dst=22
+[  172.722439] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  172.728709] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=20
+[  172.735400] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=20
+[  172.736709] meson-vdec c8820000.video-codec: poll: hevc->lock owner ffff000004e9b180 (irq/47-vdec)
+[  172.753626] meson-vdec c8820000.video-codec: hevc-pol: retry 1 st=05 intr=105 wr=2a220e8f rd=2a220d80 lvl=0000010f q=5 pf=00700380/03800000 pc=00000022 usage=271 srcq=2 fl=00000000 pm=29f174dc ps=00000007 pis=00000042
+[  172.780594] meson-vdec c8820000.video-codec: hevc-pol: mbox0 doorbell
+[  172.796608] meson-vdec c8820000.video-codec: esparser: search restarted
+[  172.892568] meson-vdec c8820000.video-codec: hevc-pol: retry 11 st=04 intr=105 wr=2a223191 rd=2a223180 lvl=00000011 q=6 pf=00700380/03800000 pc=00000022 usage=17 srcq=2 fl=00000000 pm=faa2d420 ps=00000001 pis=00000042
+[  173.012666] hevc: MPSR deep-halt wake
+[  173.024587] meson-vdec c8820000.video-codec: hevc-pol: retry 21 st=ff intr=105 wr=2a223191 rd=2a223180 lvl=00000011 q=6 pf=00700380/03800000 pc=00000022 usage=17 srcq=2 fl=00000000 pm=faa2d420 ps=00000001 pis=00000042
+[  173.038255] meson-vdec c8820000.video-codec: hevc-pol: pis W1C 00000042
+[  173.044791] meson-vdec c8820000.video-codec: hevc-pol: ff -> full recover n=1 rd=2a223180 pic=2a20a580
+[  173.064571] meson-vdec c8820000.video-codec: hevc-pre4: mcu_said st=ff intr=105
+[  173.076618] meson-vdec c8820000.video-codec: hevc-pre4: mcu_said st=ff intr=105
+[  173.078581] meson-vdec c8820000.video-codec: esparser: refetch addr=0x000000002a20a580 size=110118
+[  173.087642] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.088344] meson-vdec c8820000.video-codec: hevc-pol: rung25 mcu reboot
+[  173.093991] meson-vdec c8820000.video-codec: isr: hevc->lock HELD by ffff0000031b5280 (kworker/2:1) at entry
+[  173.110354] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.116656] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=05
+[  173.123416] meson-vdec c8820000.video-codec: hevc-isr: mb1=0 mb0=0 dst=22
+[  173.130084] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.144655] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.145855] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.160630] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.161820] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.172651] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.174837] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.184695] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.187862] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.196607] meson-vdec c8820000.video-codec: hevc-pol: retry 31 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.213299] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.220038] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.228633] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.233034] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.244679] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.245987] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.260627] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.261803] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.276635] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.277812] meson-vdec c8820000.video-codec: isr: hevc->lock HELD by ffff0000031b5280 (kworker/2:1) at entry
+[  173.287581] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.293902] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=05
+[  173.300596] meson-vdec c8820000.video-codec: hevc-isr: mb1=0 mb0=0 dst=22
+[  173.307329] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.313604] meson-vdec c8820000.video-codec: hevc-isr: mb1=0 mb0=0 dst=05
+[  173.320332] meson-vdec c8820000.video-codec: hevc-isr: mb1=0 mb0=0 dst=22
+[  173.327100] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.335606] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.340103] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.348630] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.349423] meson-vdec c8820000.video-codec: hevc-pol: nal-search reanchor
+[  173.353135] meson-vdec c8820000.video-codec: isr: hevc->lock HELD by ffff0000031b5280 (kworker/2:1) at entry
+[  173.368643] meson-vdec c8820000.video-codec: hevc-pol: retry 41 st=22 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.388753] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.395070] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=05
+[  173.401762] meson-vdec c8820000.video-codec: hevc-isr: mb1=0 mb0=0 dst=22
+[  173.408532] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.415620] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.421520] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.430786] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.434557] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.443674] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.447565] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.456627] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.460601] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.468584] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.473618] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.484578] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.486632] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.496577] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.499642] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.508661] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.512694] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.524620] meson-vdec c8820000.video-codec: hevc-pol: retry 51 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.538176] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.544929] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.552599] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.557949] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.568686] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.570916] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.580639] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.583962] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.592593] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.596972] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.604631] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.610012] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.616595] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.623030] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.631672] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.636060] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.643724] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.649094] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.655706] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.662101] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.670825] meson-vdec c8820000.video-codec: hevc-pol: retry 61 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.687494] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.694226] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.702687] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.707218] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.715727] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.720230] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.727695] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.733269] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.739690] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.746279] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.754764] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.759312] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.768589] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.772321] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.780671] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.785385] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.796667] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.798354] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.808612] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.811386] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.820618] meson-vdec c8820000.video-codec: hevc-pol: retry 71 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.836828] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.843561] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.851586] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.856499] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.863796] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.869646] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.876615] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.882582] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.891729] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.895588] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.903745] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.908603] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.915690] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.921639] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.930754] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.934638] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.943739] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.947677] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.956618] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.960698] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.972558] meson-vdec c8820000.video-codec: hevc-pol: retry 81 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  173.986146] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  173.992868] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  173.999593] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.005840] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.014859] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.018868] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.027732] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.031904] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.040619] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.044917] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.052589] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.057939] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.068575] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.070961] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.080611] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.083970] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.092648] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.097046] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.108606] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.110045] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.120572] meson-vdec c8820000.video-codec: hevc-pol: retry 91 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.135433] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.142160] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.148649] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.155214] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.161533] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.168190] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.174586] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.181214] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.187560] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.194241] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.200641] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.207254] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.213632] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.220275] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.226683] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.233300] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.239670] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.246343] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.252720] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.259338] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.265706] meson-vdec c8820000.video-codec: hevc-pol: retry 101 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.284857] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.291551] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.297869] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.304538] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.310969] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.317565] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.323918] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.330601] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.336988] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.343615] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.349989] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.356641] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.363009] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.369653] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.376014] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.382694] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.389086] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.395706] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.402093] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.408746] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.415095] meson-vdec c8820000.video-codec: hevc-pol: retry 111 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.434189] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.440954] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.447236] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.453914] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.460315] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.466969] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.473358] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.479994] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.486361] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.493044] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.499372] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.506015] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.512426] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.519059] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.525441] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.532062] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.538461] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.545093] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.551468] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.558107] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.564486] meson-vdec c8820000.video-codec: hevc-pol: retry 121 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.583619] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.590289] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.596662] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.603316] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.609704] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.616336] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.622719] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.629364] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.635741] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.642379] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.648765] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.655411] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.661806] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.668428] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.674802] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.681453] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.687841] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.694477] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.700856] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.707512] meson-vdec c8820000.video-codec: isr: hevc->lock HELD by ffff00000307d280 (kworker/0:5) at entry
+[  174.717322] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.728568] meson-vdec c8820000.video-codec: hevc-pol: retry 131 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.742705] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.749419] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.755837] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.762454] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.768832] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.775477] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.781832] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.788489] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.794963] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.801523] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.807887] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.814554] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.820933] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.827552] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.833941] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.840589] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.846979] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.853609] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.859964] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.866644] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.873024] meson-vdec c8820000.video-codec: hevc-pol: retry 141 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  174.892100] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.898860] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.905142] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.911819] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.918190] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.924853] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.931212] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.937863] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.944259] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.950907] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.957306] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.963913] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.970303] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.976958] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.983335] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  174.989963] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  174.996358] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.002996] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.009391] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.016010] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.022367] meson-vdec c8820000.video-codec: hevc-pol: retry 151 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.041480] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.048222] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.054524] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.061203] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.067603] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.074266] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.080661] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.087253] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.093644] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.100295] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.106705] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.113298] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.119664] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.126341] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.132733] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.139350] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.145741] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.152392] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.158775] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.165394] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.171746] meson-vdec c8820000.video-codec: hevc-pol: retry 161 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.190870] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.197637] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.203913] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.210586] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.216980] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.223638] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.230012] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.236649] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.243055] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.249668] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.256037] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.262698] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.269107] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.275710] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.282085] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.288750] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.295116] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.301757] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.308142] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.314797] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.321177] meson-vdec c8820000.video-codec: hevc-pol: retry 171 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.340264] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.347023] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.353302] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.359971] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.366347] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.373014] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.379368] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.386032] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.392432] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.399073] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.405466] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.412072] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.418458] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.425104] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.431479] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.438117] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.444552] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.451154] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.457539] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.464171] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.470523] meson-vdec c8820000.video-codec: hevc-pol: retry 181 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.489682] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.496367] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.502701] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.509374] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.515777] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.522392] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.528807] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.535403] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.541788] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.548444] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.554809] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.561456] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.567841] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.574500] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.580897] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.587503] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.593892] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.600546] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.606923] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.613567] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.619912] meson-vdec c8820000.video-codec: hevc-pol: retry 191 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.639008] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.645781] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.652070] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.658747] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.665140] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.671782] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.678146] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.684807] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.691210] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.697821] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.704200] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.710860] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.717259] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.723866] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.730242] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.736918] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.743273] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.749912] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.756317] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.762951] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.769390] meson-vdec c8820000.video-codec: hevc-pol: retry 201 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.788409] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.795188] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.801464] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.808125] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.814524] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.821163] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.827522] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.834176] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.840597] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.847218] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.853679] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.860242] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.866619] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.873280] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.879813] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.886376] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.892668] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.899315] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.905680] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.912326] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.918686] meson-vdec c8820000.video-codec: hevc-pol: retry 211 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  175.937830] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.944545] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.950847] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.957520] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.963949] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.970553] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.976958] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.983561] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  175.989961] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  175.996599] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.002986] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.009617] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.016004] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.022659] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.029057] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.035658] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.042047] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.048691] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.055065] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.061703] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.068064] meson-vdec c8820000.video-codec: hevc-pol: retry 221 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.087174] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.093939] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.100215] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.106906] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.113334] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.119921] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.126320] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.132959] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.139320] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.145975] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.152375] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.159014] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.165415] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.172023] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.178406] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.185081] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.191428] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.198075] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.204478] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.211101] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.217479] meson-vdec c8820000.video-codec: hevc-pol: retry 231 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.236568] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.243313] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.249609] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.256287] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.262658] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.269325] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.275678] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.282337] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.288753] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.295355] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.301742] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.308394] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.314774] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.321407] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.327768] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.334440] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.340839] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.347449] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.353833] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.360495] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.366845] meson-vdec c8820000.video-codec: hevc-pol: retry 241 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.385946] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.392804] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.399005] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.405673] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.412076] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.418723] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.425097] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.431727] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.438094] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.444757] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.451125] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.457765] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.464169] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.470804] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.477204] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.483949] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.490290] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.496958] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.503297] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.509926] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.516252] meson-vdec c8820000.video-codec: hevc-pol: retry 251 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.535453] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.542150] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.548536] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.555144] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.561470] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.568176] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.574540] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.581160] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.587547] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.594232] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.600611] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.607225] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.613600] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.620265] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.626642] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.633278] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.639642] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.646319] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.652650] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.659336] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.665652] meson-vdec c8820000.video-codec: hevc-pol: retry 261 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.684808] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.691519] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.697845] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.704565] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.710878] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.717556] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.723885] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.730578] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.736903] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.743597] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.749914] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.756621] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.762997] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.769660] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.775982] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.782672] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.789018] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.795676] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.802030] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.808695] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.815083] meson-vdec c8820000.video-codec: hevc-pol: retry 271 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.834189] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.840905] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.847282] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.853897] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.860252] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.866961] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.873297] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.880078] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.886326] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.892971] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.899378] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.906029] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.912348] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.919042] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.925421] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.932060] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.938504] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.945068] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.951484] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.958096] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.964405] meson-vdec c8820000.video-codec: hevc-pol: retry 281 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  176.983516] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  176.990245] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  176.996557] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.003219] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.009605] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.016255] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.022636] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.029259] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.035620] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.042288] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.048687] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.055320] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.061692] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.068337] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.074727] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.081370] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.087715] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.094382] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.100786] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.107405] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.113774] meson-vdec c8820000.video-codec: hevc-pol: retry 291 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.132858] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.139612] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.145927] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.152598] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.158996] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.165640] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.172001] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.178660] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.185037] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.191680] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.198044] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.204702] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.211104] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.217721] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.224106] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.230750] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.237160] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.243765] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.250137] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.256797] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.263153] meson-vdec c8820000.video-codec: hevc-pol: retry 301 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.282253] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.288995] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.295298] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.301976] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.308378] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.315021] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.321427] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.328026] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.334414] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.341063] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.347435] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.354073] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.360517] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.367107] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.373507] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.380129] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.386490] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.393158] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.399513] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.406173] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.412593] meson-vdec c8820000.video-codec: hevc-pol: retry 311 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.431640] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.438414] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.444684] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.451372] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.457756] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.464404] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.470796] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.477423] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.483801] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.490468] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.496845] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.503461] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.509842] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.516493] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.522869] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.529507] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.535885] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.542544] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.548945] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.555557] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.561921] meson-vdec c8820000.video-codec: hevc-pol: retry 321 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.581017] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.587755] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.594070] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.600755] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.607162] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.613804] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.620207] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.626802] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.633184] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.639846] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.646202] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.652859] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.659251] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.665875] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.672259] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.678914] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.685307] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.691920] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.698292] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.704952] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.711308] meson-vdec c8820000.video-codec: hevc-pol: retry 331 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.730404] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.737183] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.743454] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.750207] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.756585] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.763168] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.769547] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.776190] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.782591] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.789225] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.795573] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.802250] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.808643] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.815254] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.821634] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.828295] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.834688] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.841315] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.847694] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.854366] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.860721] meson-vdec c8820000.video-codec: hevc-pol: retry 341 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  177.879796] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.886562] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.892848] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.899511] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.905912] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.912552] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.918923] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.925574] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.931957] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.938616] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.945013] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.951623] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.958048] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.964796] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.971009] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.977664] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.984087] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  177.990724] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  177.997098] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.003709] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.010072] meson-vdec c8820000.video-codec: hevc-pol: retry 351 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.029205] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.035926] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.042224] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.048903] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.055337] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.061944] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.068321] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.074985] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.081355] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.087986] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.094355] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.101010] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.107382] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.114029] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.120419] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.127065] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.133464] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.140078] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.146444] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.153108] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.159470] meson-vdec c8820000.video-codec: hevc-pol: retry 361 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.178562] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.185333] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.191607] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.198286] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.204677] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.211327] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.217718] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.224344] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.230718] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.237380] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.243755] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.250389] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.256795] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.263412] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.269798] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.276460] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.282842] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.289459] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.295824] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.302494] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.308848] meson-vdec c8820000.video-codec: hevc-pol: retry 371 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.327961] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.334717] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.341003] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.347668] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.354069] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.360716] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.367085] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.373723] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.380128] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.386762] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.393159] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.399772] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.406158] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.412802] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.419174] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.425815] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.432219] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.438858] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.445250] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.451867] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.458231] meson-vdec c8820000.video-codec: hevc-pol: retry 381 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.477348] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.484079] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.490392] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.497066] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.503455] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.510102] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.516528] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.523102] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.529504] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.536137] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.542543] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.549153] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.555544] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.562201] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.568590] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.575208] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.581586] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.588234] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.594641] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.601256] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.607607] meson-vdec c8820000.video-codec: hevc-pol: retry 391 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.626737] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.633475] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.639786] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.646442] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.652849] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.659484] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.665855] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.672512] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.678910] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.685523] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.691892] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.698554] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.704948] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.711566] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.717941] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.724600] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.730975] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.737619] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.743995] meson-vdec c8820000.video-codec: hevc-isr: mb1=1 mb0=0 dst=22
+[  178.750665] meson-vdec c8820000.video-codec: hevc-ev: BUFEMPTY st=22
+[  178.757040] meson-vdec c8820000.video-codec: hevc-pol: retry 401 st=05 intr=05 wr=2a2401cc rd=2a2401c0 lvl=0000000c q=8 pf=00700380/03800000 pc=0060c822 usage=12 srcq=2 fl=00000000 pm=91223ffb ps=000060cc pis=00000040
+[  178.776083] meson-vdec c8820000.video-codec: Aborting decoding session!

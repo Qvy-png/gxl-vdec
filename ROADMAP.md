@@ -5,7 +5,9 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 log), do ONE bounded step, update checklist + worklog, commit.
 
 Board: **wall panel aml-q96x-rouge @ 192.168.1.104** (identify by hostname, never IP alone)
-PLUS second sampling arm **aml-rouge-d @ root@192.168.1.136 — LEASED TO GE2D until 2026-12-10 08:30 CET, DO NOT TOUCH (no ssh, no deploys, no reboots) in that window (added 2026-12-09: wired,
+PLUS second sampling arm **aml-rouge-d @ root@192.168.1.136 — DROPPED 2026-12-10 tick 50:
+board-level VDEC fault proven (vendor-mc 7/7 vdone=0 + hard-hang; mainline-mc feed stalls at
+lvl=12B while .104 feeds the full clip) — leave .136 to ge2d, do NOT sample HEVC there (added 2026-12-09: wired,
 key auth, provisioned kernel 7.2.15-Pf800 + vdec fw). Run the boot-lottery protocol on
 BOTH boards in parallel each tick (rolls interleave; identical ko builds, same protocol).
 First tick on .136: provision the stage kit (copy hevc-stage/{prep.sh,run-one.sh},
@@ -1064,6 +1066,29 @@ from make line only).
   (p9-ab.sh 3 136; p11-ab.sh 1 136 — ko 108640b4 has no BTF, loads there) IF ge2d
   stands down; P10 stays on .104.
 
+- 2026-12-10 tick 50 — **.136 PROVEN NOT VIABLE for HEVC sampling; P9 A/B INCONCLUSIVE.**
+  .104 STILL DOWN (sshd connection-refused ~9h — POWER CYCLE STILL NEEDED; watcher pid
+  2964394 healthy 7h42/12h, expires ~13:12, no .watch-fired). Post-lease runner took .136
+  at 08:34 as planned: P9 ladder 6 rolls (3x p9=1 / 3x p9=0, boots 574cc187/b5b01d6b/
+  0f3de8a7/b15eaa37/62a40276/a1a43fb4) — ALL status=SURVIVED but **outputs=0 vdone=0
+  parked=0 fresh=0 on every roll, both arms** (p9=0 mean=0.0, p9=1 mean=0.0). P11 roll 1
+  (boot 4c4c7f70) same signature (outputs=0 pulses=0) — ladder killed, rolls 2-3 worthless.
+  DIAGNOSIS (manual, ko 108640b4 live-deploy): (1) vendor blob_12 IS correctly deployed on
+  .136 (/lib/firmware/meson/vdec/gxl_hevc.bin md5 7add9348 — hypothesis firmware-miss DEAD);
+  (2) manual vendor-mc roll (hevc_vendor_mc=1 pswd=100 p11=1) **HARD-HUNG the SoC** —
+  no route, PID1 watchdog rebooted it in ~60 s, board returned clean; third .136 hang
+  datapoint (tick 32 provisioning hang, tick 33 fake-RPM dud boot); (3) mainline-mc roll
+  (vendor=N, same ko): MCU ALIVE (hevc-isr mb1=1 dst=22 BUFEMPTY storm) but the esparser
+  feed is stuck at **lvl=12 bytes** (wr=2a2401cc rd=2a2401c0, q=8 srcq=2) — the clip never
+  reaches the FIFO, session aborts after 401 polls. On .104 the identical ko feeds the full
+  2.24 MB (tick-3 dyndbg proof). => board-level VDEC fault on .136 (feed-path/MCU-internal,
+  same class as .127's eMMC HW fail), NOT a ko regression. Evidence:
+  testdata/rouge-d-mainline-mc-feedstall-0904.txt.
+  CONSEQUENCE: the ONLY sanctioned HEVC arm is .104 — everything (P9 A/B, P11, P10) is
+  gated on the user's physical power cycle of the wall panel (watcher pid 2966394). Watcher + ab-sequence chain
+  (P9 -> P11 -> P10, zero-touch) remains armed. RECOMMEND: drop .136 from the HEVC rotation
+  (leave it to ge2d) and either power-cycle .104 or approve re-assigning another rouge
+  spare (.197 is HDMI-bring-up-owned; .127 retired for HW fail).
 - 2026-12-10 tick 49 — .104 STILL DOWN (ping OK, sshd connection-refused ~8h40m since the
   23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h53/12h, expires
   ~13:12, no .watch-fired, no ladder logs); .136 alive but GE2D lease until 08:30 —
