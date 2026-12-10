@@ -3,7 +3,7 @@ To: Neil Armstrong <neil.armstrong@linaro.org>
 Cc: Maxime Jourdan <mjourdan@baylibre.com>,
     linux-media@vger.kernel.org, linux-amlogic@lists.infradead.org
 Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery, INTR_REQ level acks, parser-core freeze
-Date: Wed, 09 Dec 2026 12:30:00 +0100
+Date: Thu, 10 Dec 2026 09:20:00 +0100
 
 Hi Neil, Maxime,
 
@@ -107,10 +107,28 @@ value); and DECODE_SIZE/SHIFT_BYTE_COUNT drift (sbc == rd - buf_start at
 every freeze sample, so the vendor ctx_restore rebaseline math is a
 provable no-op there). The same 0xa41f03e0 class also appears with the
 vendor mc at the parked wall (finding 2), so it is not mainline-mc
-specific. The vendor's own answer to a stalled MCU - hevc_recover()
+specific.
+
+An ISA-level scan of gxl_hevc.bin for DOS-register accesses sharpens
+the picture: PARSER_CMD_STATUS is never touched by the mc at all (it
+is a pure host-side parser-FIFO mirror, so 0xa41f03e0 describes the
+parser core, not the MCU), DECODE_SIZE is never read and WAIT_FLAG is
+never written by the mc, and PARSER_CMD_FETCH is the *only* parser-
+command register the mc consults (two sites, each preceded by
+LCU_INFO/LCU_START reads, converging on a DEC_STATUS echo). The hot
+mpc window at the freeze (0x6e8..0x701) is the VLD shift-refill loop
+(SHIFTED_DATA read x120, shift-count write): the MCU is not waiting
+for an event there, it is blocked in the bit-extraction loop waiting
+for the parser shift engine to deliver bits. rd frozen + mpc hot
+there means the parser read side stops mid-command, which is exactly
+what PARSER_CORE_STATUS=0xa41f03e0 mirrors - so the stall is
+downstream of every host command handshake I can observe.
+
+The vendor's own answer to a stalled MCU - hevc_recover()
 (DOS_SW_RESET3 pulse + parser re-init + stream reseed at the live rd,
 no uCode reload) - is implemented as a one-shot recovery at the stall
-point and under test.
+point and under test, and a one-shot PARSER_CMD_FETCH pulse at the
+stall (the mc's only parser-command poll) is implemented as a probe.
 
 Questions:
 

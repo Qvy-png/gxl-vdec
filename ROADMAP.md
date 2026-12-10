@@ -330,7 +330,13 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 `p10-ab.sh 2 104` (~20 min).**
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
-      UPDATED 2026-12-10 tick 44: finding (2) rewritten — the tick-9 "DEC_STATUS
+      UPDATED 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
+      ISA-scan evidence (CMD_STATUS never touched by mc = host-side mirror;
+      DECODE_SIZE never read, WAIT_FLAG never written; CMD_FETCH = mc's ONLY
+      parser-command poll, 2 sites; STARVE mpc window [0x6e8,0x701] = VLD
+      shift-refill loop => freeze is parser read-side stall downstream of all
+      host handshakes) + P11 CMD_FETCH-pulse probe stated as implemented. Date
+      refreshed. (prior: tick 44 — finding (2) rewritten — the tick-9 "DEC_STATUS
       transfer IS the ack" claim was DISPROVEN by tick-26 (0x504 level persists
       +136 ms after the decode cmd; MCU stuck mid-parse at a41f03e0); parked-ack
       change now marked board-validated hygiene (nibble 4 AND 6), level reframed
@@ -1105,3 +1111,20 @@ from make line only).
   NEXT TICK: harvest p9-ab136.log (fresh=rd acks + outputs per arm vs 43 band) and
   p11-ab136.log (pulses + outputs per arm); if .104 answers meanwhile the watcher
   auto-runs the full ab-sequence there.
+
+- 2026-12-10 tick 51 — .104 STILL DOWN (ping OK, sshd connection-refused ~9h25m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 7h55/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 15 min) but HEVC-DROPPED per
+  tick 50 (board-level VDEC fault) — untouched, left to ge2d. Host-side step DONE: **RFC
+  finding (3) extended with the MCU firmware ISA-scan evidence** (docs/mcu-firmware-regmap.md
+  material, previously only in-repo): new paragraph states CMD_STATUS never touched by mc
+  (pcst = parser-core mirror, not MCU state), DECODE_SIZE never read / WAIT_FLAG never
+  written, CMD_FETCH = mc's ONLY parser-command poll (2 sites -> DEC_STATUS echo), and the
+  mechanistic reframe: hot mpc window 0x6e8..0x701 IS the VLD shift-refill loop, so
+  rd-frozen + mpc-hot = parser read-side stops mid-command, downstream of every host
+  handshake — plus P11 CMD_FETCH-pulse probe now stated as implemented. Date refreshed to
+  Dec-10. No claims retracted (tick-44 state was current); 0001/0002 patches untouched.
+  NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9 -> P11 -> P10); if watcher
+  expires (~13:12) before the cycle, restart it first. Host-side queue: none pending —
+  consider drafting the P12 candidate (PFIFO-reset + refetch at parked freeze WITHOUT the
+  full SW_RESET3, rung25 recipe isolated) if .104 stays down.
