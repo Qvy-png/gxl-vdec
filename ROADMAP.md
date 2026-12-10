@@ -4,12 +4,13 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 `v4l2-vpu-benchmarking` skill (references/gxl-hevc-dec8-state.md has the full failed-approach
 log), do ONE bounded step, update checklist + worklog, commit.
 
-Board doctrine (user order 2026-12-10 ~13:00 — GE2D COMPLETE, FULL FLEET on HEVC except .197):
-- **aml-q96x-rouge @ 192.168.1.104** — PRIMARY (identify by hostname, never IP alone). Stage kit lives in /home/qvy/hevc-unattended + /home/qvy/hevc-stage on fatbird.
-- **aml-p295-test @ qvy@192.168.1.178** — NEW sampling arm (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). Fresh to HEVC: first tick provisions the stage kit mirroring .104 (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service). WiFi-only; its 8189es boot oops is known-benign; /tmp is tmpfs.
-- **aml-rouge-d @ root@192.168.1.136** — STAGING/PARSE-SIDE helper only. Its board-level VDEC fault is proven (tick50: vendor-mc 7/7 vdone=0 + hard-hang, mainline-mc feed stalls lvl=12B) — do NOT run VDEC sampling there; use it for corpus prep, frame extraction, CPU-reference decodes.
-Run the boot-lottery protocol on .104 + .178 in parallel each tick (rolls interleave; identical ko builds, same protocol).
-NEVER touch .197 (HDMI box — re-tasked to the TMDS/vid-PLL patch) or any other board.
+Board doctrine v2 (user order 2026-12-10 ~13:30 — role split by risk, hypothesis-parallel, NOT workload-parallel):
+- **aml-p295-test @ qvy@192.168.1.178** — CRASH-LOTTERY BOARD (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). ALL risky/untested kos + reboot-per-roll experiments run HERE (bench box, UART-recoverable, hangs cost no user errand). Provision stage kit on next tick (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service).
+- **aml-q96x-rouge @ 192.168.1.104** — VALIDATED-SOAK LAB. NEVER install untested ko here (no serial tap, user must power-cycle; production HA UI). Runs only the best-known build: long soaks, safe live instrumentation (ftrace/dmesg/register reads), and holds the 43/150 reference state.
+- **aml-rouge-d @ root@192.168.1.136** — PARSE-SIDE + CPU-REFERENCE FACTORY (VDEC HW fault proven; do not sample decode there). Corpus prep, frame extraction, ffmpeg/CPU ground-truth decodes, stream bit analysis.
+- **HYPOTHESIS PARALLELISM**: each tick, boards run DIFFERENT branches (check RE-ROADMAP.md 'HYPOTHESIS QUEUE' — pick top untested items, one per board). Identical repeated rolls are FORBIDDEN unless a known stochastic wall (boot lottery) demands it — and then cap at 2 rolls before switching branch.
+- **A/B experiments run SPLIT across boards simultaneously** (e.g. clock A/B: 1200 on .178, 1536 on .104-soak-config — same stream, same ko, one wall-time).
+- NEVER touch .197 (TMDS box) or any other board.
 LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/hevc.log
 (`echo "$(date +%H:%M) <action + key number>" >> ...`) — a forwarder relays to the user live.
 
