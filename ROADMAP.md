@@ -902,3 +902,23 @@ from make line only).
   was STALE (tick-41 rewiring landed only in the live copy) — synced live→repo, committed.
   NEXT TICK: .watch-fired -> analyze ab-sequence.log; else after 08:30 decide .136 P9 A/B
   (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104 (SW_RESET3 pulse, proven board).
+
+- 2026-12-10 tick 43 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 4h17/12h, expires
+  ~13:04, no .watch-fired, no ladder logs); .136 alive (rebooted ~05:36, up 3 min) but GE2D
+  lease until 08:30 — untouched. Host-side step DONE: **ladder-counter vs ko-emitted-string
+  audit — CLEAN, no code change.** Verified every grep in p9-ab.sh/p10-ab.sh against the
+  actual dev_info format strings in the worktree codec_hevc.c: (1) P9 discriminator
+  `grep -c 'fresh=rd'` is SOUND — the fresh=%s field emits exactly `gen`, `rd`, or `gen+rd`,
+  and `fresh=rd` is NOT a substring of `fresh=gen+rd`, so only rd-only acks (the new-rule
+  fires the old gen rule would have missed) are counted; p9=0 arm provably yields fresh=0
+  (by_rd short-circuits on hevc_p9_rd==0); (2) `PARKED-ACK` grep matches the single emit
+  site (line 2483); (3) `hevc-p10: RECOVER` grep matches line 2097 (the RECOVER start line;
+  'recovery done' at 2211 deliberately not counted); (4) dmesg is per-boot and ladders
+  reboot-per-roll, so no cross-roll counter bleed; PARKED-ACK/RECOVER fire O(storm) times
+  per run — below printk ratelimit. PINNED-ARTIFACT param audit via strings(1): 5dd42fea
+  exports hevc_vendor_mc/pswd_ms/p9_rd (no p10 — correct for P9 ladder); e937c52b exports
+  all four incl. hevc_p10_recover; p10-ab insmod omits hevc_p9_rd -> defaults 0 -> P10
+  isolated as designed. All pinned md5s re-verified. NEXT TICK: .104 answers -> watcher
+  auto-runs ab-sequence (P9 then P10 ladders); else after 08:30 decide .136 P9 A/B
+  (p9-ab.sh 3 136) IF ge2d stands down.
