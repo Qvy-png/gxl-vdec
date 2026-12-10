@@ -258,7 +258,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 mid-run (poll ENOENT) then REBOOTED the board mid-roll
                 (910cbbd1). DECISION NEEDED: give HEVC a quiet board or
                 serialize with ge2d loop before further .136 sampling.
-                **A/B LADDER READY (tick 35): scripts/p9-ab.sh — 6 rolls
+                **A/B LADDER READY (tick 35, board-agnostic tick 37): scripts/p9-ab.sh — 6 rolls
                 (3x p9=1, 3x p9=0 alternating), reboot-per-roll, re-stages
                 ko 5dd42fea to /tmp every boot (md5-gated), insmods with
                 hevc_vendor_mc=1 hevc_pswd_ms=100 + hevc_p9_rd=$arm, emits
@@ -266,7 +266,11 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 parked= fresh=` lines (fresh= counts rd-only acks = the P9
                 discriminator; p9=0 arm must show fresh=0) + per-arm mean.
                 Auto-chained at the end of post-cycle-check.sh when the
-                watcher's first run produced a RESULT.**
+                watcher's first run produced a RESULT.
+                Tick 37: `p9-ab.sh [rolls] [104|136]` — .136 profile (root/key-auth,
+                no sudo, gate = hevc-wd OR PID1 watchdog0 holder, stage kit
+                auto-detected /root|/home/qvy hevc-stage, GE2D lease guard refuses
+                before 2026-12-10 08:30 unless FORCE=1, log p9-ab136.log).**
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -297,7 +301,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
 ## Harness (existing — reuse, don't rewrite)
 
 Host controller /home/qvy/hevc-unattended/hevc-loop.sh (boot×run sampler, RESULT lines
-with boot_id), board stage /home/qvy/hevc-stage/{prep.sh,run-one.sh}, per-run logs
+with boot_id), board stage /home/qvy/hevc-stage/{prep.sh,run-one.sh} (on the BOARD only — no host copy), per-run logs
 /home/qvy/hevc-runs/, analysis notes /home/qvy/hevc-unattended/analysis.md.
 POST-POWER-CYCLE one-shot: `/home/qvy/hevc-unattended/post-cycle-check.sh [wait_s]` —
 waits for .104, verifies boot_id/ko-md5(9b80a8bc)/hevc-wd, runs prep+one run, dumps
@@ -749,3 +753,18 @@ from make line only).
   mtime 00:39 > commit 00:26 — pinned 5dd42fea provably contains the reviewed diff.
   NEXT TICK: .104 answers -> watcher auto-runs ladder (zero-touch); else host-side idle-hold
   (queue empty) or post-08:30 .136 decision if .104 still down.
+
+- 2026-12-10 tick 37 — .104 STILL DOWN (ping alive, sshd connection-refused ~2h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 1h22/12h, no
+  .watch-fired, no p9-ab.log); .136 alive (up 17min, ge2d active) but GE2D lease runs until
+  08:30 — untouched apart from a read-only hostname/uptime liveness probe. Host-side step
+  DONE: **p9-ab.sh made board-agnostic** — `p9-ab.sh [rolls] [104|136]`. .136 profile:
+  root/key-auth (no sudo), watchdog gate = hevc-wd OR PID1 watchdog0 holder (mirrors
+  live-deploy-136.sh; .136 systemd RuntimeWatchdogSec=60 covers boot stalls), stage-kit
+  path auto-detected at runtime (/root vs /home/qvy hevc-stage — host-side copy of the kit
+  no longer exists, ROADMAP Harness note was stale), separate log p9-ab136.log, and a hard
+  LEASE GUARD: refuses any contact with .136 before 2026-12-10 08:30 unless FORCE=1
+  (verified: aborts rc=3 before any ssh). Loader now takes the gate as $3 (bash -c, quoting
+  smoke-tested). bash -n clean; synced to scripts/ (md5 695bbeb7). NEXT TICK: .104 answers
+  -> watcher auto-runs ladder on 104; else after 08:30 -> decide .136 A/B run
+  (`p9-ab.sh 3 136`) IF ge2d loop stands down — ladder is now zero-prep for that case.
