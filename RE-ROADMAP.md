@@ -162,6 +162,24 @@ Sources of truth (offline, on fatbird):
       of a mid-analysis 11-bit field truncation, retracted — shipped images complete as
       loaded. op30 condition-selector (B[8:6]) semantics OPEN. No new board hypothesis
       (queue hygiene R5); H3 gains: v0.4 overflow region now exactly disassemblable.
+- [x] **R11 — v0.4 overflow region exact disassembly (DONE 2026-12-10 tick 15 →
+      docs/re-r11-overflow.md)**: H3-designated deepening. ISA re-verified (top4==0 ×3,
+      file(1)=raw data) before disasm. Overflow anatomy: 0x1000-0x1002 = DISPATCH-LOOP TAIL
+      (LOAD DEC_STATUS → b→0x2a6 dispatch head; block has zero static branch in-degree ⇒
+      entered via indirect DEC_STATUS dispatch) + 0x1004-0x109f = done-path context/LMEM
+      DUMP HANDLER body (0x1010-0x109f byte-exact == blob_12 0x5ee-0x67d, delta +0xa22;
+      entry site 0xfd1 byte-parallel to blob_12 0xf2b) + 0x10a0-0x10ab dump preamble
+      (SCRATCH_F read, LMEM_DMA ADR/COUNT read-only confirms, LI 0x1000=full-LMEM) +
+      WAIT 0x10ac + 0x10ae-0x10d5 deferred-dispatch chain (8 cond exits to in-window
+      service handlers) + terminal WAIT 0x10d6 (last word of image). KEY CROSS-CHECK:
+      ZERO of 1252 board-log mpc samples lie in the blob_12 dump-handler window
+      0x5e2-0x6b0 ⇒ the handler NEVER fires under our host protocol today ⇒ H3
+      park-signature REVERSED: parking at 0x10ac/0x10d6 on a v0.4 roll = dump path
+      NEWLY FIRED (real behavior delta), not a relocated-normal-park. DMA poll 0x971
+      reads LMEM_DMA_CTRL+WRRSP_LMEM(0xd4c), writes 0x3e00/0x3e01 (R9 residue explained
+      as mcu progress staging). DEC_STATUS byte-1 step-code channel found + audited
+      (transient — host full-word writes wipe it) → H13. Residue: op30 polarity still
+      open; indirect-dispatch table model = next CFG step.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -292,11 +310,46 @@ Sources of truth (offline, on fatbird):
   R10 ADDENDUM (tick 14): branch model resolved → the 0x1000-0x10d6 overflow region can now be
   exactly disassembled offline BEFORE the roll (predict which handlers it feeds, sharpen the
   park-signature expectations); next offline tick candidate.
+  R11 ADDENDUM (tick 15, docs/re-r11-overflow.md) — PREDICTIONS CORRECTED: (a) do NOT roll
+  v0.4 at count=0x1000 — the dispatch-loop tail (0x1000-0x1002: LOAD DEC_STATUS + b→0x2a6
+  dispatch head) lies in the overflow, truncated load = provably broken; go straight to
+  0x1100. (b) mpc=0x10ac/0x10d6 park is NOT a relocated-normal-park: the blob_12 equivalents
+  (0x687/terminal) have ZERO hits in 1252 logged samples — the overflow code is a done-path
+  context/LMEM DUMP HANDLER that our host protocol never triggers; parking there on v0.4 =
+  the dump path NEWLY FIRED = genuine behavior delta (chase the 0xfd1 entry condition).
+  (c) events=0 + mpc garbage >0x1000 = count-too-small artifact — verify IMEM_DMA_COUNT
+  readback before blaming the fw. (d) overflow region adds no LMEM_DMA write risk (reads only).
+- H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
+  (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
+  but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
+  at event/park times (every logged st= is ≤0xff). Testable sentence: a read-only kthread
+  polling HEVC_ASSIST_SCRATCH_0 every ≤5 ms during a healthy p4off run on .178 (or .104 safe)
+  captures nonzero bits 15:8 step-code values between host commands = free fine-grained mcu
+  progress telemetry; expected observable: histogram of (st>>8)!=0 samples with timestamps
+  correlated to the event stream. If bits 15:8 stay 0 even at 5 ms polling, the write sites
+  are all on never-taken paths (strengthens R11 §4) — also a useful negative. Board: .178
+  preferred (crash-lottery already armed), .104 acceptable (pure reads).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 22:52 (tick 15) — R11 DEEPENING executed (H3-designated: exact disassembly of
+  the v0.4 overflow region 0x1000-0x10d6) → docs/re-r11-overflow.md +
+  scripts/mc_r11_overflow.py. ISA re-verified (file(1)=raw data, top4==0 all 3 images)
+  before disasm. FINDINGS: (1) overflow = dispatch-loop tail (0x1000-0x1002, zero static
+  in-degree ⇒ indirect-dispatch arm) + done-path context/LMEM DUMP HANDLER relocated from
+  blob_12 0x5ee-0x67d (byte-exact, delta +0xa22; entry 0xfd1 ≡ blob_12 0xf2b) + grown
+  preamble (SCRATCH_F + LMEM_DMA confirms + LI 0x1000) + WAIT 0x10ac + deferred-dispatch
+  chain (8 cond exits to service handlers) + terminal WAIT 0x10d6. (2) KEY: ZERO of 1252
+  board-log mpc samples in blob_12 handler window 0x5e2-0x6b0 ⇒ handler never fires on
+  our protocol ⇒ H3 predictions CORRECTED (park at 0x10ac/0x10d6 = dump NEWLY FIRED =
+  real delta; truncated 0x1000 load provably broken — roll straight at 0x1100).
+  (3) DMA poll 0x971: LMEM_DMA_CTRL×2 + WRRSP_LMEM read + 0x3e00/0x3e01 writes (R9 residue
+  explained = mcu progress staging). (4) NEW CHANNEL: DEC_STATUS byte-1 step codes
+  (35/38 write sites) — audited transient vs our full-word host writes → H13 queued
+  (≤5 ms read-only poll tracer, .178 preferred). Residue: op30 polarity open, indirect
+  dispatch table = next CFG step. No board state touched.
 - 2026-12-10 21:39 (tick 14) — R10 DEEPENING executed (R1'-designated next step: resolve
   the branch-displacement model) → docs/re-r10-branchmodel.md + scripts/mc_r10_branchmodel.py.
   Full-grid brute force over all 417 golden branch sites pins UNIQUE model: disp = bits 18:6,
