@@ -27,24 +27,6 @@
 
 static const struct amvdec_format amvdec_formats_gxbb[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_2,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 1920,
-		.max_height = 1088,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/gxl_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -71,28 +53,11 @@ static const struct amvdec_format amvdec_formats_gxbb[] = {
 		.firmware_path = "meson/vdec/gxl_mpeg12_multi.bin",
 		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
 		.flags = V4L2_FMT_FLAG_COMPRESSED,
+	},
 };
 
 static const struct amvdec_format amvdec_formats_gxl[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 3840,
-		.max_height = 2160,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/gxl_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -140,24 +105,6 @@ static const struct amvdec_format amvdec_formats_gxl[] = {
 
 static const struct amvdec_format amvdec_formats_gxlx[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_2,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 1920,
-		.max_height = 1088,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/gxl_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -184,28 +131,11 @@ static const struct amvdec_format amvdec_formats_gxlx[] = {
 		.firmware_path = "meson/vdec/gxl_mpeg12_multi.bin",
 		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
 		.flags = V4L2_FMT_FLAG_COMPRESSED,
+	},
 };
 
 static const struct amvdec_format amvdec_formats_gxm[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 3840,
-		.max_height = 2160,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/gxm_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -254,24 +184,6 @@ static const struct amvdec_format amvdec_formats_gxm[] = {
 
 static const struct amvdec_format amvdec_formats_g12a[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 3840,
-		.max_height = 2160,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/g12a_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -321,24 +233,6 @@ static const struct amvdec_format amvdec_formats_g12a[] = {
 
 static const struct amvdec_format amvdec_formats_sm1[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 3840,
-		.max_height = 2160,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.firmware_path = "meson/vdec/sm1_h264_multi.bin",
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_HEVC_SLICE,
 		.profile_ctrl = V4L2_CID_MPEG_VIDEO_HEVC_PROFILE,
 		.default_profile = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN,
@@ -388,24 +282,6 @@ static const struct amvdec_format amvdec_formats_sm1[] = {
 
 static const struct amvdec_format amvdec_formats_s4[] = {
 	{
-		.pixfmt = V4L2_PIX_FMT_H264_SLICE,
-		.profile_ctrl = V4L2_CID_MPEG_VIDEO_H264_PROFILE,
-		.default_profile = V4L2_MPEG_VIDEO_H264_PROFILE_MAIN,
-		.level_ctrl = V4L2_CID_MPEG_VIDEO_H264_LEVEL,
-		.default_level = V4L2_MPEG_VIDEO_H264_LEVEL_4_1,
-		.profiles = AMVDEC_H264_PROFILES,
-		.max_level = V4L2_MPEG_VIDEO_H264_LEVEL_5_1,
-		.max_bit_depth = 8,
-		.min_buffers = 16,
-		.max_buffers = 32,
-		.max_width = 3840,
-		.max_height = 2160,
-		.vdec_ops = &meson_amvdec_1_ops,
-		.codec_ops = &meson_amvdec_codec_h264_multi_ops,
-		.tee_format = AMVDEC_TEE_FW_H264_MULTI,
-		.pixfmts_cap = { V4L2_PIX_FMT_NV12M, 0 },
-		.flags = V4L2_FMT_FLAG_COMPRESSED,
-	}, {
 		.pixfmt = V4L2_PIX_FMT_MPEG2_SLICE,
 		.min_buffers = 2,
 		.max_buffers = 24,

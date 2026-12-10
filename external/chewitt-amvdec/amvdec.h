@@ -18,6 +18,7 @@
 #include <media/v4l2-device.h>
 #include <media/media-device.h>
 #include <linux/soc/amlogic/meson-canvas.h>
+#include "amvdec_compat.h" /* COMPAT(7.2) */
 
 #include "amvdec_platform.h"
 #include "codec_h264_scratch.h"

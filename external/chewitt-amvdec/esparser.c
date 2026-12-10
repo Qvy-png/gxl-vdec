@@ -357,7 +357,6 @@ esparser_queue(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf)
 	u16 mpeg2_tref = 0;
 	bool mpeg2_second = false;
 	bool mpeg2_job = false;
-	bool vc1_job = false;
 	bool av1_job = false;
 
 	BUILD_BUG_ON(sizeof(f->headers) < H264_SYNTH_MAX_HEADERS ||
@@ -750,8 +749,6 @@ esparser_queue(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf)
 		dev_dbg(core->dev,
 			"MPEG2 synthesized %d header bytes, coding_type=%u\n",
 			hdrs_len, f->mpeg2_pic.picture_coding_type);
-	} else if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_VC1_SLICE) {
-		vc1_job = true;
 	} else {
 		u8 *vaddr = vb2_plane_vaddr(vb, 0);
 		u32 plane_size = vb2_plane_size(vb, 0);
@@ -982,118 +979,6 @@ esparser_queue(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf)
 		}
 	}
 	v4l2_m2m_buf_copy_metadata(vbuf, sess->request_job.dst);
-	if (vc1_job) {
-		/* The VLD reads a copy of this buffer; nothing goes through the parser. */
-		sess->request_job.credit = true;
-		atomic_inc(&sess->esparser_queued_bufs);
-		ret = meson_amvdec_codec_vc1_feed(sess, vb);
-		if (ret) {
-			sess->request_job.credit = false;
-			atomic_dec(&sess->esparser_queued_bufs);
-			esparser_src_error(sess, vbuf);
-			return ret;
-		}
-		return 0;
-	}
-	if (mpeg2_job) {
-		/* The VLD reads this buffer directly; nothing goes
-		 * through the parser FIFO.
-		 */
-		sess->request_job.credit = true;
-		atomic_inc(&sess->esparser_queued_bufs);
-		ret = meson_amvdec_codec_mpeg12_sl_feed(sess, vb, &f->mpeg2_job_pic,
-							mpeg2_tref);
-		if (ret) {
-			sess->request_job.credit = false;
-			atomic_dec(&sess->esparser_queued_bufs);
-			esparser_src_error(sess, vbuf);
-			return ret;
-		}
-		return 0;
-	}
-	/* Record the framed/synthesized coded endpoint before padding or DMA.
-	 * Reading PARSER_VIDEO_WP for offset includes previous transport bytes.
-	 */
-	if ((sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC_SLICE ||
-	     sess->fmt_out->pixfmt == V4L2_PIX_FMT_VP9_FRAME ||
-	     av1_job) &&
-	    meson_amvdec_set_input_end(sess, vb->timestamp, offset + payload_size)) {
-		esparser_src_error(sess, vbuf);
-		return -EINVAL;
-	}
-	u32 tail = REQUEST_TAIL_SIZE;
-	u32 plane_size = vb2_plane_size(vb, 0);
-	u8 *data = vb2_plane_vaddr(vb, 0);
-
-	size_t needed = (size_t)payload_size + tail + ESPARSER_SEARCH_PATTERN_SIZE;
-
-	if (!data || payload_size > plane_size ||
-	    esparser_vififo_get_free_space(sess) < needed) {
-		esparser_src_error(sess, vbuf);
-		return -EINVAL;
-	}
-	/* The transport tail belongs to the driver, not the client's
-	 * negotiated OUTPUT padding. Previous DMA has completed before
-	 * another request can resize or reuse this storage.
-	 */
-	if (sess->request_job.input_size < needed) {
-		void *new_data;
-		dma_addr_t new_phy;
-
-		new_data = dma_alloc_coherent(core->dev, needed, &new_phy,
-					      GFP_KERNEL);
-		if (!new_data) {
-			esparser_src_error(sess, vbuf);
-			return -ENOMEM;
-		}
-		if (sess->request_job.input_vaddr)
-			dma_free_coherent(core->dev, sess->request_job.input_size,
-					  sess->request_job.input_vaddr,
-					sess->request_job.input_paddr);
-		sess->request_job.input_vaddr = new_data;
-		sess->request_job.input_paddr = new_phy;
-		sess->request_job.input_size = needed;
-	}
-	memcpy(sess->request_job.input_vaddr, data, payload_size);
-	data = sess->request_job.input_vaddr;
-	phy = sess->request_job.input_paddr;
-	memset(data + payload_size, 0, tail + ESPARSER_SEARCH_PATTERN_SIZE);
-	data[payload_size + tail + 2] = 1;
-	data[payload_size + tail + 3] = 0xff;
-	pad_size = tail;
-	dev_dbg(core->dev,
-		"feed mode=%08x idx=%u ts=%llu original=%u headers=%u payload=%u pad=%u write=%u fetch=%u offset=%u free=%u queued=%d\n",
-		 sess->fmt_out->pixfmt, vb->index, vb->timestamp,
-		 original_payload_size, hevc_headers_len,
-		 payload_size, pad_size,
-		 payload_size + pad_size, payload_size + pad_size + ESPARSER_SEARCH_PATTERN_SIZE,
-		 offset, esparser_vififo_get_free_space(sess),
-		 atomic_read(&sess->esparser_queued_bufs));
-	sess->request_job.credit = true;
-	atomic_inc(&sess->esparser_queued_bufs);
-	meson_amvdec_trace(sess, AMVDEC_TR_FEED, offset, payload_size + pad_size,
-		     (u32)(vb->timestamp / 1000));
-	if (amvdec_has_esparser(core))
-		ret = esparser_write_data(core, phy, payload_size + pad_size);
-	else
-		ret = esparser_sw_write(sess, data, payload_size + pad_size +
-					ESPARSER_SEARCH_PATTERN_SIZE);
-	meson_amvdec_trace(sess, AMVDEC_TR_FED, ret,
-		     amvdec_has_esparser(core) ?
-		     meson_amvdec_read_parser(core, PARSER_VIDEO_WP) :
-		     sess->vififo_paddr + sess->sw_wp, 0);
-
-	if (ret > 0) {
-		/* Only a successful feed establishes the firmware's cached headers. */
-		if (hevc_headers_len) {
-			memcpy(sess->hevc_cached_headers, hevc_headers, hevc_headers_len);
-			sess->hevc_cached_headers_len = hevc_headers_len;
-			sess->hevc_headers_valid = true;
-			dev_dbg(core->dev, "HEVC parameter sets sent ts=%llu bytes=%u\n",
-				vb->timestamp, hevc_headers_len);
-		}
-	}
-
 	if (ret <= 0) {
 		dev_warn_ratelimited(core->dev, "esparser: input parsing error\n");
 		meson_amvdec_remove_ts(sess, vb->timestamp);

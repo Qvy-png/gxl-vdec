@@ -18,10 +18,26 @@ Sources of truth (offline, on fatbird):
       gxl_hevc v0.4 (2025-08, fw/gxl_hevc_v0.4_2025.bin); GXLX HEVC claimed; stateless request-endpoint
       model (DECODE_SIZE per-request end, park 0x0a, resume 0xff-no-IRQ) bypasses our parse-event wall;
       his stall watchdog also aborts (same wall class). Adopt wholesale as 2nd driver → R0b below.
-- [ ] **R0b — INTEGRATE chewitt amvdec as second driver (top priority now)**: steps + findings in
-      docs/re-chewitt-eval.md "Next steps": worktree build meson-amvdec.ko from external/chewitt-amvdec/,
-      DT/of_match glue (prefer extending his of_match table to our existing node — no DTB swap),
-      deploy .178, test `h265parse ! v4l2slh265dec` standard clip, PASS = outputs>0.
+- [ ] **R0b — INTEGRATE chewitt amvdec as second driver (top priority now)**:
+      R0b-1 DONE (tick 6): meson-amvdec.ko builds clean in rouge 7.2 worktree — snapshot
+      completed to all 39 upstream files; COMPAT(7.2) edits: dropped codec_vc1.o (7.3-only
+      VC1 stateless uAPI, 212 errors) + codec_h264.o (board kernel has no CONFIG_V4L2_H264
+      lib; esparser call sites unreachable, WARN stubs in codec_h264_stub.c); new
+      amvdec_compat.h defines AM21C/AM21B/VC1_SLICE fourccs. Artifact: artifacts/meson-amvdec.ko
+      md5 a31f64a933f0e44f84218a6a10f5b911, BTF-stripped, vermagic 7.2.15-edge-meson64,
+      gxlx table = HEVC(gxl_hevc.bin)+MPEG2. ko is INERT on current board DT (no matching
+      compatible) — safe to stage anywhere.
+      R0b-2 SPEC CORRECTED: "extend of_match, no DTB swap" is DEAD — his probe REQUIRES
+      clocks dos_parser/dos/vdec_1/vdec_hevc (devm_clk_get, EPROBE_DEFER forever without
+      them); his branch supplies them via meson-gxl.dtsi `&vdec` override (compatible
+      "amlogic,gxl-vdec","amlogic,gx-vdec" + clocks from &clkc) which our tree lacks.
+      Route: add same &vdec override to meson-gxlx2-s905w-q96x-rouge.dts (use
+      "amlogic,gxlx-vdec" — S905W is GXLX2), make dtbs, deploy DTB per skill recipe
+      (reboot needed). POLICY FLAG: amvdec_hevc.c:420 clk_set_rate(vdec_hevc_clk,
+      666666666) — a decoder-clock vote; fleet clock policy says hardware clocks are
+      off-limits — board loop must diff clk_summary before/after bind and surface to user.
+      R0b-3: deploy ko+DTB to .178, test `h265parse ! v4l2slh265dec` hevc_1080p30.h265,
+      PASS = outputs>0 (H1).
 - [x] **R0 (original scope)**: superseded by the two entries above + docs/re-chewitt-eval.md (full
       original task text preserved in git history at commit 5bace8f).
 - [x] **R1 — mcu blob inventory** (DONE 2026-12-10 tick 3 → docs/re-mcu-blobs.md): ISA
@@ -98,7 +114,7 @@ Sources of truth (offline, on fatbird):
 - H6 (from R2-F6, cheap add-on to any .178 tracer run): PARSER_VERSION/MPRED_VERSION writes
   by the mcu are live alias-kicks, not dead stores — observable: 0xc400/0xc800 readback
   differs from reset default after a decode run.
-- H1 (from R0, PRIORITY, needs R0b-1/2 build first): chewitt's stateless request-endpoint model
+- H1 (from R0, PRIORITY, needs R0b-2 DTB glue only — ko BUILT tick 6): chewitt's stateless request-endpoint model
   (DECODE_SIZE per-request endpoint, park DEC_STATUS=0x0a, resume 0xff without MCPU IRQ) does NOT
   hit our parser-core freeze — testable sentence: meson-amvdec.ko decoding hevc_1080p30.h265 via
   `h265parse ! v4l2slh265dec` on .178 yields dst_buf_done > 100 (vs our stateful wall at 43).
@@ -123,6 +139,14 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 16:20 (tick 6) — R0b-1 DONE: meson-amvdec.ko builds clean on rouge 7.2 worktree
+  (artifacts/, md5 a31f64a9…, BTF-stripped, vermagic match). Snapshot completed to 39 files;
+  COMPAT(7.2): VC1 dropped wholesale (7.3-only uAPI, 212 errs), H264 dropped (no
+  CONFIG_V4L2_H264 on board; WARN stubs for esparser's unreachable call sites), amvdec_compat.h
+  adds AM21C/AM21B/VC1_SLICE fourccs. R0b-2 spec corrected: his probe REQUIRES DT clocks
+  (dos_parser/dos/vdec_1/vdec_hevc via his meson-gxl.dtsi &vdec override) — of_match extension
+  alone would EPROBE_DEFER forever; DTB route needed + clk_set_rate(666MHz) policy flag raised
+  for board loop. H1 prereq now: DTB glue only. R4 still open.
 - 2026-12-10 13:35 — file created; loop stood up (user approved doctrine v2: boards
   verify, fatbird thinks).
 - 2026-12-10 14:05 (tick 2) — R0 executed: chewitt amvdec sources + meson-firmware fetched
