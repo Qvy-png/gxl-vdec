@@ -1,0 +1,36 @@
+#!/bin/bash
+# ab-sequence.sh — unattended ladder sequencer (tick 41).
+# Runs the P9 A/B ladder, then (only if the board survived) the P10 A/B ladder.
+# Chained by post-cycle-check.sh the moment .104 returns after a power cycle,
+# so one physical cycle yields BOTH verdicts with zero ticks needed.
+# Usage: ab-sequence.sh [p9_rolls] [p10_rolls] [board]
+set -u
+D=/home/qvy/hevc-unattended
+P9ROLLS=${1:-3}
+P10ROLLS=${2:-2}
+BOARD=${3:-104}
+LOG=$D/ab-sequence.log
+say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
+
+SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
+if [ "$BOARD" = 136 ]; then SSH="ssh -o ConnectTimeout=6 root@192.168.1.136"; fi
+
+say "=== sequence start: p9-ab($P9ROLLS) -> p10-ab($P10ROLLS) on .$BOARD ==="
+bash "$D/p9-ab.sh" "$P9ROLLS" "$BOARD" >> "$LOG" 2>&1
+say "p9-ab exit=$?"
+
+# gate: board must still answer ssh before spending rolls on P10.
+# p9-ab ends right after the last roll's reboot, so poll up to 4 min.
+ALIVE=0; t=0
+while [ $t -lt 240 ]; do
+  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
+  sleep 15; t=$((t+15))
+done
+if [ $ALIVE = 1 ]; then
+  say "board .$BOARD alive — chaining p10-ab.sh $P10ROLLS $BOARD"
+  bash "$D/p10-ab.sh" "$P10ROLLS" "$BOARD" >> "$LOG" 2>&1
+  say "p10-ab exit=$?"
+else
+  say "board .$BOARD NOT answering after p9 ladder — P10 SKIPPED (needs board)"
+fi
+say "=== sequence done ==="
