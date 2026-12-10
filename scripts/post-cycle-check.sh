@@ -81,7 +81,9 @@ echo "VERDICT outputs=$OUT parked=$PARKED rescue=$RESCUE -> $V"
 # gated on the board still answering) so one power cycle yields both verdicts.
 # Ladders re-stage their kos every boot, stop on 150 or board-lost. Only chain
 # if the first run produced a RESULT (board proven alive) and no ladder runs.
-if echo "$RES" | grep -q '^RESULT' && [ "$DERATE_OK" = 1 ] && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|p11-ab\.sh|p12-ab\.sh|p45-ab\.sh|h7-ab\.sh|h8-trace\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
-  nohup setsid /home/qvy/hevc-unattended/ab-sequence.sh 3 2 104 >/dev/null 2>&1 &
-  echo "ABSEQ: chained ab-sequence.sh 3 2 (log: ~/hevc-unattended/ab-sequence.log)"
+# tick 72: chain updated — bisect/H7/H8 verdicts are DONE (P4-off fix shipped,
+# 70/150 record); the pending validation is p4off-validate.sh (3 fresh-boot rolls).
+if echo "$RES" | grep -q '^RESULT' && [ "$DERATE_OK" = 1 ] && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|p11-ab\.sh|p12-ab\.sh|p45-ab\.sh|h7-ab\.sh|h8-trace\.sh|ab-sequence\.sh|p4off-validate\.sh' >/dev/null 2>&1; then
+  nohup setsid /home/qvy/hevc-unattended/p4off-validate.sh 3 104 >/dev/null 2>&1 &
+  echo "ABSEQ: chained p4off-validate.sh 3 104 (log: ~/hevc-unattended/p4off-validate.log)"
 fi

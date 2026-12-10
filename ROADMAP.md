@@ -1720,3 +1720,26 @@ from make line only).
   once the fix holds 3 rolls, promote p4off ko as the new known-best for .104 soaks).
   Then re-open P11/P12 probes on the CLEAN p4off base (tick-70 item 4: their earlier
   rolls were poisoned by the P4 storm).
+
+- TICK 72 (2026-12-10 ~19:05-19:30): **BOTH BOARDS BACK (user cycled .104 ~19:09, .178
+  ~19:2x) — P4-OFF VALIDATION 3/3 HEALTHY ON .104: 32/31/31, starve=0, storm cured.**
+  (1) Tick-71 gap found: NO return watcher was armed. Built + armed
+  return-watch-p4off.sh (dual-board poll, first-board-wins, ladder-in-flight pgrep
+  guard, single-shot). First fire exposed a chmod bug (ladder not executable from
+  ~/hevc-unattended → silent rc=0) — fixed chmod +x on ALL unattended scripts;
+  post-cycle-check.sh stale chain rewired ab-sequence → p4off-validate (bisect/H7/H8
+  verdicts are DONE). Both fixes synced to repo scripts/.
+  (2) .104 ladder (launched manually 19:15 after the chmod fix): roll1 boot 2376badd
+  outputs=32, roll2 boot 85bb4e79 31, roll3 boot 3b6a67f1 31 — ALL HEALTHY,
+  starve=0 on every roll (P4-off assertion holds), parked=1 each (PARKED-ACK hygiene
+  +1 cycle), every roll ends at the classic pic-31 NOREF+SEARCHTIMEOUT wall.
+  VERDICT: fix validated on 3 fresh boots — no storm, no regression; .104's band is
+  31-32 (tick-59 note confirmed: 43 record was 1632-era clocks; post-1200-cap
+  re-baseline = ~31). The 70 on .178 was a lucky boot-lottery roll, not the band.
+  (3) .178 ladder auto-launched by the re-armed watcher at 19:26 (3 rolls, in flight
+  at report time) — harvest next tick; if .178 sustains >43 band, clock/board variance
+  is the next question; then H12 (P10 recovery on the CLEAN p4off base, RE-ROADMAP top
+  queue item) becomes the next board step.
+  NEXT TICK: harvest .178 p4off-validate rolls; if both boards' bands settled ->
+  promote p4off-5663e867 as known-best ko (ROADMAP Goal line + .104 soak state), then
+  stage H12 test (p10=1 on p4off ko + idr30 stream on .178).
