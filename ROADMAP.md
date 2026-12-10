@@ -2003,3 +2003,4 @@ from make line only).
   normal-boot fresh-boot skip roll + same-boot baseline control decides.
   NEXT: user power cycle .178 (normal boot) -> watcher auto-runs fixed ladder ->
   verdict. Watcher re-armed after this.
+- **USER DIRECTIVE 2026-12-10 23:12 — NEVER IDLE-WAIT ON A BOARD.** If the primary lottery board is blocked or its watcher waits on an event, act instead: (1) aml-4 (.178) is UP 26min — retest its current boot with ONE H11 arm before declaring it hostile (the hostile verdict was from one roll pair); if it behaves, run the full ladder there. (2) If aml-4 truly is bad, fall back to **aml-3 (.197)** as secondary lottery board for risky rolls — it is healthy, idle, VDEC-fresh (fw staged, never HEVC-tested); note UART is on aml-4, so on aml-3 keep the watchdog discipline + /tmp-only kos + auto-restore, and flag power-cycle needs in the journal. (3) Kill stale guarded watchers when their precondition board comes up by other means.
