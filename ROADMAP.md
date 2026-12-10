@@ -1063,3 +1063,20 @@ from make line only).
   per arm vs 43-record band, p10 recover=); else after 08:30 -> .136 P9/P11 A/B decision
   (p9-ab.sh 3 136; p11-ab.sh 1 136 — ko 108640b4 has no BTF, loads there) IF ge2d
   stands down; P10 stays on .104.
+
+- 2026-12-10 tick 49 — .104 STILL DOWN (ping OK, sshd connection-refused ~8h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h53/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive but GE2D lease until 08:30 —
+  untouched (ping-only). Host-side step DONE: **post-lease .136 hand-off automated.**
+  Checked ge2d journal: loop active on .136 (bench deployed 07:43, "lease to 08:30 ->
+  start G6 perf" — ge2d itself honors the lease). New ~/hevc-unattended/post-lease-136.sh
+  (pid 3264134, persist): sleeps to 08:31, then 2x60s quiet gate (no live ssh to .136,
+  max 15 min), hostname-confirm liveness gate (must read aml-rouge-d), runs
+  `p9-ab.sh 3 136` (6 rolls) then board-recover wait + `p11-ab.sh 1 136` (3 rolls);
+  journal lines at each phase, full log post-lease-136.log, ladder logs p9-ab136.log /
+  p11-ab136.log. P10 deliberately excluded (SW_RESET3 pulse stays on proven .104).
+  Verified p11-ab.sh has the .136 profile + lease guard, log-name expansion
+  ${BOARD_ID/104/} correct for both ladders. bash -n clean.
+  NEXT TICK: harvest p9-ab136.log (fresh=rd acks + outputs per arm vs 43 band) and
+  p11-ab136.log (pulses + outputs per arm); if .104 answers meanwhile the watcher
+  auto-runs the full ab-sequence there.
