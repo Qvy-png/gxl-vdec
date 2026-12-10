@@ -110,6 +110,9 @@ MODULE_PARM_DESC(hevc_p10_recover, "P10: one-shot vendor-style parser reset at p
 static int hevc_p11_fetch;
 module_param(hevc_p11_fetch, int, 0644);
 MODULE_PARM_DESC(hevc_p11_fetch, "P11: one-shot PARSER_CMD_FETCH OR-value pulse at parked pswd exhaustion (0=off; e.g. 1 or 32768)");
+static int hevc_p12_pfifo;
+module_param(hevc_p12_pfifo, int, 0644);
+MODULE_PARM_DESC(hevc_p12_pfifo, "P12: one-shot esparser PFIFO reset+refetch at parked pswd exhaustion, no SW_RESET3 (0=off)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -392,6 +395,7 @@ struct codec_hevc {
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
 	u32 p10_n;		/* P10 vendor-style recoveries run (max 1) */
 	u32 p11_n;		/* P11 CMD_FETCH pulses run (max 1) */
+	u32 p12_n;		/* P12 PFIFO resets run (max 1) */
 
 	/* P8a search-wait: armed at vendor decode-done instead of the
 	 * host parse-next 4-kick. ev_seq moving before the deadline =
@@ -2250,6 +2254,61 @@ static void codec_hevc_p11_pulse(struct codec_hevc *hevc)
 		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
 }
 
+/*
+ * P12: isolate the proven rung25 esparser PFIFO reset + refetch and apply
+ * it at the parked freeze WITHOUT SW_RESET3, MCU halt, or parser re-init.
+ * Rationale (tick-46 firmware map): the hot mpc window 0x6e8..0x701 IS the
+ * VLD shift-refill loop — the MCU is alive and blocked waiting for the
+ * parser to deliver bits. If the PFIFO is starved/stuck (fl=0 with data
+ * queued in the vififo), resetting the esparser + refetching [rd, wr)
+ * should unstick the fetch without rebooting the MCU. Runs from the
+ * decode_poll work context (msleep OK).
+ */
+static void codec_hevc_p12_pfifo_reset(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
+
+	dev_info(core->dev,
+		 "hevc-p12: PFIFO-reset rd=%08x wr=%08x lvl=%08x fl=%08x pw=%08x pcst=%08x mpc=%05x intr=%02x st=%02x\n",
+		 rd, wr, amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+		 amvdec_read_parser(core, 0x18),
+		 amvdec_read_parser(core, 0x1c),
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+		 amvdec_read_dos(core, 0xcc18),
+		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
+
+	amvdec_write_parser(core, 0x00,
+			    amvdec_read_parser(core, 0x00) | BIT(15));
+	udelay(50);
+	amvdec_write_parser(core, 0x00, 0);
+	amvdec_write_parser(core, 0x18, 0);
+	amvdec_write_parser(core, 0x1c, 0);
+	amvdec_write_parser(core, 0x30, 0xffff);
+	amvdec_write_parser(core, 0x8c, rd);
+	if (wr > rd)
+		esparser_refetch_region(sess, rd,
+					min_t(u32, wr - rd, 128 * SZ_1K));
+
+	/* refetch is async (copy engine) — let it land before the
+	 * evidence snapshot: fl>0 post means the PFIFO refilled
+	 */
+	msleep(20);
+	dev_info(core->dev,
+		 "hevc-p12: post fl=%08x pw=%08x rd=%08x lvl=%08x pcst=%08x mpc=%05x intr=%02x st=%02x\n",
+		 amvdec_read_parser(core, 0x18),
+		 amvdec_read_parser(core, 0x1c),
+		 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+		 amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+		 amvdec_read_dos(core, 0xcc18),
+		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
+}
+
 static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 {
 	struct amvdec_session *sess = hevc->sess;
@@ -2283,6 +2342,19 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 		if (hevc_p11_fetch && !hevc->p11_n) {
 			hevc->p11_n++;
 			codec_hevc_p11_pulse(hevc);
+			hevc->psilent_n = 0;
+			hevc->psilent_ev = hevc->ev_seq;
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(hevc_pswd_ms));
+			return;
+		}
+		/* P12: PFIFO reset + refetch only — the tick-46 map
+		 * says the freeze is a parser read-side stall, so
+		 * refill the PFIFO without touching the MCU core.
+		 */
+		if (hevc_p12_pfifo && !hevc->p12_n) {
+			hevc->p12_n++;
+			codec_hevc_p12_pfifo_reset(hevc);
 			hevc->psilent_n = 0;
 			hevc->psilent_ev = hevc->ev_seq;
 			schedule_delayed_work(&hevc->decode_poll,

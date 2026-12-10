@@ -15,7 +15,7 @@ say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
 if [ "$BOARD" = 136 ]; then SSH="ssh -o ConnectTimeout=6 root@192.168.1.136"; fi
 
-say "=== sequence start: p9-ab($P9ROLLS) -> p11-ab(1) -> p10-ab($P10ROLLS) on .$BOARD ==="
+say "=== sequence start: p9-ab($P9ROLLS) -> p11-ab(1) -> p12-ab(1) -> p10-ab($P10ROLLS) on .$BOARD ==="
 bash "$D/p9-ab.sh" "$P9ROLLS" "$BOARD" >> "$LOG" 2>&1
 say "p9-ab exit=$?"
 
@@ -32,6 +32,22 @@ if [ $ALIVE = 1 ]; then
   say "p11-ab exit=$?"
 else
   say "board .$BOARD NOT answering after p9 ladder — P11+P10 SKIPPED (needs board)"
+  say "=== sequence done ==="
+  exit 1
+fi
+
+# re-gate before P12 (PFIFO reset+refetch; lighter than P10) — ladder ends mid-reboot
+ALIVE=0; t=0
+while [ $t -lt 240 ]; do
+  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
+  sleep 15; t=$((t+15))
+done
+if [ $ALIVE = 1 ]; then
+  say "board .$BOARD alive — chaining p12-ab.sh 1 $BOARD"
+  bash "$D/p12-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
+  say "p12-ab exit=$?"
+else
+  say "board .$BOARD NOT answering after p11 ladder — P12+P10 SKIPPED (needs board)"
   say "=== sequence done ==="
   exit 1
 fi

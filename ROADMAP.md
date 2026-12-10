@@ -319,6 +319,24 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 (pulses = dmesg 'hevc-p11: FETCH pulse' count), per-arm mean.
                 bash -n clean, rc=3 lease abort + rc=1 bad-board verified.
                 Run on .104 return: `p11-ab.sh 1 104` (~12 min).**
+                **(k) [P12 BUILT+PINNED+LADDER READY 2026-12-10 tick 52]** rung25
+                esparser PFIFO reset+refetch ISOLATED as standalone one-shot at
+                parked pswd exhaustion (param `hevc_p12_pfifo`, 0=old park —
+                A/B-safe). NO SW_RESET3, no MCU halt, no parser re-init: the
+                tick-46 firmware-map hypothesis says the hot mpc window
+                0x6e8..0x701 IS the VLD shift-refill loop — MCU alive and
+                waiting for bits; if the PFIFO is starved (fl=0 while vififo
+                lvl>0) the reset + refetch [rd,wr) should unstick it without
+                rebooting the MCU. ko 372d1a4b (P9+P10+P11+P12 params, no BTF,
+                vermagic OK, pinned ~/hevc-unattended/ko/). Hook order
+                P11→P12→P10→park, each one-shot, each grants a fresh pswd
+                budget. Pre/post evidence lines (fl/pw/rd/lvl/pcst/mpc/intr/st;
+                post after msleep(20) so the async refetch has landed —
+                post fl>0 = PFIFO refilled). Ladder scripts/p12-ab.sh: arms
+                1/0, ORIGINAL stream, `resets=` counter + post fl= on RESULT
+                line, full gate discipline. ab-sequence.sh now chains
+                p9→p11→p12→p10 with alive-gates between each. Everything still
+                gated on the .104 physical power cycle.**
                 **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
                 (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
                 no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
@@ -1128,3 +1146,31 @@ from make line only).
   expires (~13:12) before the cycle, restart it first. Host-side queue: none pending —
   consider drafting the P12 candidate (PFIFO-reset + refetch at parked freeze WITHOUT the
   full SW_RESET3, rung25 recipe isolated) if .104 stays down.
+
+- 2026-12-10 tick 52 — .104 STILL DOWN (sshd connection-refused ~9h40m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h07/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 28 min) but HEVC-DROPPED per
+  tick 50 — untouched. Host-side step DONE: **P12 CODED, BUILT, PINNED, LADDERED**
+  (tick-51 candidate executed). codec_hevc_p12_pfifo_reset(): the proven rung25 esparser
+  PFIFO recipe (parser 0x00 BIT(15) pulse, 0x18/0x1c=0, 0x30=0xffff, 0x8c=rd,
+  esparser_refetch_region [rd, min(rd+128K,wr))) WITHOUT the SW_RESET3/MCU-halt/parser
+  re-init that P10 bundles — isolates the "parser read-side starved" half of the
+  recovery, per the tick-46 finding that the freeze is the VLD shift-refill loop with
+  the MCU alive. Param hevc_p12_pfifo (0644, default 0 = exact old park path — A/B-safe);
+  one-shot p12_n; hook sits between P11 and P10 at pswd exhaustion, grants fresh pswd
+  budget like its siblings. Pre/post evidence lines; post snapshot delayed msleep(20)
+  because refetch is async (post fl>0 = PFIFO actually refilled = mechanism proof even
+  if the decode still stalls). ko 372d1a4b1c633d4a35252ba1ce8a8261 pinned
+  (~/hevc-unattended/ko/372d1a4b-meson-vdec.ko; modinfo shows all P9-P12 params, no BTF,
+  vermagic 7.2.15-edge-meson64; P12 strings present). New scripts/p12-ab.sh (arms 1/0,
+  original stream, resets= + post-fl on RESULT, gate/md5/reboot discipline copied from
+  p11-ab.sh, bash -n clean); ab-sequence.sh chain extended p9→p11→p12→p10 with
+  alive-gates; post-cycle-check.sh pgrep guard covers p12-ab.sh. Repo scripts/ synced.
+  NEXT TICK: .104 answers -> watcher auto-runs the 4-ladder ab-sequence; if watcher
+  expired (~13:12) before the cycle, restart it first. Host-side queue: P12 static
+  review round 1 if the board stays down. **RESOLVED SAME TICK:** rung25's proven
+  refetch call site (line 3060) is INSIDE codec_hevc_decode_poll — provably the
+  same work context P12's hook runs from — and esparser_refetch_region takes no
+  sess->lock at either site (only esparser_queue/reverse do, esparser.c 449/522),
+  so P12 introduces no new race class. Worst case = another silent freeze ->
+  park -> watchdog, same containment as P11.
