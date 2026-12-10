@@ -145,6 +145,23 @@ Sources of truth (offline, on fatbird):
       +4 new in-window WAITs) — do NOT map blob_12 mpc values 1:1 onto a v0.4 roll.
       SCOPE LIMIT: branch-displacement model UNVERIFIED (ISA.md known pairs fail both
       conventions) — no CFG/loop analysis this step; resolving it = next deepening candidate.
+      → RESOLVED by R10 (tick 14): field was bits 18:6 not A[21:9]; anchors were right.
+- [x] **R10 — branch-displacement model (DONE 2026-12-10 tick 14 → docs/re-r10-branchmodel.md)**:
+      deepening (R1'-designated). Full-grid brute force (every bitfield x sign x base x scale,
+      scored over ALL 417 golden branch sites) pins a UNIQUE winner: **disp = bits 18:6,
+      13-bit signed, word units, target = pc + disp** (0 anomalies golden/blob_12/v0.4 =
+      417/405/448 sites; runner-up 16). Three independent runtime anchors pass: 0x3e7->0x273
+      (dispatch head, in-degree 28), 0x3fe->0x26 (WAIT), 0x771->0x771 SELF-POLL (= Dec-9
+      "branch-if-zero self"). ISA.md was right on width/sign, WRONG on position (claimed
+      A[21:9]) — tick 13's "both conventions fail" was that field-position error. dis3.py +
+      ISA.md + cfg_entries.txt corrected in amrisc-re (local repo, no remote). CFG first
+      fruits: live hot regions (idle 0x1ea, VLD 0x6e8-0x701, done 0xf2f-0xf33) have ZERO
+      branch in-degree ⇒ entered by WAIT-resume fall-through, not branches; static reach
+      from 0x0 = 391/3992 (indirect DEC_STATUS dispatch unmodeled = next offline step).
+      DEAD ENDS closed same tick: image-truncation theory + wrap-mod-4096 were artifacts
+      of a mid-analysis 11-bit field truncation, retracted — shipped images complete as
+      loaded. op30 condition-selector (B[8:6]) semantics OPEN. No new board hypothesis
+      (queue hygiene R5); H3 gains: v0.4 overflow region now exactly disassemblable.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -272,11 +289,31 @@ Sources of truth (offline, on fatbird):
   blob_12 cannot reach — parking at mpc≈0x10ac/0x10d6 = new stall class = overflow code
   executed; CMD_FETCH parse-echo sites relocated +63/+80 words (parse-side mpc drift expected);
   in-window WAIT sites re-laid-out (early +64 cluster, +4 new) — do NOT map blob_12 mpc 1:1.
+  R10 ADDENDUM (tick 14): branch model resolved → the 0x1000-0x10d6 overflow region can now be
+  exactly disassembled offline BEFORE the roll (predict which handlers it feeds, sharpen the
+  park-signature expectations); next offline tick candidate.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 21:39 (tick 14) — R10 DEEPENING executed (R1'-designated next step: resolve
+  the branch-displacement model) → docs/re-r10-branchmodel.md + scripts/mc_r10_branchmodel.py.
+  Full-grid brute force over all 417 golden branch sites pins UNIQUE model: disp = bits 18:6,
+  13-bit signed, word units, target = pc+disp — 0/417, 0/405, 0/448 anomalies across
+  golden/blob_12/v0.4 (runner-up 16). All three runtime anchors pass incl. the independent
+  0x771 self-poll. ROOT CAUSE of tick-13 confusion: ISA.md claimed field = A[21:9]; actual
+  bits 18:6 — width/sign were right. Mid-analysis 11-bit truncation briefly produced a
+  false "images truncated at 16KiB" theory (tail branches to 0x103b-0x127e) — retracted
+  within the tick once the 13-bit model decoded every site in-range; wrap-mod-4096 and
+  op30-unsigned variants tested and dead. CFG first fruits: 0x273 dispatch head in-degree
+  28; live hot regions (0x1ea idle, 0x6e8-0x701 VLD, 0xf2f-0xf33 done) have zero branch
+  in-degree ⇒ WAIT-resume entry; static reach from 0x0 only 391/3992 → indirect DEC_STATUS
+  dispatch is the next offline CFG step. amrisc-re repo fixed locally (dis3.py decode,
+  ISA.md branch+dispatch lines, cfg_entries.txt regenerated; no remote there). Board-log
+  mpc scan (1252 samples, max 0xf33) consistent. Queue: no new board hypothesis (R5 hygiene
+  — nothing forced); H3 note added (overflow region now exactly disassemblable). No board
+  state touched.
 - 2026-12-10 20:16 (tick 13) — R1' DEEPENING executed (H3-designated prereq "hot-loop diff,
   cheap do first"; checklist R0-R4/R8/R9 closed, R0b-3/H12 are board-loop items) →
   docs/re-r1p-hotloop.md + scripts/mc_r1p_hotloop.py. ISA re-verified top4==0 all 3 images
