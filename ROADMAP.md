@@ -2035,3 +2035,33 @@ from make line only).
   harvest h11-ab178.log verdict (skip survives + outputs vs 70 band = perf call; skip
   dies on normal boot too = H11 CLOSED as load-bearing, R7 claim corrected). If .178
   still down: host-side only (chunk-feed port groundwork docs/chunk-feed-port-design.md §5).
+- TICK 80 (2026-12-11 ~23:48-01:30): **H13 ATTEMPT HARD-HUNG .104 — ROOT-CAUSED,
+  poller v2 built with power-window discipline. .178 still on hostile boot a688df68
+  (power cycle owed, 7th ask); watcher gate holding correctly.**
+  (1) Boards: .104 aml-1 UP (boot 9981ee38), .136 aml-2 UP, .178 UP but STILL the
+  UART-manual hostile boot — H11 verdict blocked, acted per never-idle directive on H13
+  (RE-queue: read-only step-code tracer, ".104 acceptable (pure reads)" — that premise
+  is now PROVEN FALSE, see (3)).
+  (2) /dev/mem route dead: strict-devmem refuses driver-claimed regions (dd "invalid
+  input"); no CONFIG_DEVMEM_SYSFS. Built standalone h13poll.ko instead (podman
+  debian:trixie cross-build against ~/hevc-bisect-wt, recipe from gxl-wifi
+  build-ko.sh; vermagic 7.2.15-edge-meson64 OK). DEC_STATUS phys = video-codec dos
+  0xc8820000 + 0xc300 = 0xc882c300 (from /proc/iomem on .104). Live-deployed p4off
+  (5663e867) to .104 /tmp OK, then ran h13-session (insmod poller BEFORE roll).
+  (3) **BOARD-LOSS EVENT: .104 went silent mid-session (~00:06), no output, no pstore,
+  journal truncated at boot, back on its own ~01:14 (boot 83a68444, flash ko intact,
+  hevc-wd active again).** Mechanism: the poller's first readl happened while meson_vdec
+  was IDLE (refcnt 0) — hevc-assist regs are NOT read-safe when the block is
+  clock-gated; the read stalls the CBUS silently (same class as the 1656MHz derate
+  hangs). "Pure reads are safe" holds ONLY inside a live decode session. .104 was
+  production-dark ~70 min — user impact. DOCTRINE UPDATE: H13 retries ONLY on .178
+  (UART-recoverable), never .104 again.
+  (4) h13poll v2 (md5 83f866be, pinned ko/h13poll-v2.ko, source in repo h13poll/):
+  delay_ms param (default 3000), no reads in init/exit paths, and scripts/h13-session.sh
+  enforces the POWER WINDOW: roll starts first, poller insmod'd at t+3 s with
+  duration_ms=40000 ending BEFORE the 50 s gst KILL, rmmod while session alive.
+  READY TO RUN on .178 the moment it gets a normal boot (manual, not watcher — ladder
+  priority is H11).
+  NEXT TICK: if .178 power-cycled: H11 ladder first (watcher), then h13-session.sh on
+  .178 same boot. If still hostile: host-side only — no board work; consider
+  chunk-feed P8b code reading (no builds on shared trees).

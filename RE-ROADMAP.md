@@ -362,9 +362,14 @@ Sources of truth (offline, on fatbird):
   polling HEVC_ASSIST_SCRATCH_0 every ≤5 ms during a healthy p4off run on .178 (or .104 safe)
   captures nonzero bits 15:8 step-code values between host commands = free fine-grained mcu
   progress telemetry; expected observable: histogram of (st>>8)!=0 samples with timestamps
-  correlated to the event stream. If bits 15:8 stay 0 even at 5 ms polling, the write sites
+  correlated to the event stream.  If bits 15:8 stay 0 even at 5 ms polling, the write sites
   are all on never-taken paths (strengthens R11 §4) — also a useful negative. Board: .178
   preferred (crash-lottery already armed), .104 acceptable (pure reads).
+  **HAZARD CORRECTION (work tick 80): ".104 acceptable (pure reads)" IS FALSE for
+  idle-state reads — an h13poll readl while meson_vdec had no active session HARD-HUNG
+  the wall panel silently (no pstore, self-recovered after ~70 min). Assist regs are
+  read-safe ONLY inside a live decode session (block powered). v2 poller +
+  scripts/h13-session.sh enforce the power window; run ONLY on .178.**
   R12 STRENGTHENING (tick 16): step-code stores sit INSIDE the dispatch arms (blob_12
   0x68/0x73/0x78/0x7e/0xbf/0xcd/0xde/0xe6/0xea + dump-handler cluster) ⇒ the poll captures
   WHICH DISPATCH ARM was taken = router-level telemetry, not just service progress.
