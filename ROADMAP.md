@@ -695,3 +695,16 @@ from make line only).
   p9=1, watch PARKED-ACK fresh=rd lines + outputs vs 43; (2) if .104 still down and
   .136 still hostile: host-side only — consider asking user to re-assign a rouge spare
   (.127/.197 are spoken for) or pause ge2d on .136 for HEVC windows.
+- 2026-12-10 tick 34 — .104 STILL DOWN (ping OK, sshd connection-refused ~1h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED); .136 leased to GE2D until 08:30, untouched.
+  Host-side step DONE: **P9 return automation wired.** post-cycle-check.sh now honors
+  HEVC_KO (ko artifact selection passed to live-deploy) + HEVC_P9 (sets the 0644 runtime
+  param /sys/module/meson_vdec/parameters/hevc_p9_rd AFTER prep insmods — A/B needs no
+  redeploy, just echo 0/1). Return watcher RE-ARMED (pid 2966394, 12 h ceiling → ~13:22,
+  env HEVC_KO=5dd42fea-meson-vdec.ko + HEVC_P9=1, .watch-fired cleared): the instant the
+  user power-cycles, the board gets live-deploy P9 + p9_rd=1 + prep + run-one + VERDICT
+  automatically (~30 s detection). P9 ko md5 re-verified 5dd42fea7c0e19d6380e13bc052cb94b.
+  NEXT TICK: if .watch-fired → analyze P9=1 first run (fresh=rd acks, outputs vs 43),
+  then same-boot A/B rolls (p9=0 vs p9=1 via sysfs, no redeploy); if .104 still down and
+  .136 lease expired (after 08:30): P9 A/B can move to .136 IF ge2d loop stands down —
+  otherwise host-side idle-hold.
