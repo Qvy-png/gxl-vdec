@@ -50,8 +50,12 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       outputs=0+vdone>=100+dpb=0 (STORM); any other outputs=0 = BAD-LOTTERY ->
       same arm re-rolls after reboot; LOAD-FAIL breaks (deterministic); HUNG is
       a conclusive observation. Next board session yields a verdict in one pass.
-      TICK 65: zombie-shutdown ROOT CAUSE = orderly reboot after KILL-poisoned
-      meson_vdec teardown; ALL ladder reboot sites now `sync; reboot -f`.
+      - [x] TICK 65: zombie-shutdown ROOT CAUSE = orderly reboot after KILL-poisoned
+          meson_vdec teardown; ALL ladder reboot sites now `sync; reboot -f`.
+          TICK 66: H7 (RE-loop R3-G-A) IMPLEMENTED+BUILT+PINNED — nibble-4+st=05 at the
+          vendor-done gate = stale parse-ack, re-command decode (bounded 5) instead of
+          hollow done; ko h7-7bb9177f + scripts/h7-ab.sh, chained after p45 bisect in
+          ab-sequence.sh. Mechanistic storm story: P4 pending-takeover + level-scan arbiter.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1527,3 +1531,28 @@ from make line only).
   NEXT TICK: on EITHER board returning -> `bash ~/hevc-unattended/ab-sequence.sh 3 2 <104|178>`
   (forced reboots should now survive the KILL-teardown class). .104 AND .178 both await
   user power cycles.
+
+- TICK 66 (2026-12-10 ~16:15-16:35): .104 AND .178 STILL DOWN (no route — 2x PHYSICAL
+  POWER CYCLE STILL NEEDED; .136 alive, factory-only). No ladder running. Host-side step
+  DONE: **H7 IMPLEMENTED, BUILT, PINNED, LADDERED** (RE-loop R3-G-A hypothesis, top of
+  HYPOTHESIS QUEUE). (1) CODED in repo codec_hevc.c: param `hevc_h7_nib4` (default 0 =
+  exact current behavior — A/B-safe); helper codec_hevc_h7_rekick(): at EITHER vendor-done
+  gate (decode_pending 0x500 level-scan AND the v26 settle gate), a level with nibble==4
+  while DEC_STATUS still echoes 0x5 (HEVC_CODED_SLICE_SEGMENT_DAT) is a STALE parse-ack —
+  the 5-kick was never consumed — so instead of hollow vendor_done, re-command the decode
+  with the proven STARVE trio (MBOX0 doorbell + config_decode_size + DEC_STATUS=5 +
+  hevc_mcu_kick/MAIN_REQ), bounded 5 (h7_rekick, reset in vendor_done), exhaustion falls
+  back to the old done-route (worst case = current storm, merely delayed). Mechanism
+  grounds the regression: P4's parked STARVE takeover sets decode_pending with nibble
+  stuck at 4 -> poll consumes 0x504 as done -> vdone=195/dpb=0.
+  (2) BUILT in private CoW tree ~/hevc-bisect-wt (contested rouge worktree untouched),
+  BTF-stripped, vermagic 7.2.15-edge-meson64, all P4/P5/P8a/P9-P12+H7 params present
+  (modinfo), 'hevc-h7:' strings x2. PINNED ko/h7-7bb9177f-meson-vdec.ko md5
+  7bb9177f5ffa400785de0aa0cecdd682 + .md5 sidecar.
+  (3) LADDER scripts/h7-ab.sh: same-ko 2 arms base(h7=0, expect STORM = ladder proves it
+  reproduces the wall) / h7(h7=1, expect HEALTHY or clean stall), defaults p4=1 p5=1
+  p8a=100 = storm config; bad-lottery re-roll x3, reboot-per-roll (forced), md5 gates,
+  h7=/parked= counters; bash -n clean. ab-sequence.sh chained: p45 bisect -> h7-ab
+  (alive-gate rc<=1 between). post-cycle-check pgrep guard covers h7-ab.sh. Repo
+  scripts/ synced. NEXT TICK: board returns -> ab-sequence.sh 3 2 <104|178> runs bisect
+  + H7 in one pass; verdicts decide the fix (P4 gating and/or H7 nibble-4 rejection).

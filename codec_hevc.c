@@ -110,6 +110,13 @@ MODULE_PARM_DESC(hevc_p4_starve, "P4: STARVE recipe at parked HALT window (0=pla
 static int hevc_p5_nib6 = 1;
 module_param(hevc_p5_nib6, int, 0644);
 MODULE_PARM_DESC(hevc_p5_nib6, "P5: accept nibble-6 in parked gate (0=nibble-4 only)");
+/* H7 (RE-loop R3-G-A): reject the stale nibble-4 parse-ack at the
+ * vendor-done gate and re-command the decode instead. Default 0 =
+ * current behavior (A/B-safe).
+ */
+static int hevc_h7_nib4;
+module_param(hevc_h7_nib4, int, 0644);
+MODULE_PARM_DESC(hevc_h7_nib4, "H7: nibble-4+st=05 at vendor-done -> decode re-kick (max 5), not hollow done");
 
 /* P10: one-shot vendor hevc_recover()-style parser+MCU reset at parked
  * parse-silence exhaustion (vh265.c:7072). The vendor's own answer to a
@@ -409,6 +416,7 @@ struct codec_hevc {
 	u32 parked_gen;		/* ev_seq of last consumed parked ack */
 	u32 parked_rd;		/* P9: STREAM_RD at last consumed parked ack */
 	u32 p9_acks;		/* P9: acks accepted by the rd rule alone */
+	u32 h7_rekick;		/* H7: consecutive decode re-kicks on stale 0x504 */
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
 	u32 p10_n;		/* P10 vendor-style recoveries run (max 1) */
 	u32 p11_n;		/* P11 CMD_FETCH pulses run (max 1) */
@@ -2499,6 +2507,7 @@ static void codec_hevc_vendor_done(struct codec_hevc *hevc)
 	struct amvdec_core *core = hevc->sess->core;
 
 	hevc->decode_pending = false;
+	hevc->h7_rekick = 0;
 	hevc->poll_stable = 0;
 	if (!hevc_p8a_swait_ms) {
 		codec_hevc_parse_next_kick(hevc);
@@ -2510,6 +2519,46 @@ static void codec_hevc_vendor_done(struct codec_hevc *hevc)
 	dev_info(core->dev, "hevc-pol: P8a SWAIT arm ev=%u (%d ms)\n",
 		 hevc->ev_seq, hevc_p8a_swait_ms);
 	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
+}
+
+/* H7 (RE-loop R3-G-A): the vendor-done gate accepts any 0x5xy level,
+ * but nibble 4 means the MCU's last ACKed command was the parse — the
+ * decode 5-kick was never consumed and DEC_STATUS still echoes the
+ * host's 0x5 command. Treating that as done is the hollow
+ * vdone=195/dpb=0 storm class (storm logs: intr=504 st=05 x292;
+ * healthy runs: intr=500, 1:1 with outputs). Re-command the decode
+ * with the proven wake recipe (MBOX0 doorbell + watermark top-up +
+ * DEC_STATUS=5 + MAIN_REQ kick — same trio the decode-pending STARVE
+ * path uses). Bounded at 5; on exhaustion fall back to the old done
+ * route so worst case is the current behavior, merely delayed.
+ */
+static bool codec_hevc_h7_rekick(struct codec_hevc *hevc, u32 inq, u32 stq)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+	if (!hevc_h7_nib4 || (inq & 0x0f) != 4 ||
+	    stq != HEVC_CODED_SLICE_SEGMENT_DAT)
+		return false;
+	if (hevc->h7_rekick >= 5) {
+		hevc->h7_rekick = 0;
+		dev_info(core->dev, "hevc-h7: exhausted, old done-route\n");
+		return false;
+	}
+	hevc->h7_rekick++;
+	dev_info(core->dev,
+		 "hevc-h7: stale parse-ack intr=%03x st=%02x -> decode re-kick n=%u\n",
+		 inq, stq, hevc->h7_rekick);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	codec_hevc_config_decode_size(sess);
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_CODED_SLICE_SEGMENT_DAT);
+	hevc_mcu_kick(core);
+	hevc->kick_jiffies = jiffies;
+	hevc->kick_poll = hevc->poll_count;
+	hevc->poll_stable = 0;
+	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
+	return true;
 }
 
 static void codec_hevc_decode_poll(struct work_struct *w)
@@ -2578,6 +2627,11 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 
 		if ((inq & 0xff0) == 0x500) {
+			if (codec_hevc_h7_rekick(
+				    hevc, inq,
+				    amvdec_read_dos(core,
+						    HEVC_DEC_STATUS_REG)))
+				goto unlock;
 			dev_info(core->dev, "hevc-pol: vendor done intr=%03x st=%02x wf=%08x\n",
 		inq, amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
 		amvdec_read_dos(core, HEVC_WAIT_FLAG));
@@ -3389,6 +3443,10 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 	    (amvdec_read_dos(core, HEVC_MCPU_INTR_REQ) & 0xff0) == 0x500 &&
 	    time_after(jiffies, hevc->kick_jiffies +
 			       msecs_to_jiffies(30))) {
+		if (codec_hevc_h7_rekick(
+			    hevc,
+			    amvdec_read_dos(core, HEVC_MCPU_INTR_REQ), st))
+			goto unlock;
 		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x\n",
 			 st, plcu);
 		codec_hevc_vendor_done(hevc);

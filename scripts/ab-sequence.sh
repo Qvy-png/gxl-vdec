@@ -30,8 +30,16 @@ sleep 50
 if [ -f "$D/ko/p45-bisect-meson-vdec.ko" ] && [ -f "$D/ko/p45-bisect-meson-vdec.ko.md5" ]; then
   say "bisect ko present — running p45-ab.sh 1 $BOARD"
   bash "$D/p45-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
-  say "p45-ab exit=$?"
-  say "=== sequence done (bisect verdict in p45-ab.log) ==="
+  P45_RC=$?
+  say "p45-ab exit=$P45_RC"
+  if [ $P45_RC -le 1 ] && [ -f "$D/ko/h7-7bb9177f-meson-vdec.ko" ] && [ -f "$D/ko/h7-7bb9177f-meson-vdec.ko.md5" ]; then
+    say "board alive + h7 ko present — running h7-ab.sh 1 $BOARD"
+    bash "$D/h7-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
+    say "h7-ab exit=$?"
+  else
+    say "h7-ab skipped (p45 rc=$P45_RC board-lost, or h7 ko missing)"
+  fi
+  say "=== sequence done (bisect verdict in p45-ab.log, H7 verdict in h7-ab.log) ==="
   exit 0
 fi
 
