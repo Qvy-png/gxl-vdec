@@ -1906,3 +1906,36 @@ from make line only).
   NEXT TICK: .178 returns -> watcher auto-runs h11-ab 2 rolls/arm; harvest
   h11-ab178.log (AB lines + strb self-check). If .178 still down: host-side =
   RE-ROADMAP queue or chunk-feed port groundwork (docs/chunk-feed-port-design.md §5).
+
+- TICK 77 (2026-12-10 ~22:25): BOARD-BLOCKED TICK — **H11 STATIC REVIEW ROUND 1 — CLEAN,
+  no code change** (last review before the user spends a power cycle on it; same protocol
+  as P9 t36 / P10 t39 / P11 t57 / P12 t53). Boards: .104 ALIVE soak lab untouched
+  (aml-1, up 48m), .136 factory-only (aml-2), .178 DOWN (power cycle STILL OWED; durable
+  watcher pid 1319090 healthy 21min/10h, auto-runs h11-ab on return).
+  (1) GATE CORRECTNESS: both sites gated `hevc_vendor_mc && !hevc_h11_skip` —
+  fetch_rpm FIFO drain (codec_hevc.c:2042) and vendor-done strobe wait (3838); default
+  0 reduces EXACTLY to the current path (A/B-safe). The gated FIFO block sits BEFORE the
+  unconditional RPM DRAM read loop (2081-2085), so skip=1 still consumes the main RPM
+  block — only the provably-dead SCRATCH_F theater is removed.
+  (2) SEMANTICS OF THE SKIPPED ACK: skip=1 also drops `RPM_CMD_REG=0` writes (3845, 2067).
+  That is strictly SAFER: SCRATCH_F aliases LMEM_DUMP_ADR, so the current ack-write zeros
+  our LMEM dump address after the first event (tick-74 note); R7 fw scan proved the mcu
+  never writes SCRATCH_F (0 write sites both blobs), so nothing waits on the clear.
+  (3) CONTEXT SAFE: both blocks are bounded pure polls (50000-iter + codec_dead check /
+  2x3000-iter with misses>=2 break) — no locks, no sleeps; param read per event =>
+  sysfs retune between jobs works without reload (ladder fallback path validated).
+  (4) SELF-CHECK SOUND: 'hevc-strb:' emits only inside the gated block => strb=0 on the
+  skip arm, >0 baseline on h11=0 — catches a silently-ineffective param (tick-69 lesson);
+  ladder greps ('hevc-strb', 'hevc-rpmF') match ko strings(1) emit formats exactly.
+  (5) PROVENANCE: repo codec_hevc.c md5 37150013 == ~/hevc-bisect-wt copy byte-identical;
+  pinned ko md5 f473d04b == sidecar; modinfo exports ALL 6 params h11-ab.sh insmods
+  (vendor_mc/pswd_ms/p4_starve/p5_nib6/p8a_swait_ms/h11_skip); vermagic
+  7.2.15-edge-meson64 matches .178; NO BTF section (0 hits); ko mtime == commit 3513ab2
+  (H11 code swept into that commit — shared-repo, verified present + working tree clean);
+  stream gate md5 320bacb1 == testdata original; ladder bash -n clean.
+  VERDICT: h11-f473d04b CLEARED for the .178 run. Host-side queue: RE-ROADMAP R10
+  branch-model work is the hevc-re-loop's (untracked files present, not mine — left).
+  NEXT TICK: .178 answers -> harvest h11-ab178.log (verdict: h11=1 outputs meaningfully
+  > ~70 band AND strb=0 => dead spin was real cost, keep skip + re-tune settle; same =>
+  H11 dead for perf -> H12 v2 or chunk-feed port decision). If .178 still down: chunk-feed
+  port groundwork (docs/chunk-feed-port-design.md §5) or idle-hold.
