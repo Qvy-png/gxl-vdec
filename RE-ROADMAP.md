@@ -24,9 +24,15 @@ Sources of truth (offline, on fatbird):
       deploy .178, test `h265parse ! v4l2slh265dec` standard clip, PASS = outputs>0.
 - [x] **R0 (original scope)**: superseded by the two entries above + docs/re-chewitt-eval.md (full
       original task text preserved in git history at commit 5bace8f).
-- [ ] **R1 — mcu blob inventory**: catalog every HEVC-relevant mcu blob (size, load addr,
-      entry), disassemble with objdump (mips? the GXL vdec mcu is a MIPS little-endian core —
-      VERIFY the ISA first, do not assume), map section layout. Output: docs/re-mcu-blobs.md.
+- [x] **R1 — mcu blob inventory** (DONE 2026-12-10 tick 3 → docs/re-mcu-blobs.md): ISA
+      PROVEN AMRISC not MIPS (capstone garbage-rate 99.7-100% for MIPS/ARM/AArch64/RV32 vs
+      0 bad words + top4==0 invariant under AMRISC model; scripts/isa_check.py). All 20
+      mc_blobs identified via header decode (name string at code_offset−0x300 in
+      emmc_full_backup.img; carve offsets verified delta=0). HEVC family: blob_12=gxl_hevc,
+      blob_11=g12a_hevc, + mmu variants mapped; vendor container is 48KiB (seg0 GXL,
+      seg1 sc2_mmu, seg2 tl1_mmu — carved to fw/). v0.4 = new build (4025/4096 words differ
+      vs golden) sharing the skeleton (2× CMD_FETCH poll sites preserved) BUT its code
+      overflows 16KiB by 0x35c bytes → needs IMEM_DMA_COUNT raise (hw max 8192 words) — H3.
 - [ ] **R2 — register-write trace extraction**: statically find vdec register writes
       (physical base 0xc883_5000 family — see skill) inside the blob; build the
       write-sequence graph per state. Compare against vendor vh265.c state machine notes
@@ -51,9 +57,18 @@ Sources of truth (offline, on fatbird):
 - H2 (from R0 fw find): vendor mc v0.4 (fw/gxl_hevc_v0.4_2025.bin, 2025-08) behaves differently
   from blob_12 on our hevc_vendor_mc=1 path — testable sentence: swapping only the fw file on the
   current ko changes the event/output profile on .178 (outputs != 0-43 band, or different stall
-  class). Observable: hevc-ev count + park signature vs blob_12 baseline. Board: .178. HOLD until
-  R1' ISA-diff says v0.4 is IMEM-16KB-compatible (verify first 16KB is a loadable image, not a
-  container header — do NOT blind-load: wrong image = partial-frame poisoning per skill).
+  class). Observable: hevc-ev count + park signature vs blob_12 baseline. Board: .178. GATE
+  RESOLVED by R1 but REPLACED by H3: v0.4 first-16K IS a loadable AMRISC image (top4==0, HEVC
+  fingerprint) BUT code overflows 16KiB by 0x35c B — a plain file swap truncates mid-body
+  (poisoning risk); do NOT blind-swap, use H3 instead.
+- H3 (from R1, PRIORITY over H2): v0.4 becomes loadable and changes the parse-handoff stall
+  class when the IMEM DMA count is raised from 0x1000 to 0x1100 words (image = 0x10d6 words;
+  hw counter maxes at 8192 words / 32KiB physical IMEM) — testable sentence: ko variant that
+  reads image size and sets IMEM_DMA_COUNT=fw_words (capped 8192) + v0.4 fw on .178 yields a
+  different park signature or outputs>43 vs the blob_12 baseline. Observable: dmesg IMEM
+  readback count == fw word count, hevc-ev count, mpc/pcst park values at the wall. Board: .178
+  (crash-lottery; risky fw + reg change). Prereq: R1' hot-loop diff (below) to predict which
+  wait sites moved — cheap, do first.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
@@ -66,3 +81,11 @@ Sources of truth (offline, on fatbird):
   NEW v0.4 vendor blob extracted from video_ucode.bin → fw/); GXLX claim confirmed;
   handshake analysis + verdict MERGE-as-2nd-driver in docs/re-chewitt-eval.md; R0b + H1/H2
   queued. Not upstream (torvalds master has no amvdec dir).
+- 2026-12-10 13:50 (tick 3) — R1 executed → docs/re-mcu-blobs.md. ISA PROVEN AMRISC
+  (capstone: MIPS/ARM/AArch64/RV32 garbage 99.7-100%; AMRISC top4==0 invariant holds
+  4096/4096; scripts/isa_check.py). All 20 mc_blobs identified (header=name@code−0x300;
+  carve offsets verified delta=0 in emmc_full_backup.img): only blob_12=gxl_hevc +
+  blob_11=g12a_hevc are HEVC; vendor container 48KiB=seg0 GXL+sc2_mmu+tl1_mmu (carved
+  to fw/). v0.4: new build (4025/4096 words differ vs golden), same skeleton incl. both
+  CMD_FETCH poll sites, but code overflows 16KiB by 0x35c B → H2 gate resolved, H3
+  (IMEM_DMA_COUNT=0x1100 load) queued as priority board test for .178. R2 unblocked.
