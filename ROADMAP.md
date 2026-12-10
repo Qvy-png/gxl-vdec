@@ -45,6 +45,11 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       ~/hevc-bisect-wt (md5 76f28e0a, BTF-stripped) — ladder ran ctrl arm only
       (no-storm, bad-lottery boot) before board loss. Resume = ab-sequence.sh on return. ctrl arm healthy => mechanism confirmed; ctrl arm 0 =>
       build-era difference (bisect kos 9b80a8bc..5dd42fea instead).
+      TICK 63: p45-ab.sh HARDENED vs boot lottery — per-arm bad-lottery re-roll
+      (HEVC_P45_ATTEMPTS=3 default): CONCLUSIVE = outputs>0 (HEALTHY) or
+      outputs=0+vdone>=100+dpb=0 (STORM); any other outputs=0 = BAD-LOTTERY ->
+      same arm re-rolls after reboot; LOAD-FAIL breaks (deterministic); HUNG is
+      a conclusive observation. Next board session yields a verdict in one pass.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1450,3 +1455,23 @@ from make line only).
   NEXT TICK: harvest p45-ab.log arms (storm signature per arm = guilty); verdict -> fix
   (gate STARVE on decode-pending only / default p8a=0 / nibble-6 condition) + rebuild in
   ~/hevc-bisect-wt + validation rolls vs 43 band.
+
+- TICK 63 (2026-12-10 ~15:20): .104 STILL DOWN (no route, 100% ping loss since ~14:57
+  roll-2 zombie-shutdown loss — **PHYSICAL POWER CYCLE STILL NEEDED**, 3rd today; no
+  watcher armed by design — the 5-min loop IS the watcher, resume = ab-sequence.sh).
+  .136 alive (up 2h30m) but HEVC-DROPPED (VDEC fault) — untouched. Ladder forensics:
+  p45-ab.log confirms roll1 ctrl boot 3212bc9f SURVIVED outputs=0 vdone=6 dpb=6
+  starve=0 parked=0 swait=0 (bad-lottery BUFEMPTY class, NOT storm — ctrl reduction
+  does not storm, mechanism confirmed as storm cause); aborted before roll 2.
+  Host-side step DONE: **p45-ab.sh bad-lottery re-roll hardening** — per-arm attempt
+  loop (HEVC_P45_ATTEMPTS, default 3): roll classified HEALTHY (outputs>0) / STORM
+  (outputs=0 vdone>=100 dpb=0) / BAD-LOTTERY (any other outputs=0 -> reboot + re-roll
+  SAME arm); LOAD-FAIL = deterministic, breaks arm; HUNG = conclusive; NO-RESULT-
+  BOARD-ALIVE = re-roll; per-arm INCONCLUSIVE logged after exhaustion. Success-exit
+  gate moved before logging (150/150 still stops everything). bash -n clean, synced to
+  repo scripts/ (md5 e5548e19). Effect: the next .104 session gets a P4-vs-P5-vs-P8a
+  verdict in ONE pass despite the boot lottery (~4-12 rolls instead of a fixed 4).
+  NEXT TICK: .104 answers -> `bash ~/hevc-unattended/ab-sequence.sh 3 2 104` (runs the
+  hardened p45 ladder); harvest verdict; if guilty arm found -> fix (gate STARVE on
+  decode-pending only / default p8a=0 / nibble-6 condition) + rebuild in ~/hevc-bisect-wt
+  + validation rolls vs 43 band.

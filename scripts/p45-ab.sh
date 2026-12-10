@@ -13,6 +13,10 @@
 #   p5only  p4=0 p5=1 p8a=0  -> P5 alone
 #   p8aonly p4=0 p5=0 p8a=100 -> P8a alone
 # Usage: p45-ab.sh [rolls_per_arm] [board]   (default 1 roll/arm, board 104)
+# Bad-lottery re-roll (tick 63): a roll is CONCLUSIVE only if outputs>0 (healthy)
+# or the storm signature outputs=0 vdone>=100 dpb=0 (guilty). Any other
+# outputs=0 roll (BUFEMPTY early-abort class, tick-62 ctrl) is boot-lottery
+# noise -> the SAME arm re-rolls, up to HEVC_P45_ATTEMPTS (default 3) per pass.
 # Prereq: ko pinned at $DIR/ko/p45-bisect-meson-vdec.ko (+ .md5 sidecar).
 # Output per roll:
 #   AB roll=N arm=X boot=<bid> status=SURVIVED|LOAD-FAIL|HUNG|NO-RESULT-BOARD-ALIVE
@@ -61,15 +65,18 @@ log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
 wait_board() { local t=0 lim=${1:-300}; while [ $t -lt $lim ]; do timeout 15 $SSH $BOARD true 2>/dev/null && return 0; sleep 10; t=$((t+10)); done; return 1; }
 
 N_ARM=${1:-1}
+MAX_ATT=${HEVC_P45_ATTEMPTS:-3}
 ARMS=("ctrl hevc_p4_starve=0 hevc_p5_nib6=0 hevc_p8a_swait_ms=0"
       "p4only hevc_p4_starve=1 hevc_p5_nib6=0 hevc_p8a_swait_ms=0"
       "p5only hevc_p4_starve=0 hevc_p5_nib6=1 hevc_p8a_swait_ms=0"
       "p8aonly hevc_p4_starve=0 hevc_p5_nib6=0 hevc_p8a_swait_ms=100")
-log "=== p45-ab start board=$BOARD_ID rolls_per_arm=$N_ARM ko=$KO md5=$KO_MD5 ==="
+log "=== p45-ab start board=$BOARD_ID rolls_per_arm=$N_ARM max_attempts=$MAX_ATT ko=$KO md5=$KO_MD5 ==="
 ROLL=1
 for REP in $(seq 1 "$N_ARM"); do
 for A in "${ARMS[@]}"; do
   set -- $A; ARM=$1; shift; PARAMS="$*"
+  for ATT in $(seq 1 "$MAX_ATT"); do
+  VERDICT=""
   if ! wait_board 300; then
     log "roll $ROLL ($ARM): board unreachable 300s — BOARD LOST, stop (power cycle?)"
     echo "ABORT board-lost before roll $ROLL ($ARM)" >> "$LOG"
@@ -81,30 +88,45 @@ for A in "${ARMS[@]}"; do
   timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-load-p45.sh" 2>/dev/null
   LOAD=$(timeout 60 $SSH $BOARD "$SUDO bash /tmp/hevc-load-p45.sh '$PARAMS' $KO_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
   if ! echo "$LOAD" | grep -q 'LOAD: OK'; then
-    log "AB roll=$ROLL arm=$ARM boot=$BID status=LOAD-FAIL :: ${LOAD:-<empty>}"
-  else
-    RES=$(timeout 200 $SSH $BOARD "$SUDO bash $STAGE/run-one.sh p45ab$ROLL" 2>/dev/null | grep '^RESULT' | tr -d '\r')
-    if [ -z "$RES" ]; then
-      if timeout 15 $SSH $BOARD true 2>/dev/null; then
-        log "AB roll=$ROLL arm=$ARM boot=$BID status=NO-RESULT-BOARD-ALIVE (check run-one log)"
-      else
-        log "AB roll=$ROLL arm=$ARM boot=$BID status=HUNG — waiting for watchdog recovery"
-        wait_board 240 || { log "roll $ROLL: board LOST after hang — abort"; exit 2; }
-      fi
-    else
-      OUT=$(echo "$RES" | grep -o 'outputs=[0-9]*' | cut -d= -f2); OUT=${OUT:-0}
-      DPB=$(echo "$RES" | grep -o 'dpb=[0-9]*' | cut -d= -f2); DPB=${DPB:-?}
-      ST=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'STARVE recipe'" 2>/dev/null | tr -d '\r'); ST=${ST:-?}
-      PK=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'PARKED-ACK'" 2>/dev/null | tr -d '\r'); PK=${PK:-?}
-      SW=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'P8a FALLBACK'" 2>/dev/null | tr -d '\r'); SW=${SW:-?}
-      log "AB roll=$ROLL arm=$ARM boot=$BID status=SURVIVED outputs=$OUT dpb=$DPB starve=$ST parked=$PK swait=$SW"
-      log "   $RES"
-      if [ "$OUT" -ge 150 ]; then log "SUCCESS: 150/150 on roll $ROLL (arm=$ARM) — stopping"; exit 0; fi
-    fi
+    log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=LOAD-FAIL :: ${LOAD:-<empty>}"
+    break   # deterministic failure (md5/BTF/gate) — re-rolling same boot class won't help
   fi
+  RES=$(timeout 200 $SSH $BOARD "$SUDO bash $STAGE/run-one.sh p45ab$ROLL" 2>/dev/null | grep '^RESULT' | tr -d '\r')
+  if [ -z "$RES" ]; then
+    if timeout 15 $SSH $BOARD true 2>/dev/null; then
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=NO-RESULT-BOARD-ALIVE (harness glitch — re-roll)"
+    else
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=HUNG — CONCLUSIVE observation, waiting for watchdog recovery"
+      VERDICT=hung
+      wait_board 240 || { log "roll $ROLL: board LOST after hang — abort"; exit 2; }
+    fi
+  else
+    OUT=$(echo "$RES" | grep -o 'outputs=[0-9]*' | cut -d= -f2); OUT=${OUT:-0}
+    VD=$(echo "$RES" | grep -o 'vdone=[0-9]*' | cut -d= -f2); VD=${VD:-0}
+    DPB=$(echo "$RES" | grep -o 'dpb=[0-9]*' | cut -d= -f2); DPB=${DPB:-?}
+    ST=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'STARVE recipe'" 2>/dev/null | tr -d '\r'); ST=${ST:-?}
+    PK=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'PARKED-ACK'" 2>/dev/null | tr -d '\r'); PK=${PK:-?}
+    SW=$(timeout 20 $SSH $BOARD "$SUDO dmesg | grep -c 'P8a FALLBACK'" 2>/dev/null | tr -d '\r'); SW=${SW:-?}
+    if [ "$OUT" -ge 150 ]; then
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=SURVIVED outputs=$OUT — SUCCESS 150/150, stopping"
+      exit 0
+    elif [ "$OUT" -gt 0 ]; then
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=SURVIVED outputs=$OUT dpb=$DPB starve=$ST parked=$PK swait=$SW verdict=HEALTHY"
+      VERDICT=healthy
+    elif [ "$VD" -ge 100 ] && [ "$DPB" = "0" ]; then
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=SURVIVED outputs=$OUT vdone=$VD dpb=$DPB starve=$ST parked=$PK swait=$SW verdict=STORM"
+      VERDICT=storm
+    else
+      log "AB roll=$ROLL arm=$ARM att=$ATT boot=$BID status=SURVIVED outputs=$OUT vdone=$VD dpb=$DPB starve=$ST parked=$PK swait=$SW verdict=BAD-LOTTERY (re-roll same arm)"
+    fi
+    log "   $RES"
+  fi
+  [ -n "$VERDICT" ] && break
   timeout 30 $SSH $BOARD "$SUDO reboot" 2>/dev/null
   sleep 50
   ROLL=$((ROLL + 1))
+  done
+  [ -z "$VERDICT" ] && log "arm=$ARM INCONCLUSIVE after $MAX_ATT attempts (boot lottery)"
 done
 done
 log "=== p45-ab done: $((ROLL-1)) rolls ==="
