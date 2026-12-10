@@ -67,14 +67,14 @@ echo "LOAD: OK p10=$(cat /sys/module/meson_vdec/parameters/hevc_p10_recover) p4=
 dmesg -C
 timeout -s KILL 45 gst-launch-1.0 -q filesrc location=/tmp/hevc_idr30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false > /tmp/h12-gst.log 2>&1
 RC=$?
-OUT=$(grep -c 'Buffer .* done, ts' /tmp/h12-gst.log); OUT=${OUT:-0}
+OUT=$(dmesg | grep -c 'done, ts'); OUT=${OUT:-0}
 VD=$(dmesg | grep -c 'vendor done'); VD=${VD:-0}
 DPB=$(dmesg | grep -c 'frame created'); DPB=${DPB:-0}
 REC=$(dmesg | grep -c 'hevc-p10: RECOVER'); REC=${REC:-0}
 DON=$(dmesg | grep -c 'hevc-p10: recovery done'); DON=${DON:-0}
 PCST=$(dmesg | grep -o 'pcst=[0-9a-f]*' | tail -1)
 echo "RESULT rc=$RC outputs=$OUT vdone=$VD dpb=$DPB recover=$REC done=$DON ${PCST:-pcst=none}"
-dmesg | grep 'hevc-p10' | tail -12
+dmesg | grep -E 'hevc-p10|hevc-pswd|hevc-strb|PARKED-ACK|search timeout|NOREF|BUFEMPTY|pcst=' | tail -25
 EOF
 
 log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
@@ -114,6 +114,7 @@ for i in $(seq 1 "$N_ARM"); do
       PCST=$(echo "$RES" | grep -o 'pcst=[0-9a-f]*' | tail -1)
       log "AB roll=$ROLL p10=$P10 boot=$BID status=SURVIVED $RES"
       echo "   $PCST" >> "$LOG"
+      echo "$RUN" | grep -E 'LOAD:|hevc-p10|hevc-pswd|hevc-strb|PARKED-ACK|search timeout|NOREF|BUFEMPTY' | tail -20 | sed 's/^/   /' >> "$LOG"
       if [ "$OUT" -ge 150 ]; then log "SUCCESS 150/150 on p10=$P10 — stopping"; exit 0; fi
     fi
     # reboot-per-roll (forced — zombie-shutdown discipline, tick-65)

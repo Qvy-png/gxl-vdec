@@ -1807,3 +1807,37 @@ from make line only).
   alive -> prevention follow-up; done but pcst same / outputs same => P10 dead -> chunk-feed
   port). If .178 stays down: build the H11 ko (dedicated, careful) OR idle-hold. Do NOT
   sample .136 decode (VDEC fault); do NOT run H12's SW_RESET3 rung on .104 (soak lab).
+
+- TICK 74 CONT (2026-12-10 ~20:55): **.178 RETURNED MID-TICK (~20:35, user power cycle) —
+  WATCHER AUTO-FIRED H12 (zero-touch chain VALIDATED end-to-end) — RESULT INCONCLUSIVE —
+  OUTPUTS-COUNTER HARNESS BUG FOUND+FIXED — .178 LOST AGAIN on per-roll reboot.**
+  (1) The tick-73 watcher (pid 1051449) detected .178 ALIVE at 20:35:15 and auto-ran
+  h12-ab.sh 2 178 — the zero-touch design WORKED (md5 gates passed, dyndbg armed, both rolls
+  SURVIVED, no hang). (2) H12 rolls (h12-ab178.log): roll1 p10=1 boot 689142fe and roll2
+  p10=0 boot ea0670d9 BOTH `rc=137 outputs=0 vdone=59 dpb=59 recover=0 done=0
+  pcst=fc000000`; roll3 board-unreachable 300s -> ABORT board-lost. (3) **VERDICT:
+  INCONCLUSIVE — P10 recovery NEVER FIRED (recover=0 done=0 on the p10=1 arm).** The runs
+  stalled at pcst=fc000000 — the nibble-6 idle-poll class (ROADMAP tick-27: MCU alive, rd
+  advanced, awaiting a decode cmd), NOT the a41f03e0 parser-core freeze P10/hevc_recover
+  targets — after ~59 real frames, and were KILLed at the 45s budget before reaching the
+  a41f03e0 parked-wall + pswd-exhaustion state that arms the P11->P12->P10 hook ladder.
+  So H12's hypothesis was NOT cleanly exercised. (4) **HARNESS BUG FOUND+FIXED: the h12
+  `outputs` counter grepped `'Buffer .* done, ts'` from the GST LOG — but that string is a
+  KERNEL dev_dbg (vdec_helpers.c:324) which only ever lands in dmesg, so outputs read 0 on
+  every roll regardless of decode.** The proven run-one.sh counts it from dmesg
+  (`dmesg>log; grep -c 'done, ts'`) — that is how p4off got 70. Fixed h12-ab.sh line 70 to
+  `OUT=$(dmesg | grep -c 'done, ts')`; the REAL decode count was ~59 (consistent with the
+  dmesg-sourced dpb=59/vdone=59, which are dev_info and were always correct). Also broadened
+  the per-roll dmesg capture (hevc-pswd/strb/PARKED-ACK/search-timeout/NOREF/BUFEMPTY/pcst)
+  + host-side logging of those lines so the NEXT run is diagnosable. bash -n clean, synced
+  to repo scripts/ (md5 f9217a2c). (5) **.178 lost on the post-roll `reboot -f` (warm-reboot
+  loss class, 4th time) — PHYSICAL POWER CYCLE NEEDED again.** (6) **DESIGN TENSION FLAGGED:
+  .178's warm-reboot unreliability fights the reboot-per-roll ladder discipline — the ladder
+  got 2 rolls then lost the board. Next .178 H12 run should switch to rolls-per-boot
+  (rmmod/insmod between arms, tick-70 p45-bisect model) to stop burning power cycles, OR run
+  supervised.** Watcher NOT re-armed this tick (current reboot-per-roll design would likely
+  re-loss .178); next tick to fix the reboot discipline first, then re-arm.
+  NEXT TICK: .178 power cycle still needed. On return: re-run H12 with the FIXED ladder,
+  rolls-per-boot (no per-roll reboot) to capture the full dmesg + diagnose the early
+  fc000000 stall (why idr30 stalls at ~59 before the a41f03e0 wall P10 targets); THEN decide
+  P10-alive vs chunk-feed-port. Do NOT sample .136; do NOT run SW_RESET3 on .104.
