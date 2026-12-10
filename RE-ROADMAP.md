@@ -43,10 +43,14 @@ Sources of truth (offline, on fatbird):
       poll sites — skill claim corrected, F4); 0xc500-0xc7fc/0xca00 windows are
       mcu-private, undefined in every vendor header — stop register-poking them (F5);
       CPU_TRACE hooks live in shipping fw (F7). R3 unblocked.
-- [ ] **R3 — vdone-without-output hypothesis**: what mcu state emits vdone but never
-      triggers pic output (our exact symptom)? Enumerate candidate gates (dpb init?
-      stream-info parse flag? SPS/PPS arrival signal?) from R2 graph. Publish top 3 as
-      HYPOTHESIS QUEUE entries.
+- [x] **R3 — vdone-without-output hypothesis** (DONE 2026-12-10 tick 5 → docs/re-r3-vdone-gates.md):
+      ANSWER: no mcu state does — vdone is our HOST arbiter accepting the INTR_REQ 0x5xy
+      LEVEL. Storm logs = `intr=504 st=05` ×292 (stale parse-ack, 5-kick never consumed)
+      vs healthy `intr=500 st=05` ×159 (1:1 with DPB+outputs on record boot). Second gate:
+      fw seg 0xc92 PROVES mcu stages DEC_STATUS echo 0xe (NAL_DECODE_DONE, +0xc/0xd/0xf)
+      which vendor vh265.c:7441-7510 routes to pic_done but our ISR coerces to parse path.
+      H4 mechanism REFUTED (vendor never programs MPRED_INT_EN either — CTRL1 bit24 is in
+      the dead clk-forced-on knob). Gates published as H7/H8/H9. R4 pre-answered at §6.
 - [ ] **R4 — feed-path diff**: vendor decoder_common.ko mcu feed loop vs our mainline
       feed (lvl=12B stall on .136, full feed on .104): diff the handshake sequence
       (WAIT_FLAG/INT_CONTROL usage) — the P6 instrumentation already collected live data
@@ -55,12 +59,37 @@ Sources of truth (offline, on fatbird):
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
+- H7 (from R3-G-A, TOP PRIORITY — cheap ko-only host fix): the vendor-done poll arbiter
+  (codec_hevc.c:2586, `(inq & 0xff0) == 0x500`) consumes the persistent INTR_REQ=0x504
+  parse-ack level as a decode completion whenever decode_pending is set, which is exactly
+  the hollow vdone=195/dpb=0 storm class (storm logs: intr=504 ×292; healthy: intr=500,
+  1:1 with outputs) — testable sentence: ko variant requiring `(inq & 0x0f) != 4` at the
+  vendor-done gate, and on nibble==4 + st==5 instead ringing MBOX0 doorbell + re-writing
+  DEC_STATUS=5+MAIN_REQ (bounded 5 retries), turns p9-class storm rolls into either
+  outputs>0 or a clean diagnosable stall (vdone <= real decode count) on .178.
+  Observable: RESULT verdict line + `vendor done intr=` nibble distribution in dmesg
+  (expect zero nibble-4 dones). Board: .178 (live /tmp ko deploy per doctrine).
+- H8 (from R3-G-C): the mcu emits DEC_STATUS echo 0xe (NAL_DECODE_DONE; staged via
+  LI+DMEM at fw seg 0xc92, proven) which our ISR/PARKED-ACK paths coerce into the parse
+  path (codec_hevc.c:3647 maps all st<=0x27 except 4/5/8 to parse-done) — testable
+  sentence: a trace-only ko variant logging the raw stq/dec_status nibble histogram at
+  ISR entry + parked gate during a p9-class run on .178 shows 0xa/0xe values present at
+  the wall; if confirmed, route 0xa/0xe to codec_hevc_vendor_done bookkeeping instead.
+  Observable: histogram lines; no behavior change in step 1 (pure observation). Board: .178.
+- H9 (from R3-G-B, REPLACES H4 premise): with MPRED_INT_EN proven unprogrammed by BOTH
+  vendor host and mcu (R3 §4), the mcu's MPRED/SAO INT_STATUS polls read raw status —
+  testable sentence: read-only tracer on .178 samples MPRED_INT_STATUS (0xc810) +
+  SAO_INT_STATUS every 5 ms during a run; expected observable: done-bits SET while the
+  mcu parks (poll satisfiable ⇒ gate is elsewhere, i.e. H7/H8 class) vs never-set ⇒
+  MPRED never ran ⇒ upstream 5-kick consumption gap (also H7). Board: .178 (reads only).
 - H4 (from R2-F3/R3-gate2, PRIORITY for the vdone=195/outputs=0 wall): the mcu's decode-done
   poll segment (0x16e: MPRED_INT_STATUS) can never be satisfied because mainline meson-vdec
   never programs HEVC_MPRED_INT_EN (0xc80c) — testable sentence: on .178 at the wall, tracer
   module reads MPRED_INT_STATUS + MPRED_INT_EN (0xc810/0xc80c) every 5 ms during a run;
   expected observable: INT_EN==0 while INT_STATUS shows done-bits set-and-stuck (or never set
   while mpc parks in the 0x16e poll window). Board: .178 (read-only tracer, safe).
+  SUPERSEDED by H9 (R3 §4: INT_EN==0 is vendor-normal, premise refuted; keep the read,
+  drop the "gap" expectation).
 - H5 (from R2-F4): the mcu's LMEM_DMA busy polls (9 segments) spin on a transfer the host
   never programmed — testable sentence: reading HEVC_LMEM_DMA_CTRL/ADR/COUNT (0xcd40/44/48)
   at the park on .178 shows COUNT==0 or a stuck busy bit; observable: those three values +
@@ -117,3 +146,13 @@ Sources of truth (offline, on fatbird):
   repositioning, F3 decode/SAO-done are polled segments, F4 GXL HAS LMEM_DMA (skill
   corrected), F5 0xc500-7fc/0xca00 = mcu-private (stop poking), F7 CPU_TRACE hooks live.
   H4/H5/H6 queued for .178 (MPRED_INT_EN gap, LMEM_DMA busy, version-kick alias). R3 unblocked.
+- 2026-12-10 15:23 (tick 5) — R3 executed → docs/re-r3-vdone-gates.md + scripts/mc_r3_gates.py.
+  Wall answer: vdone is HOST-side (poll arbiter level-scan), not an mcu state; log-mining gives
+  the discriminator — storm = `intr=504 st=05` ×292 (stale parse-ack, 5-kick unconsumed),
+  healthy = `intr=500 st=05` ×159 1:1 with DPB/outputs. FW proof: seg 0xc92 stages DEC_STATUS
+  echo 0xe NAL_DECODE_DONE (LI+DMEM→SCRATCH_0), vendor routes 0xa/0xe to pic_done
+  (vh265.c:7441-7510), our ISR coerces to parse path. H4 premise REFUTED (vendor never
+  programs MPRED_INT_EN — CTRL1 bit24 is the dead clk-knob). H7 (nibble-4 arbiter fix,
+  TOP PRIORITY, ko-only)/H8 (0xa/0xe routing trace)/H9 (raw-status poll readback) queued
+  for .178. R4 pre-answered (§6): feed-path delta = completion-consumption context, not
+  WAIT_FLAG/INT_CONTROL.
