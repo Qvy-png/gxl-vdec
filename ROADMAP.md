@@ -258,6 +258,15 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 mid-run (poll ENOENT) then REBOOTED the board mid-roll
                 (910cbbd1). DECISION NEEDED: give HEVC a quiet board or
                 serialize with ge2d loop before further .136 sampling.
+                **A/B LADDER READY (tick 35): scripts/p9-ab.sh — 6 rolls
+                (3x p9=1, 3x p9=0 alternating), reboot-per-roll, re-stages
+                ko 5dd42fea to /tmp every boot (md5-gated), insmods with
+                hevc_vendor_mc=1 hevc_pswd_ms=100 + hevc_p9_rd=$arm, emits
+                `AB roll=N p9=X boot= status=SURVIVED|LOAD-FAIL|HUNG outputs=
+                parked= fresh=` lines (fresh= counts rd-only acks = the P9
+                discriminator; p9=0 arm must show fresh=0) + per-arm mean.
+                Auto-chained at the end of post-cycle-check.sh when the
+                watcher's first run produced a RESULT.**
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -708,3 +717,19 @@ from make line only).
   then same-boot A/B rolls (p9=0 vs p9=1 via sysfs, no redeploy); if .104 still down and
   .136 lease expired (after 08:30): P9 A/B can move to .136 IF ge2d loop stands down —
   otherwise host-side idle-hold.
+- 2026-12-10 tick 35 — .104 STILL DOWN (ping OK, sshd connection-refused ~2h10m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED, watcher pid 2966394 healthy 35min/12h);
+  .136 lease active until 08:30, untouched. Host-side step DONE: **P9 A/B ladder built +
+  wired for zero-touch execution.** New ~/hevc-unattended/p9-ab.sh (also repo scripts/):
+  6 rolls alternating p9=1/p9=0, reboot-per-roll discipline, re-stages ko 5dd42fea to
+  /tmp every boot (md5-gated both ends), board-side loader refuses without hevc-wd/gst
+  clean/md5 match, insmod with vendor params + hevc_p9_rd arm switch, RESULT +
+  PARKED-ACK/fresh=rd counts per roll, SURVIVED/LOAD-FAIL/HUNG classification (never
+  empty=hang), early stop on 150 or board-lost, per-arm mean aggregate. Verified the
+  discriminator against the ko: PARKED-ACK line prints fresh=gen|rd|gen+rd — grep
+  '\''fresh=rd'\'' counts ONLY the rd-only acks (P9-new-rule fires); p9=0 arm must show
+  fresh=0 (by_rd requires hevc_p9_rd!=0 — built-in sanity check). post-cycle-check.sh
+  now auto-chains the ladder after the watcher'\''s first healthy run: user power cycle ->
+  full A/B (~25 min) lands in p9-ab.log with no tick needed. bash -n both. NEXT TICK:
+  if .watch-fired -> analyze p9-ab.log (fresh=rd acks + outputs per arm vs 43 record);
+  else if .104 still down after 08:30 -> P9 A/B decision on .136 (needs ge2d stand-down).
