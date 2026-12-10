@@ -346,6 +346,17 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 totals. Lease guard + board profiles identical to p9-ab.sh. bash -n
                 clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
                 `p10-ab.sh 2 104` (~20 min).**
+- [ ] **D — Fleet clock policy on .104 (cpu-boost derate)** — WIRED host-side 2026-12-10
+      tick 55: .104 was the last fleet board un-derated (half-hung when the fleet derate
+      ran). Wired into post-cycle-check.sh: on board return the watcher-run now scp's
+      skill derate-board.sh + wrap-derate.sh to /tmp and applies the DTB patch
+      (idempotent, .pre-derate.bak kept) BEFORE live-deploy — all ladder rolls boot
+      SCP-safe 1200 MHz (DTB takes effect from the first ladder reboot; the pcc health
+      run may still be 1632). Board application still gated on the .104 power
+      cycle — verify the DERATE: line in the post-cycle log shows DISABLED/PATCH-DONE.
+      NOTE for result analysis: 43/150 record was measured at
+      1632 — post-derate lottery bands may shift; re-baseline if outputs regress to
+      pre-derate classes at good boots.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
@@ -1212,3 +1223,4 @@ from make line only).
   podman build path). Host-side queue remains EMPTY — everything board-gated.
   NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9->P11->P12->P10); if watcher
   expired (~13:12) before the cycle, restart it first, then same.
+- 2026-12-10 tick 55 — .104 STILL DOWN (~11h sshd-refused; power cycle still needed, return-watch alive until ~13:22). .136 up but HEVC-dropped (ge2d board) — untouched. Host-side step: fleet clock policy item D — wired .104 cpu-boost derate into post-cycle-check.sh (skill derate-board.sh + new wrap-derate.sh staged to /tmp, applied before live-deploy; idempotent, dtc auto-install guard). All ladder rolls will boot SCP-safe 1200MHz; flagged that the 43/150 record was measured at 1632 so post-derate lottery bands need re-baseline awareness. bash -n clean on both scripts. NEXT: board-gated (P9->P11->P12->P10 ladders auto-chain on return).
