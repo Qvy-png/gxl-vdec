@@ -22,6 +22,21 @@ echo "BOOT: $(timeout 15 $SSH $BOARD 'hostname; uptime -p; cut -c1-8 /proc/sys/k
 echo "PREVBOOT: $(timeout 20 $SSH $BOARD "echo q | sudo -S -p '' journalctl -b -1 -n 6 --no-pager 2>/dev/null | tr '\n' '|'" 2>/dev/null)"
 KO_MD5=$(timeout 15 $SSH $BOARD 'md5sum /lib/modules/$(uname -r)/staging/meson-vdec.ko 2>/dev/null || md5sum /lib/modules/$(uname -r)/kernel/drivers/staging/media/meson/vdec/meson-vdec.ko 2>/dev/null' | awk '{print $1}')
 echo "FLASH_KO_MD5=${KO_MD5:-MISSING} (informational — live-deploy overrides, flash untouched)"
+# Fleet clock policy 2026-12-10: ALL S905W boards SCP-safe 1200MHz. .104's derate was
+# pending (board half-hung when the fleet derate ran). Apply now — idempotent; the DTB
+# patch takes effect from the NEXT boot, and every ladder reboots per roll, so all A/B
+# rolls run derated. The pcc health run may still be at 1632 — acceptable.
+scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q \
+  /home/qvy/.hermes/skills/amlogic-tvbox-bringup/scripts/derate-board.sh \
+  /home/qvy/hevc-unattended/wrap-derate.sh qvy@192.168.1.104:/tmp/ 2>/dev/null
+DER=$(bsudo /tmp/wrap-derate.sh)
+echo "DERATE: $(echo "$DER" | tr '\n' ' ')"
+# Tick-58 gate: never chain warm-reboot ladders while the board may boot at 1632
+# (rouge-c proved 1632 warm reboots can hard-hang). Derate must CONFIRM a boost-node
+# DTB patched or already-disabled before any ladder spends rolls.
+DERATE_OK=0
+echo "$DER" | grep -qE 'DISABLED:|already-disabled:' && DERATE_OK=1
+[ "$DERATE_OK" = 1 ] || echo "DERATE-UNCONFIRMED: ladder chain SKIPPED (1632 warm-reboot hazard)"
 # New rule: test the ko LIVE from /tmp regardless of what the flash modules dir holds
 # (tick-5 install may have been truncated by the reboot race).
 # HEVC_KO env selects the artifact (tick 34: P9 = 5dd42fea); default = pinned 9b80a8bc.
@@ -57,7 +72,7 @@ echo "VERDICT outputs=$OUT parked=$PARKED rescue=$RESCUE -> $V"
 # gated on the board still answering) so one power cycle yields both verdicts.
 # Ladders re-stage their kos every boot, stop on 150 or board-lost. Only chain
 # if the first run produced a RESULT (board proven alive) and no ladder runs.
-if echo "$RES" | grep -q '^RESULT' && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|p11-ab\.sh|p12-ab\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
+if echo "$RES" | grep -q '^RESULT' && [ "$DERATE_OK" = 1 ] && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|p11-ab\.sh|p12-ab\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
   nohup setsid /home/qvy/hevc-unattended/ab-sequence.sh 3 2 104 >/dev/null 2>&1 &
   echo "ABSEQ: chained ab-sequence.sh 3 2 (log: ~/hevc-unattended/ab-sequence.log)"
 fi

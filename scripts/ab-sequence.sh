@@ -16,6 +16,15 @@ SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
 if [ "$BOARD" = 136 ]; then SSH="ssh -o ConnectTimeout=6 root@192.168.1.136"; fi
 
 say "=== sequence start: p9-ab($P9ROLLS) -> p11-ab(1) -> p12-ab(1) -> p10-ab($P10ROLLS) on .$BOARD ==="
+# Tick-58: pre-reboot so roll 1 starts on a CLEAN boot. Chained right after
+# post-cycle-check's pcc1 run, whose live-deployed module + KILL-teardown zombie
+# made roll-1 rmmod fail (EBUSY) -> insmod "File exists" -> LOAD-FAIL (boot 2631d6d7).
+# Also lands the derate DTB patch (takes effect from first reboot after patching).
+REB="echo q | sudo -S -p '' reboot"
+[ "$BOARD" = 136 ] && REB="reboot"
+timeout 30 $SSH "$REB" 2>/dev/null
+say "pre-roll1 reboot issued (clean boot + derate takes effect)"
+sleep 50
 bash "$D/p9-ab.sh" "$P9ROLLS" "$BOARD" >> "$LOG" 2>&1
 say "p9-ab exit=$?"
 

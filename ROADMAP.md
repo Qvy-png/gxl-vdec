@@ -351,13 +351,18 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
                 `p10-ab.sh 2 104` (~20 min).**
 - [ ] **D — Fleet clock policy on .104 (cpu-boost derate)** — WIRED host-side 2026-12-10
-      tick 55: .104 was the last fleet board un-derated (half-hung when the fleet derate
-      ran). Wired into post-cycle-check.sh: on board return the watcher-run now scp's
-      skill derate-board.sh + wrap-derate.sh to /tmp and applies the DTB patch
-      (idempotent, .pre-derate.bak kept) BEFORE live-deploy — all ladder rolls boot
-      SCP-safe 1200 MHz (DTB takes effect from the first ladder reboot; the pcc health
-      run may still be 1632). Board application still gated on the .104 power
-      cycle — verify the DERATE: line in the post-cycle log shows DISABLED/PATCH-DONE.
+      tick 55; **ROOT CAUSE of silent failure FOUND tick 58**: first live attempt (board
+      returned 10:46, boot 2631d6d7) logged `PATCH-DONE patched=0` — the old derate globs
+      (/boot/dtb/amlogic/, /usr/lib/linux-image-$(uname -r)/) match NOTHING on the
+      Armbian deb layout: DTBs install under /boot/dtb-<flavor>/amlogic/ (verified by
+      extracting the Pf800 linux-dtb deb: meson-gxlx2-s905w-q96x-rouge.dtb HAS the
+      /cpu-boost node, target 0x61465800=1632). derate-board.sh FIXED (skill copy +
+      repo scripts/): globs /boot/dtb*/amlogic/ + /usr/lib/linux-image-*/amlogic/,
+      case-insensitive fdt grep, dedupe, `dtb-scan: seen=N boost-nodes=M` diagnostic +
+      DERATE-SUSPECT line. post-cycle-check now GATES the ladder chain on derate
+      confirmation (DISABLED:/already-disabled: seen) — no more warm reboots at 1632.
+      CONTEXT: the 10:48 board loss was the ladder's roll-2 reboot (at 1632, unpatched)
+      never coming back — same class as rouge-c darkness; ANOTHER power cycle needed.
       NOTE for result analysis: 43/150 record was measured at
       1632 — post-derate lottery bands may shift; re-baseline if outputs regress to
       pre-derate classes at good boots.
@@ -1270,3 +1275,22 @@ from make line only).
   Host-side queue remains EMPTY — everything board-gated on the .104 physical power cycle.
   NEXT TICK: .104 answers -> watcher auto-runs derate + ab-sequence (P9->P11->P12->P10);
   if .watch-fired exists -> analyze ab-sequence.log per ladder.
+- TICK 58 (2026-12-10 ~11:00): BOARD RETURNED + RE-LOST — full sequence forensics + 3 harness fixes.
+  (1) 10:46 user power cycle landed (boot 2631d6d7); return-watch fired: derate ran but
+      `patched=0` (see item D root cause — deb layout /boot/dtb-<flavor>/); live-deploy
+      ko 5dd42fea OK; pcc1 RESULT outputs=0 rc=1 (aborts=1, BUFEMPTY+SEARCHTIMEOUT stall,
+      P3B-GATE-NEVER-FIRED — bad lottery, informational); ab-sequence chained automatically.
+  (2) p9 roll 1 LOAD-FAIL: module still loaded from pcc1 + KILL-teardown zombie held the
+      ref -> loader rmmod (stderr-suppressed) failed -> insmod "File exists" rc=1.
+      FIX: ab-sequence.sh now issues a PRE-ROLL1 REBOOT (clean boot; also lands the
+      derate DTB patch before any ladder roll). Roll-1 collision impossible after fix.
+  (3) Ladder rebooted for roll 2 at ~10:48 — board NEVER came back (300s wait, then
+      ab-sequence gates held: P11/P12/P10 correctly SKIPPED, sequence exited 11:00).
+      Board fully off the LAN (no ARP). Leading theory: warm boot at 1632 (unpatched DTB)
+      hard-hang = rouge-c class; zombie-shutdown also possible (hevc-wd magic-closes on
+      SIGTERM, so a stuck teardown loses the watchdog). NEEDS ANOTHER PHYSICAL POWER CYCLE.
+  (4) Fixes deployed: derate-board.sh (skill + repo) broad globs + dtb-scan diagnostic;
+      post-cycle-check.sh DERATE_OK gate on the chain; ab-sequence.sh pre-reboot.
+      All bash -n clean; live scripts synced into repo scripts/. Return watcher re-armed
+      (pid 3411150, 24h ceiling) — next power cycle auto-runs: derate (now confirmed) ->
+      pcc -> pre-reboot -> P9(6 rolls) -> P11 -> P12 -> P10 chain at SCP-safe 1200MHz.
