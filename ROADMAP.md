@@ -869,3 +869,20 @@ from make line only).
   NEXT TICK: .watch-fired -> analyze p9-ab.log verdict; then run p10-ab.sh; if .104 still
   down after 08:30 and .136 back + ge2d stood down -> P9 A/B can move to .136
   (p9-ab.sh 3 136), P10 stays on .104 (SW_RESET3 pulse — want the proven board for it).
+
+- 2026-12-10 tick 41 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h30/12h, no
+  .watch-fired); .136 alive (up 24 min) but GE2D lease runs until 08:30 — untouched.
+  Host-side step DONE: **P10 ladder chained into the return automation.** New
+  ~/hevc-unattended/ab-sequence.sh (also repo scripts/, commit 145256f): runs
+  `p9-ab.sh 3 104`, then polls up to 4 min for the board (p9-ab ends mid-reboot after
+  its last roll) and only if it answers runs `p10-ab.sh 2 104`; everything logged to
+  ~/hevc-unattended/ab-sequence.log with exit codes. post-cycle-check.sh chain block
+  rewired from bare p9-ab.sh to ab-sequence.sh (pgrep guard now covers all three
+  scripts; fixed a $BOARD_ID-under-set-u crash found in review — board arg is literal
+  104). Net effect: ONE physical power cycle of .104 now auto-produces BOTH the P9 A/B
+  verdict and the P10 recovery verdict with zero further ticks (watcher -> first run ->
+  ~25 min P9 ladder -> ~20 min P10 ladder). bash -n clean on both scripts.
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log (p9 fresh=rd counts + outputs per
+  arm; p10 recover= counts + whether outputs pass 43 on idr30); else host-side idle-hold
+  (queue empty — both ladders scripted, reviewed, pinned, chained).
