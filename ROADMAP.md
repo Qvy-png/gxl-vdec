@@ -2065,3 +2065,32 @@ from make line only).
   NEXT TICK: if .178 power-cycled: H11 ladder first (watcher), then h13-session.sh on
   .178 same boot. If still hostile: host-side only — no board work; consider
   chunk-feed P8b code reading (no builds on shared trees).
+
+- TICK 81 (2026-12-11 ~00:18-00:40): **H10 IMPLEMENTED+BUILT+PINNED (host-side step —
+  .178 still on hostile UART boot a688df68, power cycle owed 8th ask; .104 soak-lab
+  doctrine forbids untested kos; .136/.197 VDEC-dead).**
+  (1) H10 = WAIT_FLAG bit1 sticky on vendor-mode parse-next rungs (RE-queue top
+  untested after H7/H8 dead; P8b/P8c MOOT per P8a AUTONOMOUS=0 verdict — noted,
+  tick-80 NEXT-TICK suggestion superseded by the H10 pick). Sites re-verified in
+  ~/hevc-bisect-wt (file drifted +18 lines since R6 wrote the spec): the 7 current
+  `&= ~BIT(1)` clears map as — :2559 parse_next_kick **GATED** (hot path: P8a
+  FALLBACK calls it every cycle), :3363 ff-ladder **GATED on recheck_n<20 only**
+  (ACTION_DONE rungs keep clearing, vendor-faithful), :3495/:3739/:3813 all
+  `!hevc_vendor_mc`-gated = inert, :3697 BUFEMPTY skip rung = keep. Generic done
+  tail :3646 sits in the INTR-bit8 settle block — NOT gated per spec; the ladder's
+  park-wf self-check is the empirical discriminator: if the sticky arm still parks
+  wf=1, :3646 (or another path) leaks and gets extended next tick.
+  (2) ko h10-145a77f2 pinned (md5 sidecar = post-strip hash per h11 convention,
+  BTF-stripped, vermagic 7.2.15-edge-meson64, hevc_h10_sticky exported 0644,
+  superset: all P4/P5/P8a/P9-P12/H7/H11 params intact). Default 0 = A/B-safe.
+  (3) scripts/h10-ab.sh written (h11 rolls-per-boot model; arms h10=1/0 alternating
+  2/arm, config p4=0 p5=1 p8a=100 **h11=0 fixed** = one variable per roll; RESULT
+  line carries park wf from last 'hevc-pswd: SILENT' line; self-checks wf==3 on
+  sticky / wf==1 on baseline; same-boot AGED retry, no per-roll reboots). Staged to
+  ~/hevc-unattended/h10-ab.sh and CHAINED at the end of h11-ab.sh (both copies) —
+  the live watcher (pid 1383896, gate on a688df68 intact) now auto-runs H11 then
+  H10 on the same normal boot when the user power-cycles .178. Watcher script
+  itself NOT edited (running bash reads its file incrementally).
+  (4) codec_hevc.c synced repo<-worktree (diff was exactly the H10 hunks).
+  NEXT TICK: harvest h11-ab178.log + h10-ab178.log if .178 was cycled; else host-side
+  only. H13 session remains manual-after-H11 (priority ladder > tracer).

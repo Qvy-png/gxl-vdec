@@ -155,3 +155,11 @@ for i in $(seq 1 "$N_ARM"); do
 done
 rm -f "$BOARD_RUN"
 log "=== h11-ab done: $ROLL rolls (no per-roll reboots unless AGED/HUNG) ==="
+
+# tick 81: chain H10 ladder after H11 on the SAME boot (each ladder re-stages its
+# own ko per roll; runs only on normal completion / LOAD-FAIL fallthrough — early
+# exits (150/150 success, board-lost) correctly skip it).
+if [ -x /home/qvy/hevc-unattended/h10-ab.sh ]; then
+  bash /home/qvy/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
+  log "=== chained h10-ab rc=$? ==="
+fi

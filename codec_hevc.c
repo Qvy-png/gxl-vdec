@@ -204,6 +204,22 @@ MODULE_PARM_DESC(hevc_h11_skip, "H11: skip SCRATCH_F strobe wait + RPM FIFO drai
 static int hevc_p12_pfifo;
 module_param(hevc_p12_pfifo, int, 0644);
 MODULE_PARM_DESC(hevc_p12_pfifo, "P12: one-shot esparser PFIFO reset+refetch at parked pswd exhaustion, no SW_RESET3 (0=off)");
+/*
+ * H10 (RE-ROADMAP R4/R6): vendor steady state is WAIT_FLAG(SCRATCH_E)=0x3
+ * from the first accepted slice until EOS/recover — bit1 is cleared ONLY on
+ * skip paths (zero-dims guard, bufmgr-skip, recover tail), never on the
+ * parse-next or decode commands. Our port clears bit1 at every host-driven
+ * parse-next, so the mcu (which snapshots SCRATCH_E during decode-service,
+ * blob_12 fw sites 0x7c6/0xf2d per R6) samples 1 where vendor samples 3 —
+ * i.e. we signal "skip" in the one phase the vendor never does.
+ * 1 = keep bit1 sticky in vendor mode: drop the clear at
+ * codec_hevc_parse_next_kick and at the ff-ladder 4-kick rung (recheck<20);
+ * ACTION_DONE/skip/recover rungs keep clearing (vendor-faithful).
+ * Read per site, so a sysfs write retunes between jobs (A/B-safe, 0=current).
+ */
+static int hevc_h10_sticky;
+module_param(hevc_h10_sticky, int, 0644);
+MODULE_PARM_DESC(hevc_h10_sticky, "H10: keep WAIT_FLAG bit1 sticky on vendor-mode parse-next rungs (0=off=current)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -2556,8 +2572,9 @@ static void codec_hevc_parse_next_kick(struct codec_hevc *hevc)
 	struct amvdec_core *core = hevc->sess->core;
 
 	cancel_delayed_work(&hevc->decode_poll);
-	amvdec_write_dos(core, HEVC_WAIT_FLAG,
-			 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
+	if (!(hevc_h10_sticky && hevc_vendor_mc))
+		amvdec_write_dos(core, HEVC_WAIT_FLAG,
+				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
 	hevc_mcu_kick(core);
@@ -3360,7 +3377,9 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 						 HEVC_ACTION_DONE);
 				hevc_mcu_kick(core);
 			}
-			amvdec_write_dos(core, HEVC_WAIT_FLAG,
+			if (!(hevc_h10_sticky && hevc_vendor_mc &&
+			      hevc->recheck_n < 20))
+				amvdec_write_dos(core, HEVC_WAIT_FLAG,
 					 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
 					 hevc->recheck_n < 20 ?
