@@ -1587,3 +1587,19 @@ from make line only).
   3 2 <104|178> runs bisect + H7 + H8 in one pass; H8 verdict decides whether 0xa/0xe
   echoes reach our gates (route to vendor_done bookkeeping) or not (H8 dead, H9/H5
   read-only tracers next).
+
+- TICK 68 (2026-12-10 ~16:50-16:56): **.104 BACK (user power cycle ~16:38) — P45 BISECT
+  LADDER RELAUNCHED ON .104, FULL CHAIN IN FLIGHT.**
+  (1) Board check: .104 up (boot 2d66e62b, hevc-wd active, stage kit intact, flash ko
+  refcnt 0); .178 still down (no route, power cycle still needed); .136 alive, factory-only.
+  (2) Resume protocol executed: `ab-sequence.sh 3 2 104` launched as tracked persistent
+  bg job (pid 730628). Pre-roll forced restart landed (new boot f5599869), p45-ab.sh
+  started 16:53:59 (ko 76f28e0a md5-gated), roll 1 ctrl arm in flight (gst decode,
+  120 s budget). Chain: p45 bisect (4 arms x3 attempts, bad-lottery re-roll) -> h7-ab
+  -> h8-trace; all ladder restarts now forced (sync + reboot -f, tick-65 fix) — expect
+  the zombie-shutdown class to be gone this session.
+  (3) Verdict space unchanged: STORM arm (outputs=0 vdone>=100 dpb=0) = guilty machinery;
+  all arms HEALTHY/BAD-LOTTERY without storm => cause is elsewhere (re-audit).
+  NEXT TICK: harvest p45-ab.log / h7-ab.log / h8-trace.log arm verdicts; if guilty arm
+  found -> fix (gate STARVE on decode-pending only / default p8a=0 / nibble-6 condition)
+  + rebuild in ~/hevc-bisect-wt + validation rolls vs 43 band.
