@@ -46,11 +46,20 @@ before any re-kick) shows the MCU *did* answer:
 The mainline driver only consumes 0x5xy while decode_pending=true inside
 decode_poll; when the session is parked (decode_pending=false after
 vendor-done), the level is never read and the session stalls until the
-upper timeout. Vendor evidence for the ack model: vh265.c's ISR reads
-ONLY DEC_STATUS - there is no INTR write-clear anywhere - so the host's
-next DEC_STATUS+AMRISC_MAIN_REQ transfer *is* the acknowledgement. I have
-a working change that consumes the parked 0x5x4 level in decode_poll and
-routes it through the normal parse-done tail (still validating).
+upper timeout. Vendor evidence: vh265.c's ISR reads ONLY DEC_STATUS -
+there is no INTR write-clear anywhere.
+
+I have a board-validated change that consumes the parked 0x5x4 level in
+decode_poll and routes it through the normal parse-done tail; the same
+level-only answer also arrives with echo nibble 6 (SLICE_DECODING) and
+is accepted the same way. It works as hygiene - the 40 s dead stall
+becomes one clean decode cycle plus a park - but the simple ack model
+above is wrong: the 0x504 level persists after the decode command the
+routed tail issues (read back +136 ms later, still 0x504), and the MCU
+that raised it is stuck mid-parse (PARSER_CORE_STATUS = 0xa41f03e0, rd
+frozen). So the level is not a lost event a later host command clears -
+it is a snapshot of a stalled parse, and each parked answer only buys
+one more cycle before the same wall.
 
 Question: is level-style INTR_REQ delivery without an mbox pulse
 documented behaviour of the AMRISC interrupt block on GXBB/GXL? It looks
@@ -90,8 +99,18 @@ RP=0 -> live rd does rescue frames, so the RP-zeroing on fetch completion
 looks like a real secondary bug); accumulating fed bytes into
 HEVC_ASSIST_SCRATCH_N/DECODE_SIZE the way vh265.c does (the uCode never
 reads 0xc35c - ISA-scanned - and forcing it made decode worse); strict
-parse/decode serialization; and the gxl_hevc_mmu.bin variant (that is the
-MMU-mode mc, not applicable to the mainline contiguous path).
+parse/decode serialization; the gxl_hevc_mmu.bin variant (that is the
+MMU-mode mc, not applicable to the mainline contiguous path); host-side
+control-bit hygiene at the freeze (WAIT_FLAG and PARSER_INT_CONTROL read
+exactly their healthy-cycle values - INT_CONTROL still the prot-init
+value); and DECODE_SIZE/SHIFT_BYTE_COUNT drift (sbc == rd - buf_start at
+every freeze sample, so the vendor ctx_restore rebaseline math is a
+provable no-op there). The same 0xa41f03e0 class also appears with the
+vendor mc at the parked wall (finding 2), so it is not mainline-mc
+specific. The vendor's own answer to a stalled MCU - hevc_recover()
+(DOS_SW_RESET3 pulse + parser re-init + stream reseed at the live rd,
+no uCode reload) - is implemented as a one-shot recovery at the stall
+point and under test.
 
 Questions:
 

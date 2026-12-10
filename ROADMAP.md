@@ -293,12 +293,18 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 `p10-ab.sh 2 104` (~20 min).**
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
-      UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
-      INTR_REQ=0x504 level ack with no mbox pulse (vendor mc), incl. the
-      vh265.c no-write-clear evidence and the structural-lossiness question
-      for the pulse-driven/pending-gated ISR split; best count corrected
-      39→43 (vendor mc). 0001 patch unchanged (mbox0 fix still the only
-      validated change; parked-ack patch waits for P3(b) board validation).
+      UPDATED 2026-12-10 tick 44: finding (2) rewritten — the tick-9 "DEC_STATUS
+      transfer IS the ack" claim was DISPROVEN by tick-26 (0x504 level persists
+      +136 ms after the decode cmd; MCU stuck mid-parse at a41f03e0); parked-ack
+      change now marked board-validated hygiene (nibble 4 AND 6), level reframed
+      as a stalled-parse snapshot, not a lost event. Finding (3) exclusion list
+      extended with P6 (WAIT_FLAG/INT_CONTROL clean at freeze) + P7 (dsz/sbc pair
+      does not drift — rebaseline provable no-op), notes the a41f03e0 class also
+      hits vendor mc at the parked wall, and that vendor hevc_recover()-style
+      one-shot recovery (P10) is implemented + under test. 0001 patch unchanged
+      (mbox0 fix still the only validated change; parked-ack patch still awaits
+      full board validation before becoming 0002).
+      (prior: 2026-12-09 tick 9 — finding (2) first added; best count 39→43.)
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
 ## Hard safety rules (violating any = board brick / user anger)
@@ -922,3 +928,22 @@ from make line only).
   isolated as designed. All pinned md5s re-verified. NEXT TICK: .104 answers -> watcher
   auto-runs ab-sequence (P9 then P10 ladders); else after 08:30 decide .136 P9 A/B
   (p9-ab.sh 3 136) IF ge2d stands down.
+- 2026-12-10 tick 44 — .104 STILL DOWN (ping OK, sshd connection-refused ~6h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 4h40/12h, no
+  .watch-fired, no ladder logs); .136 GE2D-leased until 08:30, untouched (read-only
+  liveness only: up 5 min). Host-side step DONE: **RFC eml de-staled (finding audit vs
+  disproven claims).** (1) Finding (2) REWRITTEN: removed the tick-9 claim "the host's
+  next DEC_STATUS+AMRISC_MAIN_REQ transfer IS the acknowledgement" — tick-26 disproved
+  it (0x504 level still reads +136 ms after the decode cmd; MCU stuck mid-parse
+  pcst=a41f03e0 rd-frozen). Parked-ack change now stated as board-validated hygiene
+  (accepts nibble 4 AND 6, converts 40 s silence into +1 clean cycle + park) and the
+  level reframed as a stalled-parse snapshot, not a lost event. (2) Finding (3)
+  exclusion list extended: P6 (WAIT_FLAG/INT_CONTROL exactly healthy-cycle values at
+  freeze, INT_CONTROL still prot-init 0x69400091) + P7 (dsz/sbc pair does NOT drift —
+  sbc==rd-buf_start, vendor ctx_restore rebaseline provable no-op); noted the a41f03e0
+  class also hits the vendor mc at the parked wall (not mainline-mc specific); P10
+  hevc_recover()-style one-shot recovery stated as implemented + under test. (3)
+  Verified finding (4) (P8a AUTONOMOUS=0) and intro counts (43/150) still current.
+  0001 patch untouched. NEXT TICK: .watch-fired -> analyze ab-sequence.log (P9 fresh=rd
+  + outputs per arm; P10 recover= + past-43 verdict); else after 08:30 decide .136 P9
+  A/B (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104.
