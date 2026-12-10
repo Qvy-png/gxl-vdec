@@ -1174,3 +1174,27 @@ from make line only).
   sess->lock at either site (only esparser_queue/reverse do, esparser.c 449/522),
   so P12 introduces no new race class. Worst case = another silent freeze ->
   park -> watchdog, same containment as P11.
+
+- 2026-12-10 tick 53 — .104 STILL DOWN (ping OK, sshd connection-refused ~9h55m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h25/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 46 min) but HEVC-DROPPED per
+  tick 50 — untouched (hostname/uptime probe only). Host-side step DONE: **P12 static
+  review round 1 — CLEAN, no code change.** (1) RECIPE PARITY vs proven rung25 site
+  (codec_hevc.c:3115-3134): word-for-word identical — parser 0x00 |= BIT(15) + udelay(50),
+  0x00=0, 0x18/0x1c=0, 0x30=0xffff, 0x8c=rd, wr>rd guard, refetch len min(wr-rd, 128K).
+  (2) CONTEXT SAFE: parse_silent_wd runs in decode_poll work under hevc->lock;
+  esparser_refetch_region (esparser.c:480) is pure regmap writes + dev_info, takes NO
+  sess->lock; msleep(20) legal in work context. (3) A/B-SAFE: hevc_p12_pfifo=0 skips the
+  hook entirely (line 2355) -> exact validated park path; one-shot p12_n; hook order
+  P11(2342)→P12(2355)→P10(2369)→park confirmed in source. (4) DOCUMENTED DEVIATION from
+  rung25: rung25 reset the PFIFO AFTER MCU stop (MPSR=0); P12 resets it while the MCU
+  hot-spins in the VLD shift-refill loop — that race IS the experiment (tick-46 map says
+  the MCU is starved for bits, so refetch should unstick it); worst case unchanged
+  (still frozen -> park -> watchdog, /tmp live-deploy only). (5) PROVENANCE: worktree
+  codec_hevc.c md5 9280d842 == git show HEAD:codec_hevc.c byte-identical; pinned ko md5
+  372d1a4b... matches name; ladder greps ('hevc-p12: PFIFO-reset', 'post fl=') verified
+  against ko strings(1); p12-ab.sh insmod passes ONLY vendor_mc+pswd+p12 (P9/P10/P11
+  default 0 — isolation holds); ab-sequence chain + post-cycle pgrep guard cover p12.
+  NEXT TICK: .104 answers -> watcher auto-runs 4-ladder ab-sequence (P9->P11->P12->P10);
+  if watcher expired (~13:12) before the cycle, restart it first. Host-side queue now
+  EMPTY — everything is board-gated on the physical power cycle of the wall panel.
