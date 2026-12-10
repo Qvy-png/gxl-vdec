@@ -1475,3 +1475,30 @@ from make line only).
   hardened p45 ladder); harvest verdict; if guilty arm found -> fix (gate STARVE on
   decode-pending only / default p8a=0 / nibble-6 condition) + rebuild in ~/hevc-bisect-wt
   + validation rolls vs 43 band.
+
+- TICK 64 (2026-12-10 ~15:45): **.178 PROVISIONED AS CRASH-LOTTERY ARM + P45 BISECT
+  LADDER RUNNING THERE** (doctrine v2 unblocked the board gate; .104 still down).
+  (1) .104 still down (no route, 100% ping loss since ~14:57 — POWER CYCLE STILL NEEDED);
+  .136 alive but HEVC-DROPPED (parse-side factory only).
+  (2) .178 (aml-p295-test) audit: **uname 7.2.15-edge-meson64 = bisect ko vermagic MATCH**
+  (p295 runs the rouge kernel), gxl_hevc.bin md5 7add9348 = vendor blob_12 already
+  deployed, gst-launch present, meson_vdec flash refcnt 0, no gst contention at probe.
+  (3) WATCHDOG FINDING: systemd config had RuntimeWatchdogSec=60 but PID1 had it
+  UNARMED (WatchdogUSec=infinity, status 0x8000 = HW_RUNNING only) — same latent gap
+  likely explains .104 warm-reboot losses class. `systemctl daemon-reexec` ARMED it:
+  "Watchdog running with a hardware timeout of 1min", status 0x8100, board survived
+  2x timeout window. Gate for ladders on .178 = RuntimeWatchdogUSec contains 'min'
+  (quote-free WD_GATE string — escaped $() would neuter through ssh->sudo->bash -c).
+  (4) Kit staged on .178: run-one.sh (from .136 copy) -> /home/qvy/hevc-stage/,
+  stream -> /root/hevc_1080p30.h265 (md5 320bacb1 verified on board).
+  (5) p45-ab.sh: added 178 profile (deploy key ~/Code/gxl-venc/deploy_key, sudo 'q',
+  SCP/SSH parameterized via KEYOPT), bash -n clean, gate smoke-tested GATE-PASS.
+  (6) **LADDER RUNNING** (pid 411325, log p45-ab.log): `p45-ab.sh 1 178` — 4 arms
+  ctrl/p4only/p5only/p8aonly, bad-lottery re-roll x3, reboot-per-roll. Roll 1 (ctrl)
+  in flight at report time (vendor_mc=Y confirmed, gst active). NOTE: .178 is SHARED
+  with enc-work-loop (encoder bench) — loader refuses if gst running; a HEVC ladder
+  reboot can still cost an encoder run (doctrine tradeoff, user-approved).
+  NEXT TICK: harvest p45-ab.log arm verdicts (STORM signature outputs=0 vdone>=100
+  dpb=0 = guilty arm; HEALTHY = outputs>0); if .104 answers meanwhile, it stays the
+  validated-soak lab — do NOT run ladders on both boards simultaneously (same ko dir
+  /tmp paths are per-board, but keep one campaign in flight for attribution clarity).

@@ -24,9 +24,9 @@
 # plus raw RESULT line; per-arm mean at the end.
 set -u
 BOARD_ID=${2:-104}
-SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 DIR=/home/qvy/hevc-unattended
 KO=${HEVC_P45_KO:-$DIR/ko/p45-bisect-meson-vdec.ko}
+KEYOPT=""
 
 case "$BOARD_ID" in
   104)
@@ -35,8 +35,18 @@ case "$BOARD_ID" in
     WD_GATE="systemctl is-active --quiet hevc-wd"
     STAGE=/home/qvy/hevc-stage
     ;;
-  *) echo "p45-ab: only board 104 sanctioned (.136 VDEC-fault, .178 encoder)"; exit 1 ;;
+  178)
+    # crash-lottery board per doctrine v2 (UART-recoverable, PID1 watchdog armed 1min)
+    BOARD=qvy@192.168.1.178
+    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    SUDO="echo q | sudo -S -p ''"
+    WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
+    STAGE=/home/qvy/hevc-stage
+    ;;
+  *) echo "p45-ab: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
 esac
+SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
+SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
 LOG=$DIR/p45-ab.log
 
 [ -f "$KO" ] || { echo "ABORT: bisect ko not built yet: $KO"; exit 1; }
@@ -83,8 +93,8 @@ for A in "${ARMS[@]}"; do
     exit 2
   fi
   BID=$(timeout 15 $SSH $BOARD 'cut -c1-8 /proc/sys/kernel/random/boot_id' 2>/dev/null | tr -d '\r')
-  scp -q -o ConnectTimeout=8 -o BatchMode=yes "$KO" $BOARD:/tmp/meson-vdec-live.ko \
-    && scp -q -o ConnectTimeout=8 -o BatchMode=yes "$BOARD_LOAD" $BOARD:/tmp/hevc-load-p45.sh
+  $SCP "$KO" $BOARD:/tmp/meson-vdec-live.ko \
+    && $SCP "$BOARD_LOAD" $BOARD:/tmp/hevc-load-p45.sh
   timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-load-p45.sh" 2>/dev/null
   LOAD=$(timeout 60 $SSH $BOARD "$SUDO bash /tmp/hevc-load-p45.sh '$PARAMS' $KO_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
   if ! echo "$LOAD" | grep -q 'LOAD: OK'; then
