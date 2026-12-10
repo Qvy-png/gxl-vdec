@@ -302,8 +302,10 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       does not drift — rebaseline provable no-op), notes the a41f03e0 class also
       hits vendor mc at the parked wall, and that vendor hevc_recover()-style
       one-shot recovery (P10) is implemented + under test. 0001 patch unchanged
-      (mbox0 fix still the only validated change; parked-ack patch still awaits
-      full board validation before becoming 0002).
+      (mbox0 fix still the only validated change; parked-ack 0002 REGENERATED
+      tick 45 to the board-validated gate — nibbles 4 AND 6,
+      tick-26-corrected level-persistence wording, checkpatch clean except
+      missing SoB (user's call)).
       (prior: 2026-12-09 tick 9 — finding (2) first added; best count 39→43.)
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
@@ -947,3 +949,22 @@ from make line only).
   0001 patch untouched. NEXT TICK: .watch-fired -> analyze ab-sequence.log (P9 fresh=rd
   + outputs per arm; P10 recover= + past-43 verdict); else after 08:30 decide .136 P9
   A/B (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104.
+
+- 2026-12-10 tick 45 — .104 STILL DOWN (ping OK, sshd connection-refused ~6h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 5h03/12h, no
+  .watch-fired, no ladder logs); .136 alive (up 17 min) but GE2D lease until 08:30 —
+  untouched. Host-side step DONE: **RFC 0002 de-staled — regenerated to the
+  board-validated gate.** The draft still carried the tick-11 e76275b state: nibble-4-only
+  gate + the two claims tick-26 DISPROVED ("decode kick's INTR_REQ=0x04 write clears the
+  level", "the DEC_STATUS+MAIN_REQ transfer IS the ack"). Rebuilt via scratch worktree at
+  the same base (e8f364b): git am old 0002 -> apply ONLY the P5 decode_poll hunk from
+  9755987 (P4 STARVE hunk deliberately excluded — halt-window class never recurred, keeps
+  the patch to the validated mechanism) -> amend message: nibble 4 AND 6 classes described,
+  level-persistence evidence stated (0x504 still reads +136 ms after kick; parked_gen is
+  what prevents re-consume), board-validated-hygiene status stated (+1 clean cycle, not a
+  complete fix), DRAFT note kept (applies on vendor-mc port work, not mainline HEAD).
+  Code hunks byte-identical to the board-tested P5 source (internal annotations kept —
+  patch must not diverge from what was validated). checkpatch --no-tree --strict via stdin:
+  only the expected Missing Signed-off-by (user's call, same as 0001). NEXT TICK:
+  .watch-fired -> analyze ab-sequence.log; after 08:30 -> .136 P9 A/B decision
+  (p9-ab.sh 3 136) IF ge2d stands down.

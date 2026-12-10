@@ -1,43 +1,50 @@
-From bb627394aa4f349ec5e150d16ec854e3edabe969 Mon Sep 17 00:00:00 2001
+From dc28d9e46455561077f0fc74d446adc3bda469e5 Mon Sep 17 00:00:00 2001
 From: Hermes Agent <hermes@fatbird.local>
 Date: Wed, 9 Dec 2026 10:30:58 +0100
-Subject: [PATCH] media: meson/vdec: hevc: consume parked parse-ack level with
+Subject: [PATCH] media: meson/vdec: hevc: consume parked parse-ack levels with
  vendor mc
 
 With the vendor HEVC microcode, the answer to a parse-next command can
 arrive as an INTR_REQ *level* (0x5x4: the 0x5 pending bit plus the
-DEC_STATUS echo nibble 4) with no mailbox pulse. The threaded ISR is
+DEC_STATUS echo nibble) with no mailbox pulse. The threaded ISR is
 edge-driven, and the poll path only consumes 0x5xy events while
 decode_pending is set, so once the session parks the answer is never
 read: the driver waits for an interrupt that has already been
-delivered, and re-kicks cannot fix an already-answered command. This
-is the observed hard stop after ~30 pictures of an otherwise healthy
-7.7 fps decode chain (40 s of total kernel silence until teardown).
+delivered, and re-kicking cannot fix an already-answered command.
+This is the observed hard stop after ~30 pictures of an otherwise
+healthy 7.7 fps decode chain (40 s of total kernel silence until
+teardown).
 
 Factor the threaded ISR body into codec_hevc_isr_body() (the caller
 holds hevc->lock) and call it from decode_poll's parked branch when
-the live INTR_REQ is a 0x5x4 parse answer with a plausible DEC_STATUS
-NAL-type echo. The ISR parse-done tail then performs the vendor-
-correct next step: SCRATCH_F strobe wait, RPM fetch, and the decode
-command - whose host-side INTR_REQ=0x04 write also clears the level.
-In the vendor firmware vh265_isr() reads only DEC_STATUS and never
-ack-writes INTR_REQ: the DEC_STATUS + AMRISC_MAIN_REQ control
-transfer itself is the ack, so routing the parked level through the
-normal parse-done tail is the correct consumption path.
+the live INTR_REQ is a 0x5xy parse answer with a plausible DEC_STATUS
+NAL-type echo. Two answer nibbles are seen at the wall: 0x504 (MCU
+stalled mid-parse, DEC_STATUS still echoing CODED_SLICE_SEGMENT) and
+0x506 (parse completed, MCU awaiting the decode command; vendor
+SLICE_DECODING event class). Both carry the same st=04 payload and
+route through the same parse-done tail: SCRATCH_F strobe wait, RPM
+fetch, decode command.
 
-A parked_gen snapshot of the event sequence prevents double
-consumption when the body exits without setting decode_pending
-(output-park and keyframe-skip paths).
+The level is NOT cleared by the decode command (observed: the
+register still reads 0x504 136 ms after the kick) - a parked_gen
+snapshot of the event sequence prevents re-consuming the same stuck
+level, and also prevents double-consumption when the body exits
+without setting decode_pending (output-park and keyframe-skip paths).
 
-DRAFT: not yet board-validated (the test board went offline before the
-first run). Applies on top of the vendor-mc port work
-(hevc_vendor_mc, parse-silence watchdog), not to mainline HEAD.
+Board-validated on S905W (meson-gxlx2) with the vendor mc blob: the
+gate fires on both classes and converts the 40 s silence into one
+clean extra decode cycle before the session parks. It is
+event-delivery hygiene, not a complete fix: the residual wall is an
+MCU-internal parser freeze tracked separately.
+
+DRAFT: applies on top of the vendor-mc port work (hevc_vendor_mc,
+parse-silence watchdog), not to mainline HEAD.
 ---
- codec_hevc.c | 67 ++++++++++++++++++++++++++++++++++++++++------------
- 1 file changed, 52 insertions(+), 15 deletions(-)
+ codec_hevc.c | 76 +++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 61 insertions(+), 15 deletions(-)
 
 diff --git a/codec_hevc.c b/codec_hevc.c
-index 8d316c1..aec092d 100644
+index 8d316c1..2a00436 100644
 --- a/codec_hevc.c
 +++ b/codec_hevc.c
 @@ -337,6 +337,7 @@ struct codec_hevc {
@@ -56,27 +63,36 @@ index 8d316c1..aec092d 100644
  
  static u32 codec_hevc_num_pending_bufs(struct amvdec_session *sess)
  {
-@@ -2094,6 +2096,38 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+@@ -2094,6 +2096,47 @@ static void codec_hevc_decode_poll(struct work_struct *w)
  		}
  	}
  	if (!hevc->decode_pending) {
 +		/* P3(b): parked parse-ack. The vendor mc answers the
-+		 * parse-next with INTR_REQ=0x504 LEVEL and NO mbox1
++		 * parse-next with INTR_REQ=0x5x4 LEVEL and NO mbox1
 +		 * pulse (the pic-30 wall: while parked nobody reads
 +		 * it => 40 s silence). Consume it here and route
 +		 * through the exact ISR parse-done tail (strobe wait +
-+		 * fetch_rpm + decode command). The decode kick inside
-+		 * overwrites INTR_REQ (host 0x04), clearing the level.
-+		 * parked_gen prevents double-consumption when the body
-+		 * exits without setting decode_pending (dst-park /
-+		 * keyframe-skip paths).
++		 * fetch_rpm + decode command). The level is NOT
++		 * cleared by the decode kick (tick-26 evidence: kick
++		 * log still reads intr=504 at +136 ms) — parked_gen
++		 * prevents re-consuming the same stuck level.
++		 * parked_gen also prevents double-consumption when the
++		 * body exits without setting decode_pending (dst-park
++		 * / keyframe-skip paths).
++		 * P5: nibble 6 (vendor SLICE_DECODING event class) is
++		 * a second parse-answer flavor seen at the pic-31 wall
++		 * (intr=506 st=04 pcst=fc000000 mpc~0x1dc: MCU alive
++		 * in idle-poll, rd advanced, awaiting the decode
++		 * command). Same st=04 payload, same parse-done tail
++		 * route — the body branches on dec_status only.
 +		 */
 +		if (hevc_vendor_mc && hevc->psilent_armed &&
 +		    !hevc->recheck_n && hevc->parked_gen != hevc->ev_seq) {
 +			u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 +			u32 stq = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
 +
-+			if ((inq & 0xff0) == 0x500 && (inq & 0x0f) == 4 &&
++			if ((inq & 0xff0) == 0x500 &&
++			    ((inq & 0x0f) == 4 || (inq & 0x0f) == 6) &&
 +			    stq <= 0x27 &&
 +			    stq != HEVC_SLICE_SEGMENT_DONE &&
 +			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {
@@ -95,7 +111,7 @@ index 8d316c1..aec092d 100644
  		/* Output inactivity watchdog (runs while parked): the
  		 * reorder gate holds every frame while decode keeps
  		 * producing -> capture pool drains -> session parks
-@@ -3004,25 +3038,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+@@ -3004,25 +3047,16 @@ static void codec_hevc_decode_poll(struct work_struct *w)
  unlock:
  	mutex_unlock(&hevc->lock);
  }
@@ -127,7 +143,7 @@ index 8d316c1..aec092d 100644
  	/* GXL uCode mid-decode starvation events (vendor 4.9 protocol):
  	 * 0x20/0x24 DECODE_BUFEMPTY, 0x22 SEARCH_BUFEMPTY, 0xe NAL_DONE.
  	 * Respond by feeding the esparser and re-commanding the decode.
-@@ -3356,6 +3381,18 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
+@@ -3356,6 +3390,18 @@ static irqreturn_t codec_hevc_threaded_isr(struct amvdec_session *sess)
  	}
  
  unlock:
