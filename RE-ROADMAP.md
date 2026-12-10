@@ -91,10 +91,37 @@ Sources of truth (offline, on fatbird):
       SCRATCH_D=SCALELUT (word-indexed header 0x30cd→byte 0xc334), NOT WAIT_FLAG;
       true SCRATCH_E/WAIT_FLAG (0xc338) reads = fw 0x7c6/0xf2d (snapshot-to-cell in
       decode-service). The bit1 lifecycle delta itself STANDS (H10 rewritten).
+- [x] **R8 — parser fetch-halt (DONE 2026-12-10 tick 11 → docs/re-r8-parser-halt.md)**:
+      deepening. CMD_FETCH (0xc450) polled at exactly 2 mcu sites/blob (mask LI 0x1000,
+      fetched cmd decoded → DEC_STATUS echo = the st=4/8 parse-event generator);
+      CMD_STATUS (0xc454) has ZERO mcu refs — pcst is a host-only mirror, poll-theories
+      dead. The mpc=0x700 park is a WAIT instr (golden 0x701) ⇒ mcu is the VICTIM,
+      parser core the culprit: pcst=0xa41f03e0 = frozen mid op-0x29 (table idx 34,
+      second-to-last cmd before END; count field is live progress) despite lvl=2.16MB
+      ⇒ host "wake the mcu" probes are dead ends; P10 (hevc_recover port: SW_RESET3
+      pulse + parser-core off/on + 37-cmd program re-send) is the mechanistically
+      correct rung and has NEVER had a clean measurement (P4 storm poisoned its ladder)
+      → H12. Vendor watchdog condition parity confirmed (10 ms timer, PARSER_INT_STATUS
+      bit6==0 + LEVEL>0x200 + receiver-inactive = our wall signature). OPEN: imm≥0x1000
+      out-of-window class (~150 sites, pre-WAIT reads 0x1810 x12) — models + discriminator
+      queued in doc §4, do not poke from board side.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
+- H12 (from R8, TOP PRIORITY after the P4-fixed rebuild): the wall is parser-core-side
+  (mcu provably parked at a WAIT, pcst frozen mid last-command despite lvl=2.16MB), and
+  P10 (codec_hevc_p10_recover — vendor hevc_recover port with SW_RESET3 pulse + parser
+  program re-send) is the only rung that resets that block, but its A/B was never clean
+  (P4 storm poisoned every p9/p10/p11/p12 ladder) — testable sentence: on the P4-fixed ko
+  (hevc_p4_starve=0 default) with hevc_p10_recover=1, a p9-class wall roll fires
+  `hevc-p10: recovery done` and the post-recovery pcst readback CHANGES from 0xa41f03e0
+  (parser unfrozen) with the run advancing past the pic-31/43 wall (outputs > 43) or
+  degrading to a clean error-marked skip, on .178. Observable: hevc-p10 lines + pcst
+  before/after + RESULT outputs/vdone on 3-run medians. Board: .178 (crash-lottery —
+  SW_RESET3 pulse + MPSR reboot is the riskiest rung; /tmp ko deploy per doctrine).
+  NOTE: P10 fires only after P11/P12 rungs in the hook order — keep those defaults,
+  one variable per roll means also pinning hevc_p11/p12 to their fixed-build defaults.
 - H11 (REWRITTEN by R7 — original premise REFUTED: our port DOES write SCRATCH_F
   at codec_hevc_setup_workspace :923 + restore_scratch :573). New form: the
   v19-era vendor-mode strobe wait+ack (codec_hevc.c:3814) reads back our own
@@ -194,6 +221,23 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 18:47 (tick 11) — R8 deepening executed (skill-designated next RE step:
+  CMD_FETCH/CMD_STATUS refs + the 0x700 halt function) → docs/re-r8-parser-halt.md +
+  scripts/mc_r8_fetch_halt.py. FINDINGS: (1) parse-event generator PROVEN = CMD_FETCH
+  poll x2 sites/blob (LI 0x1000 mask → LOAD 0xc450 → decode → DEC_STATUS echo);
+  CMD_STATUS has ZERO mcu refs — pcst is host-only mirror, mcu-polls-CMD_STATUS dead.
+  (2) The mpc=0x700 park is a WAIT instr (golden 0x701) ⇒ mcu is VICTIM not culprit;
+  wall is parser-core-side: pcst=0xa41f03e0 = frozen mid op-0x29 (table idx 34, last
+  substantive cmd; count field live-progress, not programmed 0x0e) with lvl=2.16MB
+  ⇒ host "wake the mcu" probes are dead ends. (3) P10 (hevc_recover port: SW_RESET3
+  pulse + parser-core off/on + 37-cmd re-send) is the mechanistically correct rung,
+  NEVER cleanly measured (P4 storm poisoned its ladder) → H12 queued TOP after the
+  P4-fixed rebuild (.178). Vendor watchdog parity confirmed (10ms timer, empty_flag=
+  PARSER_INT_STATUS bit6, LEVEL>0x200, 30+10 tick escalation = our pswd/ladder class).
+  (4) OPEN: imm≥0x1000 out-of-window class ~150 sites (pre-WAIT LOAD 0x1810 x12 →
+  ST 0x3f01; clusters match VDEC_1/VDEC_HEVC global bytes OR DMEM extension; bank
+  model weakened by in-window 0x810 x7) — discriminator next deepening candidate,
+  do NOT poke from boards.
 - 2026-12-10 17:55 (tick 10) — R7 DEEPENING executed (resolving the R6-vs-Dec-10
   SCRATCH_F contradiction) → docs/re-r7-scratchf.md + scripts/mc_r7_scratchf.py.
   FINDINGS: (1) mcu NEVER writes SCRATCH_F — 0 write sites in blob_12 AND mainline
