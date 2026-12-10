@@ -43,8 +43,10 @@ t=0; while [ $t -lt 300 ]; do timeout 15 $SSH true 2>/dev/null && break; sleep 1
 if [ $t -ge 300 ]; then say "board not answering — ABORT"; exit 2; fi
 md5host=$(md5sum "$KO" | awk '{print $1}')
 [ "$md5host" = "$KO_MD5" ] || { say "ABORT: 5dd42fea md5 mismatch $md5host"; exit 1; }
-scp -q -o ConnectTimeout=8 "$KO" $BOARD:/tmp/meson-vdec-live.ko
-scp -q -o ConnectTimeout=8 "$D/clkE-roll.sh" $BOARD:/tmp/clkE.sh
+# BUGFIX tick 62: bare "$BOARD:" resolved as IP 0.0.0.104 (glibc numeric host
+# handling) — scp must target the full address.
+scp -q -o ConnectTimeout=8 "$KO" qvy@192.168.1.$BOARD:/tmp/meson-vdec-live.ko
+scp -q -o ConnectTimeout=8 "$D/clkE-roll.sh" qvy@192.168.1.$BOARD:/tmp/clkE.sh
 timeout 20 $SSH "$SUDO md5sum /tmp/meson-vdec-live.ko" 2>/dev/null | grep -q "$KO_MD5" \
   || { say "ABORT: ko md5 mismatch on board"; exit 1; }
 RES=$(timeout 220 $SSH "$SUDO bash /tmp/clkE.sh" 2>/dev/null | grep '^RESULT' | tr -d '\r')

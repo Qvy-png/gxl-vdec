@@ -1406,3 +1406,38 @@ from make line only).
   NEXT TICK: (a) worktree quiet -> build+pin p45 bisect ko; (b) .104 returns -> chain
   auto-runs bisect (or clkE fallback); (c) verdict decides: mechanism fix (gate P4
   properly / default p8a=0) vs ko-lineage bisect.
+
+- TICK 62 (2026-12-10 ~14:25-15:10): **.104 BACK (user cycle 14:17) — pswd=0 KILLER FOUND,
+  BUILD ERA EXONERATED, P45 BISECT KO BUILT + LADDER RUNNING.**
+  (1) Return watcher fired 14:19 (boot 5d8968fc): pcc1 on flash ko 9b80a8bc = **31/150
+  HEALTHY** (classic pic-31 wall, PARKED-ACK fired, P3B-FIRED-NO-GAIN verdict = known
+  wall, board + flash lineage fine). Chained ab-seq hit the clkE fallback (bisect ko
+  unbuilt) which ABORTED: scp target `$BOARD:` = bare "104" resolves as IP 0.0.0.104
+  (glibc numeric-host) — FIXED to qvy@192.168.1.$BOARD in ab-sequence.sh.
+  (2) clkE rolls run MANUALLY (5dd42fea, pswd=0 p8a=0): boots b6d3c61d/216a3289/5106b10c/
+  433fc662 — ALL 4 = outputs=0 vdone=2-3 dpb=2 aborts=1 rc=1 EARLY BUFEMPTY ABORT
+  (st=ff/fe/20 unrecognized-dialect -> amvdec_abort), NOT the 195-storm.
+  (3) **clkF DISAMBIGUATION ROLL: flash-era ko 9b80a8bc + pswd=0 (boot 7ec1d300) -> SAME
+  0/2dpb early abort.** => pswd=0 ITSELF is the killer: the parse-silence watchdog is
+  LOAD-BEARING against the early-stall boot-lottery class (rescues st=05/intr=500
+  stalls per tick-4); without it sessions die at pic 2 on most boots. **Build era
+  EXONERATED** — clkE's failure was the pswd=0 arm design, not 5dd42fea. Roll-E
+  experiment as designed (tick 60) was invalid: pswd=0 kills both lineages.
+  => regression remains: live-era + pswd=100 storms 0/195/0 on EVERY boot (6 rolls
+  tick 59-60 + ladder), flash-era + pswd=100 healthy on good boots. Suspects: P4
+  STARVE / P5 nibble-6 (P8a exonerated by clkD2 277-class, P9 by both ladder arms).
+  (4) **p45 BISECT KO BUILT + PINNED** without touching the contested rouge worktree:
+  reflink CoW copy (cp -a, 5 s, btrfs) -> ~/hevc-bisect-wt, repo vdec dir (md5
+  3f6d502d = 2d41466 + p45 params) overlaid, rootless podman `make modules`
+  BUILD-RC=0 (~3 min incremental). First launch LOAD-FAILed on .104:
+  `failed to validate module BTF: -22` (skill pitfall — stale tree vmlinux BTF) ->
+  aarch64-linux-gnu-objcopy --remove-section=.BTF in container, re-pinned md5
+  76f28e0a323f48358acf4fe4d7b5a151 (+ .md5 sidecar).
+  (5) **p45-ab.sh 1 104 RUNNING** (4 arms ctrl/p4only/p5only/p8aonly, reboot-per-roll):
+  roll1 ctrl boot 3212bc9f: SURVIVED outputs=0 vdone=6 dpb=6 starve=0 parked=0
+  swait=0 — bad-lottery BUFEMPTY class, NOT the storm => ctrl (full flash-reduction)
+  does not storm: mechanism confirmed as storm cause. Remaining arms decide P4 vs P5
+  vs P8a. NOTE: 1 roll/arm vs boot lottery — a guilty arm must show the 195-storm
+  signature (vdone>=100, dpb=0), not merely outputs=0.
+  NEXT TICK: harvest p45-ab.log arms 2-4; verdict -> fix (gate STARVE on decode-pending
+  only / default p8a=0 / nibble-6 condition) + rebuild + validation rolls vs 43 band.
