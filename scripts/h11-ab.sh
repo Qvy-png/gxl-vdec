@@ -85,7 +85,10 @@ DPB=$(dmesg | grep -c 'frame created'); DPB=${DPB:-0}
 STRB=$(dmesg | grep -c 'hevc-strb'); STRB=${STRB:-0}
 RPMF=$(dmesg | grep -c 'hevc-rpmF'); RPMF=${RPMF:-0}
 echo "RESULT rc=$RC outputs=$OUT vdone=$VD dpb=$DPB strb=$STRB rpmF=$RPMF h11=$(cat /sys/module/meson_vdec/parameters/hevc_h11_skip)"
-dmesg | grep -E 'hevc-pswd|hevc-strb|hevc-rpmF|PARKED-ACK|search timeout|NOREF|BUFEMPTY' | tail -20
+echo "=== dmesg excerpt:"
+dmesg | grep -E 'hevc-pswd|hevc-strb|hevc-rpmF|PARKED-ACK|search timeout|NOREF|BUFEMPTY|error|failed' | tail -25
+echo "=== gst stderr:"
+tail -15 /tmp/h11-gst.log 2>/dev/null
 EOF
 
 log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
@@ -109,6 +112,11 @@ for i in $(seq 1 "$N_ARM"); do
       && $SCP "$BOARD_RUN" $BOARD:/tmp/hevc-run-h11.sh
     timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-run-h11.sh" 2>/dev/null
     RUN=$(timeout 200 $SSH $BOARD "$SUDO bash /tmp/hevc-run-h11.sh $H11 $KO_MD5 $STREAM_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
+    # persist FULL per-roll evidence to host (tick-78: dmesg excerpt + gst stderr
+    # were lost on the aged-retry reboot — never trust a death without its log)
+    EVID=$DIR/h11-evidence/h11-roll${ROLL}-h${H11}-boot${BID:-none}-$(date +%H%M%S).log
+    mkdir -p "$DIR/h11-evidence"
+    printf '%s\n' "$RUN" > "$EVID"
     if ! echo "$RUN" | grep -q '^RESULT'; then
       if echo "$RUN" | grep -q 'LOAD:'; then
         log "AB roll=$ROLL h11=$H11 boot=$BID status=LOAD-FAIL :: $(echo "$RUN" | grep LOAD | tr '\n' ' ')"
@@ -131,18 +139,18 @@ for i in $(seq 1 "$N_ARM"); do
       if [ "$H11" = "0" ] && [ "$STRB" = "0" ]; then log "  SELF-CHECK FAIL: baseline arm shows strb=0 (dyndbg off?)"; fi
       if [ "$OUT" -ge 150 ]; then log "SUCCESS 150/150 on h11=$H11 — stopping"; exit 0; fi
       if [ "$RC" = "1" ] && [ "$OUT" -le 2 ]; then
-        AGED_STREAK=$((AGED_STREAK+1))
-        if [ "$AGED_STREAK" -ge 2 ]; then
-          log "roll $ROLL: AGED-SESSION twice in a row even after reboot — ABORT (systematic, not aging)"
-          echo "ABORT aged-session-loop" >> "$LOG"; exit 2
+        if [ "$AGED_STREAK" -lt 1 ]; then
+          AGED_STREAK=1
+          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: tick-78 rule — warm reboots keep losing .178; kill-poison clears in ~10 s)"
+          sleep 30
+          ROLL=$((ROLL-1))
+          continue
         fi
-        log "roll $ROLL: AGED-SESSION signature (rc=1 outputs=$OUT) — forced reboot + retry"
-        force_reboot
-        ROLL=$((ROLL-1))
-        continue
+        log "roll $ROLL: rc=1 outputs=$OUT AGAIN after same-boot retry — REAL DEATH (arm-effect or boot lottery; see $EVID) — continuing sequence"
       fi
       AGED_STREAK=0
     fi
+    sleep 15   # kill-poison settle between rolls (tick-71: KILLed run poisons next ~10 s)
   done
 done
 rm -f "$BOARD_RUN"

@@ -1941,3 +1941,40 @@ from make line only).
   > ~70 band AND strb=0 => dead spin was real cost, keep skip + re-tune settle; same =>
   H11 dead for perf -> H12 v2 or chunk-feed port decision). If .178 still down: chunk-feed
   port groundwork (docs/chunk-feed-port-design.md §5) or idle-hold.
+
+- TICK 78 (2026-12-10 ~22:35-22:55): **.178 RETURNED (user cycle ~22:31) — H11 LADDER
+  AUTO-FIRED (watcher zero-touch, 2nd success) — SKIP ARM DIED 2/2 AT outputs=2 —
+  INCONCLUSIVE-BUT-GUILTY — .178 LOST AGAIN on the ladder's forced-reboot retry
+  (5th warm-reboot loss) — POWER CYCLE NEEDED AGAIN. Ladder hardened.**
+  (1) Rolls (h11-ab178.log): roll1 h11=1 boot 929b6b17 (FIRST run on fresh boot —
+  kill-poison impossible): rc=1 outputs=2 vdone=0 dpb=2 strb=0 — died BEFORE the first
+  decode-done. roll1 h11=0 boot 2c712ed4: **70/150 HEALTHY** (rc=137, vdone=68 dpb=69,
+  strb=68 — dead spin fires 68x/event on baseline as R7 predicted, yet baseline still
+  hits the 70 band => the spin is NOT the wall). roll2 h11=1 same boot 2c712ed4: died
+  again rc=1 outputs=2 (kill-poison confounder possible here — ran 19 s after the
+  KILLed 70-roll). Self-checks PASSED (strb=0 skip / 68 base — param effective).
+  (2) VERDICT: INCONCLUSIVE, skip-arm GUILTY pending one clean fresh-boot roll: 2/2
+  deaths vs 1/1 healthy is consistent with the removed blocks being LOAD-BEARING —
+  vdone=0 + dpb=2 points at the FIRST RPM fetch path (fetch_rpm FIFO drain removed =>
+  first event handling broken), which would REFUTE R7's 'host-side theater' claim for
+  the FIFO drain half (strobe-wait half sits in the vendor-done path, never reached).
+  Bad-lottery alternative (boot 929b6b17 dud) not excluded — the death evidence was
+  LOST (see 3).
+  (3) HARNESS BUGS FOUND+FIXED (h11-ab.sh md5 23a89b97, synced scripts/): (a) per-roll
+  dmesg excerpt + gst stderr were only in transient stdout/tmpfs — the aged-retry reboot
+  destroyed ALL evidence of the deaths; ladder now persists FULL per-roll evidence to
+  ~/hevc-unattended/h11-evidence/h11-rollN-hX-bootID-ts.log. (b) The AGED-SESSION
+  classifier (rc=1 outputs<=2) fired a forced `reboot -f` on a FRESH boot where the
+  signature was real data, not aging — and the warm reboot KILLED .178 (300 s unreachable,
+  ladder ABORTed 22:44). Retry is now settle-30s + SAME-BOOT rmmod/insmod retry, second
+  occurrence logged as REAL DEATH and sequence continues — **NO-REBOOT RULE for .178
+  ladders** (warm-reboot loss class, 5 boards-days of losses). (c) +15 s inter-roll
+  settle (tick-71 kill-poison window).
+  (4) Watcher re-armed durable (pid 1361478, 10 h ceiling ~08:50, marker cleared) —
+  next .178 return auto-runs the FIXED ladder with evidence capture.
+  NEXT TICK: harvest h11-ab178.log + h11-evidence/ on next return. If skip arm dies
+  again on a fresh boot WITH gst-stderr showing stream error => H11 skip = real
+  regression, CLOSE H11 (blocks load-bearing, R7 claim corrected in RE-ROADMAP), pivot
+  to H12 v2 (needs the fc000000 early-stall diagnosis first) or chunk-feed port
+  groundwork. If skip arm survives a fresh boot => compare outputs vs 70 band for the
+  perf verdict. Do NOT sample .136 decode; do NOT run SW_RESET3 on .104.
