@@ -17,15 +17,17 @@ LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/h
 ## Goal ("done")
 
 Full 150/150-frame decode of /root/hevc_1080p30.h265 on mainline 7.2 meson-vdec.
-Every cheap register-level lever is EXHAUSTED (best 70/150 on the p4off build,
-tick 71; old flash-era best 43). The only
+**KNOWN-BEST ko = p4off-5663e867** (P4-off fix VALIDATED tick 72-73: .104 3/3
+HEALTHY 32/31/31 starve=0; .178 band 70/150 sustained 2 rolls 2 boots — real
+systematic board diff vs .104's 31-32, not lottery). Old flash-era best 43.
+Every cheap register-level lever is EXHAUSTED. The only
 remaining path is the **full vendor vh265.c state-machine port**: chunk-feed discipline +
 DECODE_SIZE/SHIFT_BYTE_COUNT pair + true vendor mc (blob_12) as ONE unit. Multi-day,
 uncertain — that is accepted; make steady bounded steps, no shotgunning.
 
 ## Checklist
 
-- [ ] **REG — Live-ko lineage regression (TOP PRIORITY, tick 60-61)** — flash ko
+- [x] **REG — Live-ko lineage regression (CLOSED tick 73: P4 starve guilty → fixed → validated both boards)** — flash ko
       9b80a8bc healthy (31/150, boot aadabad9) vs every 5dd42fea-era roll
       outputs=0 vdone=195 dpb=0 (deterministic across 5 boots, both p9 arms,
       both clocks). Tick-61 diff audit (e76275b..2d41466, 256 lines):
@@ -90,8 +92,12 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
           zombie-shutdown losses this pass.
           TICK 71: **FIX SHIPPED — default hevc_p4_starve=0, ko p4off-5663e867 pinned,
           first validation roll on .178 = 70/150 NEW RECORD (starve=0, storm cured).**
-          3 fresh-boot rolls pending (both boards down awaiting power cycles); ladder
-          scripts/p4off-validate.sh (reboot-after-every-roll fixed — aged-session trap).
+          TICK 72: .104 validation 3/3 HEALTHY (32/31/31, starve=0, parked=1, classic
+          pic-31 wall) — fix VALIDATED, storm cured on both boards. TICK 73: .178 roll1
+          repeat 70/150 (boot 026a45f9) — 70-band SUSTAINS; .178 lost on post-roll
+          warm reboot (3rd time this class on p295 — power cycle needed). p4off
+          PROMOTED known-best (Goal line). Next: H12 (P10 on clean base) — ladder
+          scripts/h12-ab.sh ready + return-watch-h12.sh armed on .178 return.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1743,3 +1749,29 @@ from make line only).
   NEXT TICK: harvest .178 p4off-validate rolls; if both boards' bands settled ->
   promote p4off-5663e867 as known-best ko (ROADMAP Goal line + .104 soak state), then
   stage H12 test (p10=1 on p4off ko + idr30 stream on .178).
+
+- TICK 73 (2026-12-10 ~19:36-19:50): **REG CLOSED — p4off PROMOTED known-best; H12
+  LADDER BUILT + WATCHER ARMED. .178 DOWN AGAIN (power cycle needed).**
+  (1) Harvest: .178 p4off ladder (auto-launched tick 72) roll1 boot 026a45f9 =
+  **70/150 again** (vdone=69 dpb=69 starve=0 parked=34 — identical to tick-71's 70
+  roll: the 70-band SUSTAINS on p295; systematic board diff vs .104's 31-32 band,
+  both at 1200 SCP-safe clocks). Then board lost on the post-roll forced reboot
+  (unreachable 300 s @19:36; .174+.178 both dead, 3rd warm-reboot loss of this class
+  on p295). **PHYSICAL POWER CYCLE NEEDED for .178 (p295).** .104 alive + idle
+  (validation done), .136 alive factory-only.
+  (2) ROADMAP Goal line updated: KNOWN-BEST ko = p4off-5663e867; REG checklist item
+  marked CLOSED (bisect -> fix -> validated on both boards).
+  (3) H12 staged host-side (RE-ROADMAP top queue item): scripts/h12-ab.sh — P10
+  one-shot vendor-style recovery tested on the CLEAN p4off base (earlier p10-ab rolls
+  were P4-storm-poisoned, never cleanly measured). Same pinned ko (modinfo confirms
+  hevc_p10_recover exported), explicit fix config p4=0 p5=1 p8a=100, arms p10=1/0
+  alternating, idr30 stream (md5-gated), dyndbg-armed loader (tick-69 lesson),
+  forced reboot-per-roll, per-roll AB line carries recover=/done= counts + last
+  pcst= readback (H12 verdict: 'recovery done' + pcst CHANGES from a41f03e0 =>
+  parser reset works; done + same pcst => P10 dead, chunk-feed port is all that
+  remains). bash -n clean. Board profiles 178/104 only.
+  (4) return-watch-h12.sh armed (.178-only, 10 h ceiling, single-shot, pgrep guard):
+  the moment the user power-cycles p295, H12 A/B runs automatically.
+  NEXT TICK: harvest h12-ab178.log / watcher log; verdict decides — P10 alive ->
+  prevention follow-up; P10 dead -> full vendor chunk-feed port (P core) or park at
+  known-best pending RFC answer. If .178 still down: host-side only (RE-ROADMAP).
