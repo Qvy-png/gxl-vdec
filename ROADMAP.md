@@ -291,6 +291,24 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 'CMD_FETCH pulse' result was on the DONE path under cap4
                 with the wrong park signature, so the parked-side probe is
                 untested territory. Board-blocked until .104 returns.**
+                **P11 BUILT+PINNED 2026-12-10 tick 47: ko 108640b4
+                (~/hevc-unattended/ko/108640b4-meson-vdec.ko, no BTF ->
+                loads on .136 too, vermagic OK, params hevc_p11_fetch
+                exported). Design: param IS the pulse OR-value (write
+                fetch|val, udelay(200), restore) — vendor host code never
+                touches CMD_FETCH (0x3114 word-addr: zero hits in
+                vh265.c/amhevc.c), so semantics are unverified and the
+                value must be A/B'd without rebuilds (try 1, then 32768 =
+                the 0x8000 the MCU LI's before each fetch read). One-shot
+                per session (p11_n), hooks BEFORE the P10 block at pswd
+                exhaustion: fresh psilent budget after pulse, P10/park
+                follow underneath if it fails. Log-before-write +
+                post-pulse snapshot (fetch/pcst/rd/mpc/intr/st) = verdict
+                evidence. p11-ab ladder script = NEXT host-side step.
+                BUILD PATH NOTE: rootless podman works for this worktree
+                (all artifacts qvy-owned; image name WITHOUT docker.io/
+                prefix; scripts at ~/.hermes/cache/scratch/
+                hevc-build-p11.sh) — no sudo askpass needed in cron.**
                 **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
                 (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
                 no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
@@ -1000,3 +1018,20 @@ from make line only).
   ab-sequence.log; after 08:30 -> .136 P9 A/B decision (p9-ab.sh 3 136) IF ge2d stands
   down; P11 ko build is host-side-able meanwhile (param-gated, one-shot, same pattern
   as P10).
+
+- 2026-12-10 tick 47 — .104 STILL DOWN (sshd connection-refused ~7h35m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h01/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 12 min) but GE2D lease until
+  08:30 — untouched (read-only liveness only). Host-side step DONE: **P11 CODED, BUILT,
+  PINNED (ko 108640b4).** One-shot PARSER_CMD_FETCH (0xc450) pulse at parked pswd
+  exhaustion, param `hevc_p11_fetch` = the OR-value itself (semantics unverified —
+  vendor host code never touches the reg; A/B values 1 and 32768 without rebuilds).
+  Hooks before P10, fresh psilent budget after pulse, log-before-write + post-pulse
+  register snapshot per Dec-8 rules. ko contains P9+P10+P11 params, no BTF (loads on
+  .136 unmodified), vermagic 7.2.15-edge-meson64. Commit 9073473. BUILD-PATH FIX:
+  rootless podman works (no sudo askpass in cron) — image
+  `armbian.local.only/armbian-build:59dc208d` unprefixed, script
+  ~/.hermes/cache/scratch/hevc-build-p11.sh, BUILD-RC=0 in <10 min incremental.
+  NEXT TICK: p11-ab.sh ladder (pattern-copy p10-ab.sh, param hevc_p11_fetch=1/32768/0
+  arms, original stream — recovery-at-IDR not needed for a pulse probe); on .104 return
+  the ab-sequence chain still runs P9->P10 — consider inserting P11 first (cheapest).
