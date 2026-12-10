@@ -5,9 +5,9 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 log), do ONE bounded step, update checklist + worklog, commit.
 
 Board doctrine v2 (user order 2026-12-10 ~13:30 — role split by risk, hypothesis-parallel, NOT workload-parallel):
-- **aml-forge @ qvy@192.168.1.178** — CRASH-LOTTERY BOARD (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). ALL risky/untested kos + reboot-per-roll experiments run HERE (bench box, UART-recoverable, hangs cost no user errand). Provision stage kit on next tick (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service).
-- **aml-panel @ 192.168.1.104** — VALIDATED-SOAK LAB. NEVER install untested ko here (no serial tap, user must power-cycle; production HA UI). Runs only the best-known build: long soaks, safe live instrumentation (ftrace/dmesg/register reads), and holds the 43/150 reference state.
-- **aml-bench @ root@192.168.1.136** — PARSE-SIDE + CPU-REFERENCE FACTORY (VDEC HW fault proven; do not sample decode there). Corpus prep, frame extraction, ffmpeg/CPU ground-truth decodes, stream bit analysis.
+- **aml-4 @ qvy@192.168.1.178** — CRASH-LOTTERY BOARD (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). ALL risky/untested kos + reboot-per-roll experiments run HERE (bench box, UART-recoverable, hangs cost no user errand). Provision stage kit on next tick (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service).
+- **aml-1 @ 192.168.1.104** — VALIDATED-SOAK LAB. NEVER install untested ko here (no serial tap, user must power-cycle; production HA UI). Runs only the best-known build: long soaks, safe live instrumentation (ftrace/dmesg/register reads), and holds the 43/150 reference state.
+- **aml-2 @ root@192.168.1.136** — PARSE-SIDE + CPU-REFERENCE FACTORY (VDEC HW fault proven; do not sample decode there). Corpus prep, frame extraction, ffmpeg/CPU ground-truth decodes, stream bit analysis.
 - **HYPOTHESIS PARALLELISM**: each tick, boards run DIFFERENT branches (check RE-ROADMAP.md 'HYPOTHESIS QUEUE' — pick top untested items, one per board). Identical repeated rolls are FORBIDDEN unless a known stochastic wall (boot lottery) demands it — and then cap at 2 rolls before switching branch.
 - **A/B experiments run SPLIT across boards simultaneously** (e.g. clock A/B: 1200 on .178, 1536 on .104-soak-config — same stream, same ko, one wall-time).
 - NEVER touch .197 (TMDS box) or any other board.
@@ -283,7 +283,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
   LADDER RUNNING THERE** (doctrine v2 unblocked the board gate; .104 still down).
   (1) .104 still down (no route, 100% ping loss since ~14:57 — POWER CYCLE STILL NEEDED);
   .136 alive but HEVC-DROPPED (parse-side factory only).
-  (2) .178 (aml-forge) audit: **uname 7.2.15-edge-meson64 = bisect ko vermagic MATCH**
+  (2) .178 (aml-4) audit: **uname 7.2.15-edge-meson64 = bisect ko vermagic MATCH**
   (p295 runs the rouge kernel), gxl_hevc.bin md5 7add9348 = vendor blob_12 already
   deployed, gst-launch present, meson_vdec flash refcnt 0, no gst contention at probe.
   (3) WATCHDOG FINDING: systemd config had RuntimeWatchdogSec=60 but PID1 had it

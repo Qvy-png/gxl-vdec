@@ -189,6 +189,18 @@ MODULE_PARM_DESC(hevc_p10_recover, "P10: one-shot vendor-style parser reset at p
 static int hevc_p11_fetch;
 module_param(hevc_p11_fetch, int, 0644);
 MODULE_PARM_DESC(hevc_p11_fetch, "P11: one-shot PARSER_CMD_FETCH OR-value pulse at parked pswd exhaustion (0=off; e.g. 1 or 32768)");
+
+/*
+ * H11 (RE-ROADMAP R7): the vendor mcu NEVER writes SCRATCH_F (0 write sites
+ * in both blob disasms), so the vendor-mode strobe wait+ack and the RPM
+ * FIFO drain are dead spins: every event burns the full 50000-iter strobe
+ * poll (~150 ms) and each fetch_rpm up to 2x3000 FIFO timeouts.
+ * 1 = skip both blocks (A/B against the same ko; read per event, so a
+ * sysfs write retunes between jobs with no reload).
+ */
+static int hevc_h11_skip;
+module_param(hevc_h11_skip, int, 0644);
+MODULE_PARM_DESC(hevc_h11_skip, "H11: skip SCRATCH_F strobe wait + RPM FIFO drain in vendor mode (0=off=current)");
 static int hevc_p12_pfifo;
 module_param(hevc_p12_pfifo, int, 0644);
 MODULE_PARM_DESC(hevc_p12_pfifo, "P12: one-shot esparser PFIFO reset+refetch at parked pswd exhaustion, no SW_RESET3 (0=off)");
@@ -2027,7 +2039,7 @@ static void codec_hevc_fetch_rpm(struct amvdec_session *sess)
 	u16 *rpm_vaddr = hevc->workspace_vaddr + RPM_OFFSET;
 	int i, j;
 
-	if (hevc_vendor_mc) {
+	if (hevc_vendor_mc && !hevc_h11_skip) {
 		/* Vendor mc dialect: the bulk of the RPM lands in the
 		 * DRAM block (as mainline mc) AND a sparse set of
 		 * per-event words arrives through RPM_CMD_REG
@@ -3823,7 +3835,7 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 	 * the DRAM block we read is the one the mc just wrote for THIS
 	 * picture, not the init-time content.
 	 */
-	if (hevc_vendor_mc) {
+	if (hevc_vendor_mc && !hevc_h11_skip) {
 		u32 f, wait = 50000;
 
 		do {
