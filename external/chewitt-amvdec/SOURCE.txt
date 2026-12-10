@@ -1,0 +1,1 @@
+chewitt amvdec snapshot from github.com/chewitt/linux branch amlogic-7.3.y (fetched 2026-12-10)

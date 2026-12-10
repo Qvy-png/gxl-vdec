@@ -13,7 +13,17 @@ Sources of truth (offline, on fatbird):
   frames reach decoder, nothing emerges; clock-independent (1536 and 1200 identical).
 
 ## Checklist
-- [ ] **R0 — EVALUATE CHEWITT PATH (new top priority, user lead 2026-12-10 13:45)**: https://github.com/chewitt/linux branch `amlogic-7.3.y` contains a NEW `meson-amvdec` platform driver replacing staging meson/vdec on GXBB/GXL/GXLX/GXM/G12/SM1 with stateless-only V4L2 request API, plus "all codecs" vdec claim; firmware repo https://github.com/LibreELEC/meson-firmware (branch `stateless`) ships **gxl_hevc.bin** (open AMRISC ucode). Steps: (1) shallow-clone both (git clone --depth 1 --filter=blob:none -b amlogic-7.3.y; blob:none pulls only what's needed); (2) locate the GXL HEVC path in drivers/media/platform/amlogic/ — how does it drive the AMRISC/mcu handshake (WAIT_FLAG/INT_CONTROL/feed sequence) vs our vh265.c port? (3) does it claim GXLX2/S905W (check compatible tables vs our meson-gxlx2 dtsi)? (4) verdict in docs/re-chewitt-eval.md: ADOPT (their driver works -> our vendor-MCU RE becomes fallback knowledge), MERGE (their handshake fixes our specific wall), or N/A (their hevc is G12+ only). INTEGRATION IS THE GOAL (user decision 2026-12-10 ~14:00: no LE image flashing — bring his work INTO our tree). Concrete integration steps after analysis: (5) vendor his gxl_hevc.bin into our fw set (compare vs our blob_12 family — sha + size diff); (6) port his GXL HEVC feed/handshake code into OUR meson-vdec hevc path in this repo (cherry-pick/adapt from the shallow clone; keep our build loop + test harness 150-event matrix as the judge); (7) build integrated ko on fatbird, deploy to .178 (crash-lottery board) via board loop contract, run the standard event-count test — PASS = outputs>0. Record what merged in docs/re-chewitt-merge.md.
+- [x] **R0 — EVALUATE CHEWITT PATH (DONE 2026-12-10 tick 2 → docs/re-chewitt-eval.md)**: verdict MERGE —
+      his gxl_hevc.bin == mainline golden (no new open fw) BUT his video_ucode.bin carries a NEW vendor
+      gxl_hevc v0.4 (2025-08, fw/gxl_hevc_v0.4_2025.bin); GXLX HEVC claimed; stateless request-endpoint
+      model (DECODE_SIZE per-request end, park 0x0a, resume 0xff-no-IRQ) bypasses our parse-event wall;
+      his stall watchdog also aborts (same wall class). Adopt wholesale as 2nd driver → R0b below.
+- [ ] **R0b — INTEGRATE chewitt amvdec as second driver (top priority now)**: steps + findings in
+      docs/re-chewitt-eval.md "Next steps": worktree build meson-amvdec.ko from external/chewitt-amvdec/,
+      DT/of_match glue (prefer extending his of_match table to our existing node — no DTB swap),
+      deploy .178, test `h265parse ! v4l2slh265dec` standard clip, PASS = outputs>0.
+- [x] **R0 (original scope)**: superseded by the two entries above + docs/re-chewitt-eval.md (full
+      original task text preserved in git history at commit 5bace8f).
 - [ ] **R1 — mcu blob inventory**: catalog every HEVC-relevant mcu blob (size, load addr,
       entry), disassemble with objdump (mips? the GXL vdec mcu is a MIPS little-endian core —
       VERIFY the ISA first, do not assume), map section layout. Output: docs/re-mcu-blobs.md.
@@ -33,9 +43,26 @@ Sources of truth (offline, on fatbird):
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
+- H1 (from R0, PRIORITY, needs R0b-1/2 build first): chewitt's stateless request-endpoint model
+  (DECODE_SIZE per-request endpoint, park DEC_STATUS=0x0a, resume 0xff without MCPU IRQ) does NOT
+  hit our parser-core freeze — testable sentence: meson-amvdec.ko decoding hevc_1080p30.h265 via
+  `h265parse ! v4l2slh265dec` on .178 yields dst_buf_done > 100 (vs our stateful wall at 43).
+  Observable: driver trace lines + Buffer-done ts count; pixel depth-check per doctrine. Board: .178.
+- H2 (from R0 fw find): vendor mc v0.4 (fw/gxl_hevc_v0.4_2025.bin, 2025-08) behaves differently
+  from blob_12 on our hevc_vendor_mc=1 path — testable sentence: swapping only the fw file on the
+  current ko changes the event/output profile on .178 (outputs != 0-43 band, or different stall
+  class). Observable: hevc-ev count + park signature vs blob_12 baseline. Board: .178. HOLD until
+  R1' ISA-diff says v0.4 is IMEM-16KB-compatible (verify first 16KB is a loadable image, not a
+  container header — do NOT blind-load: wrong image = partial-frame poisoning per skill).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
-(empty — R3 is the first producer)
+  UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
+  driver as 2nd module), H1 is its test.
 
 ## Worklog
 - 2026-12-10 13:35 — file created; loop stood up (user approved doctrine v2: boards
   verify, fatbird thinks).
+- 2026-12-10 14:05 (tick 2) — R0 executed: chewitt amvdec sources + meson-firmware fetched
+  (snapshot external/chewitt-amvdec/); fw comparison done (gxl_hevc.bin==mainline golden;
+  NEW v0.4 vendor blob extracted from video_ucode.bin → fw/); GXLX claim confirmed;
+  handshake analysis + verdict MERGE-as-2nd-driver in docs/re-chewitt-eval.md; R0b + H1/H2
+  queued. Not upstream (torvalds master has no amvdec dir).
