@@ -814,3 +814,30 @@ from make line only).
   stays on the P9 ladder (5dd42fea + p9=1) — P9 A/B remains the first auto-action; P10
   test is the NEXT manual step on a live board: scp idr30 stream to /root, live-deploy
   e937c52b, run p10=1 vs p10=0 on idr30 (watch hevc-p10 RECOVER lines + outputs past 43).
+- 2026-12-10 tick 39 — .104 STILL DOWN (ping OK, sshd connection-refused ~4h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 2h37/12h, no
+  .watch-fired, no p9-ab.log); .136 GE2D-leased until 08:30, untouched (ping-only).
+  Host-side step DONE: **P10 static review round 1 (vendor cross-check + context +
+  provenance) — CLEAN, no code change.** (1) DOS_SW_RESET3 bit set VERIFIED bit-for-bit
+  vs vendor vh265.c:7131 (3,4,8,11,12,14,15,17,18,19) and the loadmc call IS commented
+  out in vendor hevc_recover (7203-7205) — the no-uCode-reload premise holds; bit12
+  IMEM-wipe worry EXONERATED (vendor ships the same pulse without reload).
+  (2) CONTEXT SAFE: parse_silent_wd runs under mutex_lock(&hevc->lock) in decode_poll
+  work — msleep(20) legal; one-shot p10_n guard + psilent_n reset verified; p10=0
+  default reduces to the validated park path exactly (A/B-safe).
+  (3) TAIL ORDER matches vendor (WAIT_FLAG=1 full-write == P6's healthy wf=1 incl.
+  bit1-clear; ACTION_DONE+MAIN_REQ reboot = vendor 7237-7240). DEVIATIONS (deliberate,
+  documented): NAL_SEARCH_CTL=0x4 (our session-wide auto value) vs vendor 0xc (adds
+  no-VPS/SPS/PPS/IDR-check bit3) — first amendment if recovery boot yields NO search
+  event; ES_VID_MAN_RD freeze dance omitted in favor of the proven rung25 PFIFO-reset+
+  refetch (rd is frozen at the wall anyway); amhevc_start's second bit11|12 pulse
+  omitted (mainline hevc_do_reset single-pulse boot is proven); vendor's
+  have_vps/sps/pps=0 SW flags have no mainline equivalent — MCU re-parses from the
+  post-recovery IDR, which is exactly why the idr30 fixture is mandatory.
+  (4) PROVENANCE VERIFIED: worktree codec_hevc.c md5 9868bf5b == `git show a18791b`
+  byte-identical; ko mtime 03:29 > commit 03:28; pinned e937c52b md5 matches.
+  (5) RISK CONTAINMENT: worst case (pulse stalls the box) = hevc-wd reboot, /tmp live
+  deploy only, flash untouched. NEXT TICK: .104 answers -> watcher auto-runs P9 ladder;
+  then P10 idr30 test (scp testdata/hevc_1080p30_idr30.h265 to /root, live-deploy
+  e937c52b, p10=1 vs p10=0). If .104 still down after 08:30 and ge2d stands down:
+  consider moving P9 A/B + P10 to .136.
