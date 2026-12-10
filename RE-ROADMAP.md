@@ -86,23 +86,40 @@ Sources of truth (offline, on fatbird):
       4-kick rung (:3345) clear bit1 every parse-next → our mcu samples wf=1 in the parse
       phase where vendor samples wf=3. MCU reads SCRATCH_E at exactly 2 fw sites
       (0x531/0x568), both immediately before the LMEM_DMA triple → host→mcu signal at
-      the LMEM/frame-write gate, invisible to P6's park-snapshot methodology. Queued as H10.
+      the LMEM/frame-write gate, invisible to P6's park-snapshot methodology. Queued as
+      H10. ~~signal at the LMEM/frame-write gate~~ CORRECTED by R6: 0x531/0x568 read
+      SCRATCH_D=SCALELUT (word-indexed header 0x30cd→byte 0xc334), NOT WAIT_FLAG;
+      true SCRATCH_E/WAIT_FLAG (0xc338) reads = fw 0x7c6/0xf2d (snapshot-to-cell in
+      decode-service). The bit1 lifecycle delta itself STANDS (H10 rewritten).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
-- H10 (from R4, ko-only vendor-mode fix, pair-test with H7): making WAIT_FLAG bit1
-  sticky in vendor mode — drop the `&= ~BIT(1)` clears in codec_hevc_parse_next_kick
-  (codec_hevc.c:2541) and the ff-ladder 4-kick rung (:3345, recheck<20 branch only;
-  keep clears on ACTION_DONE/skip/recover rungs, vendor-faithful) — matches the vendor
-  steady state wf=0x3 that the mcu's two SCRATCH_E reads (fw 0x531/0x568, each feeding
-  the LMEM_DMA triple) were programmed to sample — testable sentence: on .178 a
-  p9-class vendor-mc roll with sticky bit1 changes the stall class: park-time
-  HEVC_ASSIST_SCRATCH_E readback == 0x3 (vs 0x1 today) and either outputs>43 or a
-  clean stall with vdone==real-decode-count; hollow intr=504 nibble-4 dones drop
-  (interaction with H7: test H7-first, then H7+H10 — one variable per roll).
-  Observable: dmesg wf readback at park (add one print at the existing :2408 trace) +
-  RESULT line outputs/vdone. Board: .178 (live /tmp ko deploy per doctrine).
+- H11 (from R6 §1/§5, ko-only one-liner): our port NEVER writes SCRATCH_F (0xc33c)
+  which the vendor uses as LMEM_DUMP_ADR (vh265.c:686, written = lmem_phy_addr at
+  config_work_space) while the mcu READS it at 4 sites clustered in the done/ff
+  handler region (fw 0x681/0x699/0x69f/0x6a1, adjacent to the known done-store at
+  0x69d) — testable sentence: on .178 a vendor-mc roll with `amvdec_write_dos(core,
+  HEVC_ASSIST_SCRATCH_F, <workspace LMEM phys addr>)` added to the vendor prot-init
+  replica changes the wall class (outputs>43 or different park signature vs the
+  43/150 blob_12 baseline); reset-0 dump target is a plausible contributor to
+  done-path misbehavior. Observable: RESULT line outputs/vdone + park mpc/intr.
+  Board: .178 (live /tmp ko deploy per doctrine). Cheap; pair with H7/H10 ladder.
+- H10 (from R4, ko-only vendor-mode fix, pair-test with H7; SITES CORRECTED by R6):
+  making WAIT_FLAG bit1 sticky in vendor mode — drop the `&= ~BIT(1)` clears in
+  codec_hevc_parse_next_kick (codec_hevc.c:2541) and the ff-ladder 4-kick rung
+  (:3345, recheck<20 branch only; keep clears on ACTION_DONE/skip/recover rungs,
+  vendor-faithful) — matches the vendor steady state wf=0x3 that the mcu samples at
+  its two TRUE SCRATCH_E reads (fw 0x7c6/0xf2d: LOAD[0x338] → snapshot into local
+  cell 0x702/0xf02 during decode-service; mainline golden same skeleton at
+  0x7e8/0xf64 ⇒ discipline matters per-fw, keep the change vendor-mode-gated) —
+  testable sentence: on .178 a p9-class vendor-mc roll with sticky bit1 changes the
+  stall class: park-time HEVC_ASSIST_SCRATCH_E readback == 0x3 (vs 0x1 today) and
+  either outputs>43 or a clean stall with vdone==real-decode-count; hollow intr=504
+  nibble-4 dones drop (interaction with H7: test H7-first, then H7+H10 — one variable
+  per roll). Observable: dmesg wf readback at park (add one print at the existing
+  :2408 trace) + RESULT line outputs/vdone. Board: .178 (live /tmp ko deploy per
+  doctrine).
 - H7 (from R3-G-A, TOP PRIORITY — cheap ko-only host fix): the vendor-done poll arbiter
   (codec_hevc.c:2586, `(inq & 0xff0) == 0x500`) consumes the persistent INTR_REQ=0x504
   parse-ack level as a decode completion whenever decode_pending is set, which is exactly
@@ -168,6 +185,18 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 17:40 (tick 9) — R6 DEEPENING executed (checklist R0–R4 closed; targeted
+  the tick-8 candidates: op08/op15 semantics at 0x531 + LMEM triple consumer) →
+  docs/re-r6-waitflag-sites.md + scripts/mc_r6_scratch_sites.py. FINDING: R4
+  mislabeled the register — vendor header is WORD-indexed, byte 0xc334 = SCRATCH_D =
+  SCALELUT (vh265.c:683), so the 0x531/0x568 reads are the SCALELUT buffer address
+  feeding the LMEM_DMA triple (address bit-field ops, host parity: we write it too at
+  :567/:916 — no delta, triple-consumer question CLOSED as DMA-setup, not a gate).
+  TRUE WAIT_FLAG (SCRATCH_E=0xc338) mcu reads: blob_12 0x7c6/0xf2d, mainline golden
+  0x7e8/0xf64 — LOAD→snapshot-to-local-cell in decode-service (0xf2d sits right before
+  the F3 SAO-poll window). H10 premise survives, sites rewritten, stays vendor-gated.
+  BONUS: LMEM_DUMP_ADR = SCRATCH_F (vh265.c:686), mcu reads it x4 in the done/ff
+  handler region (0x681–0x6a1), our port NEVER writes it → H11 queued (.178 one-liner).
 - 2026-12-10 16:58 (tick 8) — R4 executed → docs/re-r4-feedpath.md + scripts/mc_r4_waitflag.py.
   Feed handshake diffed vendor-vs-ours site-by-site: INT_CONTROL identical (0x69400091,
   vh265_init bit15 block = dead FORCE_CLK knob), esparser write_data carries ZERO
