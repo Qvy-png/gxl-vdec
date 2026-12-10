@@ -1321,3 +1321,37 @@ from make line only).
       watcher ONLY if chain finished/aborted (avoid parallel pcc vs ladder); if board
       lost mid-ladder again -> suspect warm-reboot reliability, consider asking user to
       keep the panel powered and run ladders boot-per-session instead of reboot-per-roll.
+
+- TICK 60 (2026-12-10 ~14:05): **LIVE-KO LINEAGE REGRESSION ISOLATED (board-gated finish).**
+  (1) Chain forensics: tick-59 ab-sequence died with its cron session after p9 roll 3
+  (11:46); board rebooted for roll 4, ladder had staged+insmod'd the P9 ko and roll 4
+  STARTED (dmesg: freeze at ev=31, fb=346) but died mid-roll unrecorded; module poisoned
+  (rmmod EBUSY refcnt 0 — KILL-teardown stuck ctx, known). Watcher also gone (single-shot).
+  (2) p9 A/B verdict so far INCONCLUSIVE-BAD: rolls 1-3 (boots 2abb60a6/9ca4fa90/9f34d929)
+  ALL outputs=0 vdone=195 dpb=0 — identical hollow-parse signature, both p9 arms.
+  (3) SAME-BOOT-CLASS CLOCK A/B: clkA1 @1200 (boot ae3424f8): 1/195/0; clkB1 @1536
+  (boot 4837b1e1, scaling_cur verified 1536000): 1/195/0 — **CLOCK CAP RULED OUT**
+  (freeze rd=2a26ea00 lvl=001ac94a byte-identical to tick-30 bad class at both clocks).
+  (4) CONTROL vs FLASH ko 9b80a8bc: clkC1 (boot aadabad9) **outputs=31 dpb=31 HEALTHY**
+  (classic pic-31 wall + SEARCHTIMEOUT/NOREF); clkD1 (boot a2db03a3) 0/2dpb BUFEMPTY
+  early-abort (different bad class — flash also has bad boots, lottery alive).
+  Stream md5 320bacb1 verified on board. => board HW fine; regression is ko-lineage-scoped.
+  (5) SOURCE FACT: hevc_pswd_ms DEFAULTS TO 100 (codec_hevc.c:61) — flash ko ran the pswd
+  machinery too; "pswd machinery" is NOT the flash/live delta. clkD2 (live ko,
+  hevc_p8a_swait_ms=0, boot 6d6b7e49): 0/277/0 — **P8a EXONERATED**. P9 param=0 inert
+  (tick-36 review), P6/P7 log/no-op => remaining live-vs-flash behavioral delta:
+  **P4 STARVE recipe + P5 nibble-6 parked gate** (both fire at HALT/parked windows —
+  suspect: false-positive STARVE during early healthy parse corrupts session from frame 1).
+  (6) ROLL E (live ko hevc_pswd_ms=0 — kills P3a re-kick+P4+P5, isolates them) NOT RUN:
+  reboot after clkD2 never landed (~12 min, ARP incomplete) — **PHYSICAL POWER CYCLE
+  NEEDED for .104**. Script staged pattern: /tmp/clkD2.sh (rmmod-guard + RESULT line);
+  NOTE: `echo q|sudo -S bash -s` CONSUMES the piped script as password stdin — scp the
+  script and run by path (tmpfs: re-stage ko+script EVERY boot).
+  (7) LADDER IMPLICATION: P9/P11/P12/P10 A/B ladders are INVALID on 5dd42fea-era kos
+  until the P4/P5 regression resolves — a ko that never produces frames cannot A/B a
+  parked-gate tweak. If roll E is healthy: bisect P4 vs P5 by param-gating STARVE/nibble-6
+  off (new params, same-ko A/B). If roll E is also 0: suspect build-era difference
+  (5dd42fea built on P12-era worktree? verify source provenance vs 2d41466).
+  (8) Repo note: master carries newer R0 commits (chewitt meson-amvdec eval, 5b66ff2)
+  from a parallel session — orthogonal, do not clobber.
+  NEXT TICK: on .104 return: re-stage ko+clkE1.sh, run roll E; then P4/P5 param bisect.
