@@ -4,6 +4,12 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 `v4l2-vpu-benchmarking` skill (references/gxl-hevc-dec8-state.md has the full failed-approach
 log), do ONE bounded step, update checklist + worklog, commit.
 
+SHARED-FILE WARNING (tick 76): the hevc-re-loop cron ALSO edits this file.
+Its commit 9f95709 (21:53) clobbered 1245 middle lines by writing back from a
+PAGINATED read — the full history is restored below. RULE for both loops:
+NEVER write ROADMAP.md from a partial read; use targeted patches, and verify
+line count before committing.
+
 Board doctrine v2 (user order 2026-12-10 ~13:30 — role split by risk, hypothesis-parallel, NOT workload-parallel):
 - **aml-4 @ qvy@192.168.1.178** — CRASH-LOTTERY BOARD (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). ALL risky/untested kos + reboot-per-roll experiments run HERE (bench box, UART-recoverable, hangs cost no user errand). Provision stage kit on next tick (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service).
 - **aml-1 @ 192.168.1.104** — VALIDATED-SOAK LAB. NEVER install untested ko here (no serial tap, user must power-cycle; production HA UI). Runs only the best-known build: long soaks, safe live instrumentation (ftrace/dmesg/register reads), and holds the 43/150 reference state.
@@ -239,11 +245,1256 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 pis=69400091 — WAIT_FLAG BIT(1) CLEAR (same as every healthy
                 vendor-done parse-next sample) and pis EXACTLY the prot-init
                 value (mainline init 843-846 == vendor vh265.c:3539 bit-for-bit:
-                (3<<29)|(2<<26)|(1<<24
+                (3<<29)|(2<<26)|(1<<24)|(1<<22)|(1<<7)|(1<<4)|1 = 0x69400091).
+                => the parked-ack path does NOT leave any host-side control bit
+                wrong; the a41f03e0 parser freeze is entirely MCU-internal
+                (rd frozen, mpc hot in the 0x6f1-0x6f3 halt window, STARVE
+                re-answers hollow st=05 decode-dones with dpb=0). Host control-
+                bit hygiene is now COMPLETE (events: P3b/P5/P4; bits: P6).
+                Evidence: testdata/rouge-p6-boot7db479a1-f2.txt,
+                testdata/rouge-p6-boot0399b820-r2-excerpt.txt.
+                NOTE: both P6 rolls were bad-lottery boots (outputs 1-2); the
+                wf/pis values were constant across ALL freeze samples in both,
+                and match the healthy-cycle samples in-run — boot class does not
+                affect the conclusion.
+            (f) **[P7 DONE+TESTED 2026-12-09 tick 30 — HYPOTHESIS DEAD, angle closed]**
+                SHIFT_BYTE_COUNT rd-rebaseline at the parked STARVE re-arm (ko
+                e6310969, param `hevc_p7_rebase=1`, vendor vh265_hw_ctx_restore
+                math: nb = sbc - (sbc%buf) + (rd-start) [+buf if rem>rdoff]).
+                RESULT (boot 95a8a3e2, rolls p7r1+p7r2, identical): the rebase
+                is a **provable no-op at every freeze sample** — sbc=0006ea00
+                already equals rd-start exactly (rd=2a26ea00, s0=2a200000,
+                buf=0x1000000), so nb==sbc and nothing is written. The
+                DECODE_SIZE/SHIFT_BYTE_COUNT PAIR DOES NOT DRIFT at the
+                a41f03e0 freeze; dsz grows monotonically (+0x23af/STARVE,
+                0x4778d5→0x4a1ed2) because the hollow st=05 answers re-trigger
+                the top-up while rd stays frozen — mc is NOT watermark-starved
+                (dsz−sbc ≈ 4.7 MB "available"). Both rolls froze at the SAME
+                rd (deterministic per boot class, bad lottery dpb=0).
+                => last register-pair angle closed; wall is MCU-internal
+                parser-core stop with ALL host-visible counters consistent.
+                Evidence: testdata/rouge-p7-boot95a8a3e2-r1.txt.
+                DECISION POINT: every bounded ko-level lever is now exhausted
+                (events P3b/P5/P4, bits P6, pair P7). The ONLY remaining path
+                per Goal is the full vendor chunk-feed state-machine port.
+            (g) **[P8 PORT STARTED 2026-12-09 tick 31]** Architecture delta
+                FOUND and documented in docs/chunk-feed-port-design.md: the
+                vendor single-instance driver is purely REACTIVE — after the
+                host commands decode (5), the MCU decodes AND searches ahead
+                on its own and raises NAL_SEARCH_DONE(0x9); the vendor NEVER
+                sends "4 after decode-done". Mainline (and our hybrid) is
+                HOST-DRIVEN: the vendor-DONE arbiter 4-kicks the next parse —
+                precisely the command that collides with the a41f03e0 freeze.
+                P8a (NEXT bounded step): in vendor_mc mode, replace the
+                vendor-DONE 4-kick with a search-wait poll — accept the MCU's
+                autonomous event (AUTONOMOUS) or fall back to the old kick
+                after 100 ms (FALLBACK); counters decide if the vendor mc
+                chains decode->search. Design + verdict space in the doc §4.
+            (h) **[P8a DONE+TESTED 2026-12-09 tick 32 — REACTIVE MODEL DEAD]**
+                ko 26019b6f (param `hevc_p8a_swait_ms`, 0=A/B baseline with
+                same ko; BTF-stripped artifact 81dbcd0e needed for .136 —
+                its kernel rejects module BTF, EINVAL). .104 fresh boot
+                e7fadcd8 roll1: outputs=38, **AUTONOMOUS=0 / FALLBACK=38**
+                — the vendor mc NEVER chains decode->search on this blob;
+                every decode-done sat 100 ms silent until the host 4-kick.
+                Verdict case 2 in design doc §4: P8b/P8c premised on
+                autonomous chaining are MOOT; the host-driven skeleton is
+                architecturally required. No regression (38 in lottery band).
+                NEW LEAD from the tail wall (P9 candidate): after the pic-38
+                FALLBACK kick the MCU answers a FRESH intr=506/st=04 level
+                (rd advanced, mpc~0x1dc = class B, awaiting DECODE cmd) but
+                parked_gen refuses re-consume because level answers without
+                mbox pulse leave ev_seq frozen — generation guard cannot
+                distinguish new-answer-from-stuck-same-level. Fix sketch:
+                invalidate parked_gen at each parse_next_kick + require
+                rd-advanced since last ack. Evidence:
+                testdata/rouge-p8a-boote7fadcd8-r1.txt.
+                HARNESS FACTS LEARNED: (1) KILL-teardown zombie ('Zl',
+                PPID=1, unreapable) holds module ref -> rmmod impossible ->
+                reboot-per-roll mandatory once a run leaks; (2) .136 is
+                CONTESTED — ge2d-work-loop kill -9s stray gst there and ate
+                one roll mid-flight; HEVC sampling on .136 needs coordination
+                or its own board; (3) .104 second warm reboot (23:47) came up
+                ping-only, sshd connection-refused 11+ min (watchdog NOT
+                armed at boot, so a late-boot stall needs a power cycle).
+            (i) **[P9 BUILT 2026-12-10 tick 33 — UNTESTED, board-blocked]**
+                parked_gen freshness via rd-advance (commit 2d41466, param
+                `hevc_p9_rd`, 0=old rule — A/B-safe same-ko). Rationale: a
+                level answer (no mbox pulse) leaves ev_seq frozen so
+                parked_gen cannot distinguish the NEW 506 answer at the
+                tail wall from the SAME stuck a41f03e0 level; rd advanced
+                since last ack IS the discriminator (stuck level => rd
+                frozen => still rejected). ko 5dd42fea pinned
+                (~/hevc-unattended/ko/), no BTF section this build (loads
+                on .136 unmodified). live-deploy-136.sh added (root/.136,
+                gate = PID1 watchdog holder OR hevc-wd; .136 systemd
+                RuntimeWatchdogSec=60 covers boot stalls — hevc-wd EBUSY-
+                loops there, disabled on that board). A/B NOT RUN: .104
+                sshd-stalled (power cycle pending); .136 proved
+                systematically hostile — boot 37112b9a total-dud (fake-RPM
+                storm w0=80008000, lvl=149MB impossible, 0 valid RPMs),
+                boot 0b8241f0 dpb=5 promising but ge2d loop tore the device
+                mid-run (poll ENOENT) then REBOOTED the board mid-roll
+                (910cbbd1). DECISION NEEDED: give HEVC a quiet board or
+                serialize with ge2d loop before further .136 sampling.
+                **A/B LADDER READY (tick 35, board-agnostic tick 37): scripts/p9-ab.sh — 6 rolls
+                (3x p9=1, 3x p9=0 alternating), reboot-per-roll, re-stages
+                ko 5dd42fea to /tmp every boot (md5-gated), insmods with
+                hevc_vendor_mc=1 hevc_pswd_ms=100 + hevc_p9_rd=$arm, emits
+                `AB roll=N p9=X boot= status=SURVIVED|LOAD-FAIL|HUNG outputs=
+                parked= fresh=` lines (fresh= counts rd-only acks = the P9
+                discriminator; p9=0 arm must show fresh=0) + per-arm mean.
+                Auto-chained at the end of post-cycle-check.sh when the
+                watcher's first run produced a RESULT.
+                Tick 37: `p9-ab.sh [rolls] [104|136]` — .136 profile (root/key-auth,
+                no sudo, gate = hevc-wd OR PID1 watchdog0 holder, stage kit
+                auto-detected /root|/home/qvy hevc-stage, GE2D lease guard refuses
+                before 2026-12-10 08:30 unless FORCE=1, log p9-ab136.log).**
+            (j) **[P10 CODED 2026-12-10 tick 38 — UNTESTED, board-blocked]** vendor
+                hevc_recover()-style one-shot parser+MCU reset at parked pswd
+                exhaustion (param `hevc_p10_recover`, 0=old park — A/B-safe). Vendor
+                evidence: vh265.c:7399 ISR decode-timeout (2 s) -> hevc_recover()
+                (7072) = stop WITHOUT loadmc + DOS_SW_RESET3 pulse + parser re-init +
+                stream reseed at live rd + boot + ACTION_DONE. Distinct from T14
+                dead-end (no loadmc, parked context, no in-flight pic to roll back).
+                Needs testdata/hevc_1080p30_idr30.h265 (5 IDRs — recovery resumes at
+                next IDR; original stream has ONE). Answers the terminal question:
+                is the freeze recoverable AT ALL. Test when .104 back: scp idr30
+                stream + live-deploy P10 ko, run p10=1 vs p10=0 on idr30 stream.
+                **P11 CANDIDATE (host-side, tick 46): pulse PARSER_CMD_FETCH
+                (0xc450) once at the parked a41f03e0 freeze (pswd exhaustion,
+                one-shot, A/B param like P10). Firmware map (docs/
+                mcu-firmware-regmap.md) shows CMD_FETCH is the ONLY
+                parser-command register the MCU polls (2 read sites 0x13d/
+                0x2f1, both echo DEC_STATUS after) — the Dec-7 negative
+                'CMD_FETCH pulse' result was on the DONE path under cap4
+                with the wrong park signature, so the parked-side probe is
+                untested territory. Board-blocked until .104 returns.**
+                **P11 BUILT+PINNED 2026-12-10 tick 47: ko 108640b4
+                (~/hevc-unattended/ko/108640b4-meson-vdec.ko, no BTF ->
+                loads on .136 too, vermagic OK, params hevc_p11_fetch
+                exported). Design: param IS the pulse OR-value (write
+                fetch|val, udelay(200), restore) — vendor host code never
+                touches CMD_FETCH (0x3114 word-addr: zero hits in
+                vh265.c/amhevc.c), so semantics are unverified and the
+                value must be A/B'd without rebuilds (try 1, then 32768 =
+                the 0x8000 the MCU LI's before each fetch read). One-shot
+                per session (p11_n), hooks BEFORE the P10 block at pswd
+                exhaustion: fresh psilent budget after pulse, P10/park
+                follow underneath if it fails. Log-before-write +
+                post-pulse snapshot (fetch/pcst/rd/mpc/intr/st) = verdict
+                evidence. p11-ab ladder script = NEXT host-side step.
+                BUILD PATH NOTE: rootless podman works for this worktree
+                (all artifacts qvy-owned; image name WITHOUT docker.io/
+                prefix; scripts at ~/.hermes/cache/scratch/
+                hevc-build-p11.sh) — no sudo askpass needed in cron.**
+                **P11 LADDER READY (tick 48): scripts/p11-ab.sh — 3 arms
+                hevc_p11_fetch=1/32768/0 (0=baseline park; P9/P10 params
+                left 0 — isolates P11), ORIGINAL stream (pulse probe needs
+                no IDR fixture), reboot-per-roll, md5-gates ko 108640b4 +
+                stream, `AB roll=N p11=X boot= status= outputs= pulses=`
+                (pulses = dmesg 'hevc-p11: FETCH pulse' count), per-arm mean.
+                bash -n clean, rc=3 lease abort + rc=1 bad-board verified.
+                Run on .104 return: `p11-ab.sh 1 104` (~12 min).**
+                **P11 STATIC REVIEW DONE (tick 57): CLEAN — hook order, A/B-safety
+                (p11=0 == validated park path exactly), work-context safety, restore-pre
+                pulse semantics, bounded silicon risk (Dec-7 write proven non-fatal),
+                artifact provenance all verified. Ready to run unattended.**
+                **(k) [P12 BUILT+PINNED+LADDER READY 2026-12-10 tick 52]** rung25
+                esparser PFIFO reset+refetch ISOLATED as standalone one-shot at
+                parked pswd exhaustion (param `hevc_p12_pfifo`, 0=old park —
+                A/B-safe). NO SW_RESET3, no MCU halt, no parser re-init: the
+                tick-46 firmware-map hypothesis says the hot mpc window
+                0x6e8..0x701 IS the VLD shift-refill loop — MCU alive and
+                waiting for bits; if the PFIFO is starved (fl=0 while vififo
+                lvl>0) the reset + refetch [rd,wr) should unstick it without
+                rebooting the MCU. ko 372d1a4b (P9+P10+P11+P12 params, no BTF,
+                vermagic OK, pinned ~/hevc-unattended/ko/). Hook order
+                P11→P12→P10→park, each one-shot, each grants a fresh pswd
+                budget. Pre/post evidence lines (fl/pw/rd/lvl/pcst/mpc/intr/st;
+                post after msleep(20) so the async refetch has landed —
+                post fl>0 = PFIFO refilled). Ladder scripts/p12-ab.sh: arms
+                1/0, ORIGINAL stream, `resets=` counter + post fl= on RESULT
+                line, full gate discipline. ab-sequence.sh now chains
+                p9→p11→p12→p10 with alive-gates between each. Everything still
+                gated on the .104 physical power cycle.**
+                **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
+                (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
+                no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
+                reboot-per-roll, md5-gates BOTH ko and stream, watchdog-holder gate,
+                SURVIVED/LOAD-FAIL/HUNG classification, per-roll `recover=N` count
+                (dmesg 'hevc-p10: RECOVER'), early stop at 150, per-arm mean+recover
+                totals. Lease guard + board profiles identical to p9-ab.sh. bash -n
+                clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
+                `p10-ab.sh 2 104` (~20 min).**
+- [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
+      DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
+      FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
+      **.104 has NO /cpu-boost node in ANY on-disk DTB and none in the live tree**; it
+      never ran at 1632. Its base opp table runs to 1536 (perf governor pinned
+      scaling_cur=1536000; available list also shows boost-flagged 1752/2016 entries
+      the driver never selects). Consequence: the tick-58 "lost on warm reboot at 1632"
+      attribution is DISPROVEN — the 10:48 loss was PHY-stall/zombie class, and warm
+      reboots on this board are safe (tick-59 pre-roll1 reboot + roll2 reboot both
+      landed clean). Policy (SCP-safe 1200) enforced via runtime cap instead of DTB:
+      `scaling_max_freq=1200000` + persistent `/etc/systemd/system/cpu-cap-1200.service`
+      (oneshot, enables on all cpufreq policies, verified enabled + survives reboot:
+      roll-2 boot 9ca4fa90 came up at 1200000). post-cycle-check DERATE_OK gate
+      extended: DERATE-SUSPECT + live scaling_max_freq<=1200000 => DERATE-CAP satisfied
+      (future watcher runs chain unblocked). NOTE for result analysis: 43/150 record
+      was measured at 1632-era clocks — post-cap lottery bands may shift; re-baseline
+      if outputs regress at good boots. (tick-58 history: derate-board.sh glob fix vs
+      deb layout /boot/dtb-<flavor>/ stands, it just doesn't apply to this board.)
+- [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
+      new protocol findings. SENDING is the user's decision — never send.
+      UPDATED 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
+      ISA-scan evidence (CMD_STATUS never touched by mc = host-side mirror;
+      DECODE_SIZE never read, WAIT_FLAG never written; CMD_FETCH = mc's ONLY
+      parser-command poll, 2 sites; STARVE mpc window [0x6e8,0x701] = VLD
+      shift-refill loop => freeze is parser read-side stall downstream of all
+      host handshakes) + P11 CMD_FETCH-pulse probe stated as implemented. Date
+      refreshed. (prior: tick 44 — finding (2) rewritten — the tick-9 "DEC_STATUS
+      transfer IS the ack" claim was DISPROVEN by tick-26 (0x504 level persists
+      +136 ms after the decode cmd; MCU stuck mid-parse at a41f03e0); parked-ack
+      change now marked board-validated hygiene (nibble 4 AND 6), level reframed
+      as a stalled-parse snapshot, not a lost event. Finding (3) exclusion list
+      extended with P6 (WAIT_FLAG/INT_CONTROL clean at freeze) + P7 (dsz/sbc pair
+      does not drift — rebaseline provable no-op), notes the a41f03e0 class also
+      hits vendor mc at the parked wall, and that vendor hevc_recover()-style
+      one-shot recovery (P10) is implemented + under test. 0001 patch unchanged
+      (mbox0 fix still the only validated change; parked-ack 0002 REGENERATED
+      tick 45 to the board-validated gate — nibbles 4 AND 6,
+      tick-26-corrected level-persistence wording, checkpatch clean except
+      missing SoB (user's call)).
+      (prior: 2026-12-09 tick 9 — finding (2) first added; best count 39→43.)
+- [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
-... [OUTPUT TRUNCATED - 101,405 chars omitted out of 151,330 total] ...
+## Hard safety rules (violating any = board brick / user anger)
 
-    does not storm: mechanism confirmed as storm cause. Remaining arms decide P4 vs P5
+- hevc-wd.service watchdog must be running on the board before ANY risky insmod/test
+  (pets /dev/watchdog, magic-close 'V' on SIGTERM). Verify `systemctl is-active hevc-wd`.
+- VERIFY EVERY REBOOT LANDED (`uptime -p` vs issue time) before trusting a test.
+- Boot hygiene: after every boot, in the SAME command: `lsmod | grep meson_vdec || modprobe`
+  + re-set feed_cap + re-arm dyndbg. Post-boot outputs=0 is often unloaded module, not a
+  regression.
+- Zombie shutdown (serial shows `Job X/stop running` with extending timeout) = power cycle
+  only — report and stop, do not poll.
+- DO NOT retry: state-aware kick gating (3x regress), DECODE_SIZE in write_data,
+  forward-rd skip (hard hang), config_hevc_clk_forced_on (hard hang), END_PTR bound,
+  release+refetch at ladder, vendor stop/loadmc/start cycle mid-session (T12-T14 all regress).
+- Never switch the board's boot kernel. Never build on the board.
+- Gate deploys on ko md5 change, not container exit code.
+- If the board needs a physical power cycle, say so explicitly in the report (user does it).
+
+## Harness (existing — reuse, don't rewrite)
+
+Host controller /home/qvy/hevc-unattended/hevc-loop.sh (boot×run sampler, RESULT lines
+with boot_id), board stage /home/qvy/hevc-stage/{prep.sh,run-one.sh} (on the BOARD only — no host copy), per-run logs
+/home/qvy/hevc-runs/, analysis notes /home/qvy/hevc-unattended/analysis.md.
+POST-POWER-CYCLE one-shot: `/home/qvy/hevc-unattended/post-cycle-check.sh [wait_s]` —
+waits for .104, verifies boot_id/ko-md5(9b80a8bc)/hevc-wd, runs prep+one run, dumps
+PARKED-ACK/pswd/RESCUE dmesg lines. Run this FIRST after the user power-cycles.
+Test: `timeout -s KILL 45 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 !
+h265parse ! v4l2h265dec ! fakesink sync=false`, count 'Buffer .* done, ts'.
+Build loop: rouge worktree ~/Downloads/aml-x96q-rouge-905l/cache/sources/
+linux-kernel-worktree/7.2__meson64__arm64 (see skill Dec-8 CURRENT
+STATE note: full `make modules` in podman armbian image, LOCALVERSION=-edge-meson64
+from make line only).
+
+## Worklog (append-only, newest last)
+- 2026-12-09 USER CONSTRAINT: power cycle NOT possible until user can reach the panel
+  (evening). While .104 is down: do HOST-SIDE work only — review the 9b80a8bc parked-ack
+  ISR diff for boot-hang candidates, prepare a corrected build, and keep the tick report
+  to ONE short "board still down" line + what host-side progress was made. Do not re-ask
+  for the cycle every tick beyond a one-line reminder.
+- 2026-12-09 WORKFLOW FIX (root cause of the power-cycle dependency): the tick-5 deploy
+  INSTALLED the untested ko into /usr/lib/modules and REBOOTED — a bad ko at autoload
+  makes the board unbootable and only hands can save it. NEW RULE: never install an
+  untested ko to the modules dir. Protocol: scp new ko to /tmp (tmpfs), rmmod meson_vdec,
+  insmod /tmp/new.ko, test live. A bad ko then costs only a watchdog reboot back to the
+  known-good flash state — no power cycle, no SD surgery. Install to modules dir ONLY
+  after the ko passed a live test. (meson-vdec reloads fine without reboot per skill notes.)
+- 2026-12-09 ESCALATION LADDER for the DOWN board (.104, ko 9b80a8bc deployed, vanished
+  after reboot ~10:35): (1) user power cycle (unplug 30-60 s) — if board returns, run
+  post-cycle-check.sh as planned. (2) If it STILL does not come back after a power cycle:
+  the new ko hangs boot at module autoload and the panel has NO serial tap — recovery =
+  pull the microSD root, mount on fatbird, restore the stock ko backup (board
+  /root/hevc-deploy/meson-vdec.ko.stock-20261122; path on SD:
+  /usr/lib/modules/7.2.15-edge-meson64/kernel/drivers/staging/media/meson/vdec/meson-vdec.ko),
+  sync, reinsert, power on. Then bisect the ko change offline (the parked-ack ISR edit
+  9b80a8bc is the suspect; revert to HEAD~ build for next deploy). Ask the user to pull
+  the SD only after a confirmed failed power cycle.
+
+- 2026-12-09 — Roadmap created; hevc-work-loop cron set up (replaces 'HEVC unattended
+  monitor'). hevc_vendor_mc=1 committed but untested — that is step V, first tick.
+- 2026-12-09 tick 1 — STEP V DONE. Board was already staged (v36-v37 ko + blob_12).
+  Stale boot: 2/150 (SEARCH_BUFEMPTY variant). Fresh boot 34945259: 43/150 NEW RECORD,
+  run2 36/150 (good boots sustain). Wall moved to NOREF ref-8 at pic 43 = DPB early
+  eviction — the known Dec-8 EVENING analysis target. Board healthy, left loaded in
+  vendor mode. Next tick: start P (vendor state-machine port), first sub-step =
+  vendor pic_list.c update_references rule vs mainline update_referenced diff.
+- 2026-12-09 tick 2 — STEP P1 DONE: DPB hypothesis DISPROVEN. No vendor pic_list.c exists
+  (khadas 1bd6972c tree = amports/vh265.c only; scratch pic_list.c/amhevc.c were 404
+  stubs — re-verified via GitHub trees API). Vendor rule = apply_ref_pic_set (vh265.c:2987,
+  called once per picture at decode-done, vh265.c:5203): RPS decode is byte-identical to
+  mainline codec_hevc_update_referenced (0x8000 terminator, RPS_USED_BIT=14 sign, clears
+  on CURRENT picture's RPS only — the Dec-8 "scans ALL pics" note was wrong). Pulled
+  board dmesg (still boot 34945259, saved testdata/rouge-dmesg-34945259-run2.txt): run 2
+  (36 outputs) shows HEALTHY DPB — every -poc after output+!referenced; single NOREF
+  (ref 8 at pic 6) is a parse-order anomaly (MCU parsed poc 6 before poc 8 was decoded,
+  re-parsed poc 6 at ev=5 and found it) and the run survived it. Actual run-2 wall:
+  after pic 40 decode-kick the feed wrote a 5-byte payload mid-stream (114 src bufs
+  remain, lvl=0x11ae1d ~ vififo full), esparser search timed out (200ms), session
+  aborted ~5s in. Ratelimited dmesg may hide earlier timeouts. NEXT: P2 — instrument
+  feed payload sizes + ts entries to attribute the 5-byte write. Board healthy,
+  watchdog active, same boot.
+- 2026-12-09 tick 3 — STEP P2 DONE (no rebuild needed — dyndbg + feed_cap experiments).
+  The tick-2 "5-byte mid-stream feed write" was WRONG: it is the 5-byte hevc_eos_seq
+  written by vdec_queue_eos at gst DEC_CMD_STOP/teardown. Full esparser.c dyndbg trace
+  (boot 34945259, run3): 149/149 AUs = 2.24 MB fed in 4.2 s (16 MB vififo swallows the
+  whole clip; feed gate never blocked), decode chain HEALTHY at 7.7 fps (30 kicks=30
+  vendor-done=30 outputs, no NOREF/ff), then MCU never answered the pic-31 parse kick:
+  40 s total kernel silence until 45 s KILL (rc=137). "114/119 bufs remain" =
+  esparser_queued_bufs (fed−output), not unfed. Control run feed_cap=20 (delays source
+  EOF to near-decode-end): wall UNCHANGED at 31 outputs → drain-race theory disproven,
+  ~30-picture MCU silence is the true wall. feed_cap=2 starves vendor mc (BUFEMPTY
+  st=22/20 storm) — MCU needs >3-AU lookahead. Board restored (cap=0, ratelimit=5,
+  hevc-wd active). Evidence saved testdata/rouge-dmesg-34945259-p2-fullfeed.txt.
+  NEXT: P3(a) parse-silence watchdog + freeze-state logging (ko build required).
+- 2026-12-09 tick 4 — STEP P3(a) DONE. ko 3994da21: hevc_pswd_ms=100 module param;
+  codec_hevc_pswd_arm() wired into BOTH vendor parse-next sites (decode_poll 1989 +
+  2737 paths), parked-branch check log-before-kick, doorbell+4 re-kick max 5 then
+  park, RESCUE/silent counters. Deployed to .104 (md5-gated), vendor_mc=Y, hevc-wd
+  active. Run1 (aged session): 9 outputs, pswd fired twice — RESCUED a st=05
+  intr=500 mpc=00726 freeze with ONE re-kick (ev=3 arrived, chain continued), then
+  hit the hard wall st=04 intr=504 pcst=84100013 mpc~0xf30 rd-frozen (5 kicks no
+  answer). Fresh boot (run3, bad lottery 0 outputs): same intr=504 class,
+  pcst=a41f03e0 mpc=006f2. FINDING: the parse-next answer arrives as INTR_REQ=0x504
+  LEVEL with no mbox1 pulse; vendor mode consumes 0x5xy only while
+  decode_pending=true — parked, it is never read => the 40 s silence IS a lost
+  parse-done, not a dead MCU (mpc hot-spinning, rd frozen). Re-kick can't fix it
+  (command already answered). Next: P3(b) consume parked 0x504 in decode_poll
+  (factor ISR parse-done tail; check vendor INTR ack in h265ko.dis). Evidence
+  testdata/rouge-pswd-run1.txt. Board healthy after runs (rmmod-clean, refcnt 0).
+- 2026-12-09 tick 5 — STEP P3(b) CODE DONE (e76275b), UNTESTED — board lost.
+  Refactor: threaded ISR body split out (lock held by caller); decode_poll parked branch
+  consumes INTR_REQ=0x5x4 parse-ack (vendor_mc + pswd-armed + st<=0x27 echo, parked_gen
+  anti-double-consume) through the real parse-done tail. Vendor vh265.c evidence: ISR
+  reads ONLY DEC_STATUS, no INTR write-clear exists — host DEC_STATUS+AMRISC_MAIN_REQ
+  kick IS the ack, so the decode command the tail issues clears the 0x504 level.
+  ko 9b80a8bc (vermagic 7.2.15-edge-meson64) built via worktree make modules, scp+install+
+  reboot 10:24 — board NEVER returned (~20 min; .104 no route, LAN sweep: no new sshd
+  host, no DHCP migration; panel has no serial tap). Likely zombie shutdown or boot-hang
+  before hevc-wd starts. AWAITING PHYSICAL POWER CYCLE. Next tick after cycle: boot
+  hygiene + prep.sh + run-one.sh; grep PARKED-ACK, compare outputs vs 43/150 record.
+- 2026-12-09 tick 6 — Board STILL DOWN (~46 min post-lost-reboot): .104 no route (v4+v6),
+  no DNS A record, no DHCP migration. P3(b) remains UNTESTED — awaiting PHYSICAL POWER
+  CYCLE (user). Host-side prep instead: wrote ~/hevc-unattended/post-cycle-check.sh
+  (one-shot: wait .104 → boot_id + ko-md5 gate 9b80a8bc + hevc-wd active → prep.sh →
+  run-one.sh → PARKED-ACK/pswd/RESCUE dmesg dump; syntax-checked). Pushed e76275b+7c99142
+  to forgejo (tick-5 push had silently not run). Fixed build worktree path in Harness
+  section (aml-x96q-rouge-905l, not x96x). NEXT TICK: run post-cycle-check.sh first.
+- 2026-12-09 tick 7 — Board STILL DOWN (~1h). Host-side: **e76275b boot-hang review DONE —
+  ko EXONERATED.** Evidence: (1) module init untouched by the diff — all new code is
+  session-scoped (decode_poll work / threaded ISR); (2) hevc_vendor_mc defaults false and
+  is only set at runtime by prep.sh, so even an autoloaded meson-vdec sits inert at boot;
+  (3) the parse-done tail's SCRATCH_F strobe wait is bounded (50000 polls + codec_dead
+  check), isr_body has no re-lock and no unbounded sleep (only schedule_delayed_work +
+  one deep_recover on ff-park paths the parked gate st<=0x27 excludes). Most likely cause
+  of the disappearance: known fleet warm-reboot meson_gxl PHY stall (board may be ALIVE,
+  no link — same class as .174) or zombie shutdown. No corrected build needed; 9b80a8bc
+  stays the deploy. Added PREVBOOT classification to post-cycle-check.sh
+  (journalctl -b -1 tail distinguishes clean-shutdown-then-boot-stall vs zombie).
+  NEXT TICK: post-cycle-check.sh the moment .104 answers.
+- 2026-12-09 tick 8 — Board STILL DOWN (~1h40m; ARP incomplete, no route). Host-side:
+  built **live-deploy harness** ~/hevc-unattended/live-deploy.sh implementing the new
+  never-install rule: scp ko + reload script to /tmp (md5-gated both ends), refuses if gst
+  holds the module or hevc-wd inactive, rmmod meson_vdec + insmod /tmp/meson-vdec-live.ko,
+  verifies lsmod — flash modules dir never touched, bad ko costs only a watchdog reboot.
+  post-cycle-check.sh rewired: flash ko md5 now informational, live-deploy of 9b80a8bc runs
+  unconditionally after boot (covers the tick-5 install possibly being truncated by the
+  reboot race). Syntax-checked. NEXT TICK: if .104 answers → post-cycle-check.sh (tests
+  P3(b) PARKED-ACK live); else host-side only.
+- 2026-12-09 tick 9 — Board STILL DOWN (~2h; ping fails, ARP incomplete). Host-side step:
+  STEP R DONE — rfc/gxl-hevc-rfc.eml updated with the tick-4/5 protocol finding as new
+  section (2): with vendor mc the parse-next answer arrives as INTR_REQ=0x504 LEVEL with
+  no mbox1 pulse (mpc hot-spinning, rd frozen, re-kick useless — command already answered);
+  mainline consumes 0x5xy only while decode_pending=true, so parked = lost event = the
+  40 s silence. Includes vh265.c evidence (ISR reads only DEC_STATUS, no INTR write-clear
+  → the DEC_STATUS+MAIN_REQ transfer IS the ack) and poses the structural question: is
+  mbox-less level delivery documented, making the pulse-driven/pending-gated ISR split
+  lossy by design? Old parser-freeze section renumbered (3), best count fixed 39→43.
+  0001 patch untouched (parked-ack fix not yet board-validated). NEXT TICK: .104 answers →
+  post-cycle-check.sh; else draft the parked-ack patch file for the RFC once P3(b) passes.
+- 2026-12-09 tick 10 — Board STILL DOWN (~2h15m; ping fails, ARP incomplete). Host-side:
+  **P3(b) static review round 2 (correctness, not boot-hang) — CLEAN, no code change.**
+  Verified: (1) parked gate accepts the observed freeze signature st=04/intr=504 (the
+  st!=0x5/0x8 exclusions are CODED_SLICE_SEGMENT_DAT/SLICE_SEGMENT_DONE; the true
+  no-answer wall intr=500 nibble≠4 correctly does NOT fire); (2) the body's vendor-NAL
+  dialect branch (codec_hevc.c:3143) remaps parsed NAL types 0x01..0x27 to the parse-done
+  path — the exact tail the parked branch routes through; (3) parked_gen guard is sound:
+  ev_seq++ (line 3166) runs inside the body BEFORE the parked branch snapshots it, so no
+  double-consume and later freezes still fire; (4) liveness while parked: pswd_arm
+  schedules decode_poll at 100 ms and the parked branch precedes the 5-kick exhaustion
+  (which disarms) — ack consumed on first poll after the level appears. Remaining unknowns
+  are purely empirical (MCU accepting a work-context decode cmd; chain past pic 30/43) —
+  board test decides. NEXT TICK: .104 answers → post-cycle-check.sh; else begin drafting
+  the 0002 parked-ack patch for rfc/ (format only; sending stays user's call).
+- 2026-12-09 tick 12 — Board STILL DOWN (~3h15m; IPv4 no route AND hostname's stale SLAAC
+  IPv6 also unreachable — board fully offline, not a v4-only PHY stall). Host-side step
+  DONE: **RFC series cleaned + ordering reviewed.** 0002 regenerated from e76275b on a
+  scratch branch with the %px lock-owner debug block DROPPED entirely (patch now shows it
+  as pure removal lines, not a move — kills tick-11's checkpatch warning); upstream-style
+  subject preserved from the draft. 0001 reworded to
+  `media: meson/vdec: hevc: process real parse-done events during recheck storm` (old
+  subject had no subsystem prefix and inlined body text). Both checkpatch --no-tree via
+  stdin: 1 error each = missing Signed-off-by ONLY (user's call). Series order verified:
+  0001 (Dec-7 validated mbox0 fix) -> 0002 (parked-ack DRAFT) is chronological AND
+  dependency-correct (0002 context includes 0001's touched regions). Old 0001 file
+  removed. NEXT TICK: .104 answers → post-cycle-check.sh (live-deploy 9b80a8bc,
+  PARKED-ACK grep); else host-side: re-verify 0002 hunk context applies on e76275b~1
+  tree, and pre-stage a ladder of what to measure first post-boot (PARKED-ACK count,
+  outputs vs 43, RESCUE/silent counters).
+- 2026-12-09 tick 11 — Board STILL DOWN (~2h40m; ping fails, ARP INCOMPLETE). Host-side
+  step DONE: **0002 parked-ack patch drafted** — rfc/0002-media-meson-vdec-hevc-consume-
+  parked-parse-ack-level.patch, generated from e76275b via scratch-branch amend +
+  format-patch (subject rewritten upstream-style, no internal jargon; body carries the
+  level-ack evidence + parked_gen rationale + explicit DRAFT/not-board-validated note).
+  checkpatch --no-tree: 1 expected error (no Signed-off-by — signing is user's call) and
+  1 warning on the MOVED debug %px lock-owner block (pre-existing port instrumentation;
+  must be stripped from the ISR wrapper before any real send). eml untouched (finding (2)
+  already documented tick 9; patch is unvalidated so the RFC must not claim a fix).
+  NEXT TICK: .104 answers → post-cycle-check.sh (live-deploy 9b80a8bc, PARKED-ACK grep);
+  else strip the %px debug block from the draft + review 0001/0002 series ordering.
+- 2026-12-09 tick 13 — Board STILL DOWN (~3h25m; ping 100% loss, ARP incomplete, no route
+  v4+v6). Host-side step DONE (tick-12 NEXT items): (1) **patch application verified** via
+  scratch worktree + `git apply --check`: 0002 applies cleanly on e76275b~1 (e8f364b),
+  0001 applies cleanly on its own base 82a2922 (parent of 9f2d710) — series context sound.
+  (2) **post-boot measurement ladder pre-staged** in post-cycle-check.sh: now captures
+  PARKED-ACK + RESCUE counts and emits one machine-readable VERDICT line classifying the
+  first run: NEW-RECORD (>43) / P3B-WORKING (>31 with parked>0 — past the pic-30 wall,
+  below-43 = boot lottery) / P3B-FIRED-NO-GAIN (parked>0 but <=31: downstream stall) /
+  P3B-GATE-NEVER-FIRED (parked=0: check freeze signature — intr nibble != 4 or st > 0x27).
+  bash -n clean. NEXT TICK: .104 answers -> post-cycle-check.sh (verdict line decides P3(b)).
+- 2026-12-09 tick 14 — Board STILL DOWN (~4h; ping 100% loss, ARP incomplete, no route
+  v4+v6; stale DNS records only). Host-side step DONE: **ko artifact PINNED.** The
+  deployable 9b80a8bc ko lived ONLY in the build worktree — any rebuild (encoder loop,
+  kernel work) would silently swap it and post-cycle-check would deploy the wrong ko.
+  Copied to ~/hevc-unattended/ko/9b80a8bc-meson-vdec.ko (md5
+  9b80a8bc2c2eb0df7c38a8c4773fb983, verified identical to worktree build 10:32) and
+  rewired live-deploy.sh: default KO = pinned copy + hard md5 gate (ABORT on mismatch);
+  explicit-path arg still allowed for future builds (bypasses gate by design).
+  Dry-run verified: pinned md5 accepted, flow stops at 'board down' as expected.
+  NOTE: fallback ko 3994da21 (pre-parked-ack) was overwritten in the worktree and is
+  NOT pinned anywhere — if P3(b) live test misbehaves, rollback = rmmod meson_vdec +
+  insmod flash stock (board /root/hevc-deploy/meson-vdec.ko.stock-20261122), not a
+  host-side rebuild. NEXT TICK: .104 answers -> post-cycle-check.sh (VERDICT line
+  decides P3(b)); else host-side: nothing pending on RFC (0001/0002 clean, apply-checked)
+  — candidate: cross-check parked-gate st<=0x27 exclusion list against h265ko.dis
+  DEC_STATUS enum once more, or idle-hold to preserve context for the board tick.
+- 2026-12-09 tick 15 — Board STILL DOWN (~4h15m; ping 100% loss v4+v6, ARP incomplete,
+  stale SLAAC AAAA only). Host-side step DONE: **parked-gate DEC_STATUS cross-check vs
+  vendor enum (vh265.c:572 block) — GATE IS SOUND, no code change.** Vendor enum:
+  0x0 IDLE, 0x1-0x3 VPS/SPS/PPS, 0x4 CODED_SLICE_SEGMENT, 0x5 SEGMENT_DAT, 0x6
+  SLICE_DECODING, 0x7 SEI, 0x8 SEGMENT_DONE, 0x9 SEARCH_DONE, 0xa/b DECPIC_DATA_DONE/
+  ERROR, 0xc/d SEI_DAT(_DONE), 0xe NAL_DECODE_DONE, 0x12 DATA_REQUEST, 0x20-0x24
+  BUFEMPTY/TIMEOUT/OVER_SIZE, 0x30 DUMP_LMEM, 0x50/51 FIND_NEXT_PIC/DVEL_NAL, 0x80
+  4k2k_NOT_SUPPORT, 0xf0 DISCARD_NAL, 0xfd/f/e ERROR/DONE. Findings: (1) the parked
+  branch (codec_hevc.c:2110) accepts EXACTLY the same set as the ISR-body vendor-NAL
+  dialect branch (3143: !=0x4/0x5/0x8 && <=0x27) plus 0x4 itself — which is the observed
+  freeze signature (st=04/intr=504) and the body's parse-done accept value (3157), so
+  routing is consistent end-to-end; isr_dec_status is the body's actual dec_status source
+  (3049), so the parked branch feeds it correctly. (2) The 0x5/0x8 exclusions are
+  load-bearing: 0x5 would hit 'Unrecognized dec_status' -> amvdec_abort (3157-3161);
+  0x8 is the decode-pending echo the body already ignores (3135). (3) NEW GAP FOUND:
+  st=0xf0 DISCARD_NAL (vendor writes it at vh265.c:7637 when the parser discards a NAL)
+  is >0x27 so the parked gate REJECTS it — a parked 0x5x4+st=f0 answer would fall to the
+  useless re-kick path (command already answered) instead of being routed to parse-next.
+  Not observed in any trace yet (all freezes were st=04/05), so NOT changing the untested
+  ko now; logged as first amendment candidate if post-boot VERDICT = P3B-GATE-NEVER-FIRED
+  with st=f0. (4) st=0x20-0x24 BUFEMPTY-class pass the gate but the body's own early
+  branch (3057) handles them (re-command decode), not the parse-done tail — correct.
+  NEXT TICK: .104 answers -> post-cycle-check.sh (VERDICT line decides P3(b)); else
+  idle-hold (host-side queue empty; preserve context for the board tick).
+- 2026-12-09 tick 16 — Board STILL DOWN (~4h35m; ping 100% loss v4+v6, ARP incomplete,
+  no route). Full /24 port-22 sweep: only .90/.94/.107/.109/.174/.178 answer — no DHCP
+  migration candidate for the panel. Host-side: deploy-artifact integrity verified —
+  pinned ko md5 9b80a8bc2c2eb0df7c38a8c4773fb983 matches live-deploy.sh PINNED_MD5 gate.
+  Host-side queue remains empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER
+  CYCLE (user, evening); first action next board-live tick = post-cycle-check.sh.
+- 2026-12-09 tick 17 — Board STILL DOWN (~5h; ping 100% loss, no route). Host-side: forgejo
+  sync verified (master == HEAD 8a0b6de — all tick pushes landed); host-side queue empty
+  (RFC clean, gate cross-checked, ko pinned) → idle-hold per tick-15 plan, preserving
+  context for the board tick. Awaiting PHYSICAL POWER CYCLE (user, evening); first action
+  when .104 answers = post-cycle-check.sh (live-deploy 9b80a8bc → VERDICT line decides P3(b)).
+- 2026-12-09 tick 18 — Board STILL DOWN (~5h20m; ping 100% loss v4+v6, ARP incomplete,
+  explicit ping6 to the SLAAC global address also dead — fully offline). Host-side step
+  DONE: **return watcher deployed to kill the 20-min detection gap.** New
+  ~/hevc-unattended/return-watch.sh (pid 1523611, persist_on_release, 30 s ssh poll,
+  10 h ceiling): the instant .104 answers ssh it runs post-cycle-check.sh end-to-end
+  (live-deploy 9b80a8bc → prep → run-one → PARKED-ACK/VERDICT) logging to
+  ~/hevc-runs/return-watch-*.log and touching .watch-fired. So the P3(b) result is
+  captured within ~30 s of the user's power cycle regardless of cron tick timing;
+  next ticks check the log/marker first. NOTE: notify patterns unsupported in cron
+  sessions — harvest from the log file, not process notifications.
+  NEXT TICK: if .watch-fired exists → read return-watch log, analyze VERDICT vs 43
+  record; else confirm watcher alive (restart if died) + board status.
+- 2026-12-09 tick 19 — Board STILL DOWN (~5h45m; ssh no-route, ping 100% loss). Watcher
+  HEALTH CHECK: pid 1523611 alive (21 min into 10 h ceiling, expires ~02:00 — if the
+  cycle happens after that, next tick restarts it), poll loop + post-cycle wiring
+  re-read and confirmed sound, both scripts bash -n clean, no .watch-fired marker yet
+  (note: marker lives at ~/hevc-unattended/.watch-fired, not hevc-runs). Host-side
+  queue empty → idle-hold per tick-15 plan. Awaiting PHYSICAL POWER CYCLE (user);
+  watcher fires the full P3(b) test within ~30 s of the board returning.
+- 2026-12-09 tick 20 — Board STILL DOWN (~6h05m; ping 100% loss, ssh no route). Watcher
+  HEALTHY: pid 1523611 alive 43 min into 10 h ceiling (expires ~01:57), log has only the
+  start line (poll silent until board returns), no .watch-fired marker. Host-side queue
+  empty → idle-hold. Awaiting PHYSICAL POWER CYCLE (user); first action when .104 answers
+  = post-cycle-check.sh via watcher (VERDICT line decides P3(b)).
+- 2026-12-09 tick 21 — Board STILL DOWN (~6h25m; ssh no route, ping 100% loss). Watcher
+  HEALTHY: pid 1523611 alive 1h04 into 10 h ceiling (expires ~01:57), log still only the
+  start line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting
+  PHYSICAL POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
+- 2026-12-09 tick 22 — Board STILL DOWN (~6h50m; ssh no route, ping 100% loss). Watcher
+  HEALTHY: pid 1523611 alive 1h26 into 10 h ceiling (expires ~01:57), log only the start
+  line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting PHYSICAL
+  POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
+- 2026-12-09 tick 23 — Board STILL DOWN (~7h; ping 100% loss v4, ARP incomplete, ssh no
+  route). Watcher HEALTHY: pid 1523611 alive 1h47 into 10 h ceiling (expires ~01:57),
+  log only the start line, no .watch-fired marker. Host-side queue empty → idle-hold.
+  Awaiting PHYSICAL POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s
+  of return. If the cycle lands after ~01:57 the watcher expires — next tick restarts it.
+- 2026-12-09 tick 24 — Board STILL DOWN (~7h30m; ssh no route, ping 100% loss). Watcher
+  HEALTHY: pid 1523611 alive 2h08 into 10 h ceiling (expires ~01:57), log only the start
+  line, no .watch-fired marker. Host-side queue empty → idle-hold. Awaiting PHYSICAL
+  POWER CYCLE (user); watcher fires the full P3(b) test within ~30 s of return.
+- 2026-12-09 tick 25 — Board STILL DOWN (~8h; ssh no route, ping 100% loss, ARP
+  incomplete). Watcher HEALTHY: pid 1523611 alive 2h29 into 10 h ceiling (expires ~01:57),
+  no .watch-fired marker, log quiet. Host-side queue empty → idle-hold. Awaiting PHYSICAL
+  POWER CYCLE (user, reachable now — evening); watcher fires the full P3(b) test
+  (live-deploy 9b80a8bc → prep → run-one → VERDICT) within ~30 s of return.
+- 2026-12-09 tick 26 — **BOARD BACK** (user power cycle ~18:26; watcher fired 18:27,
+  full pipeline worked as designed: live-deploy 9b80a8bc OK, flash untouched, hevc-wd
+  active, boot 85cf51bf). P3(b) TESTED: pcc1 outputs=12 (bad lottery; NEW freeze class
+  st=04 intr=506 pcst=fc000000 — nibble!=4, gate abstained, correct). pcc2 (same boot,
+  run manually): **PARKED-ACK FIRED** — consumed the parked 0x504 at the pic-31 wall,
+  parse-done tail ran (decode cmd + decode-done st=05 + parse next), +1 cycle, then
+  re-froze at pcst=a41f03e0 (same MCU-stuck-mid-parse signature as tick 4); parked_gen
+  guard held (level never cleared — tick-5 "decode cmd clears the level" assumption
+  DISPROVEN by the +136ms kick log still reading intr=504). Final 31/150 = tick-3 wall
+  reproduced. VERDICT: P3(b) is correct hygiene (kills the 40 s silence, clean park)
+  but the pic-31 wall is an MCU parse stall at a41f03e0, not a lost event — the fix
+  path is the vendor chunk-feed discipline (P core), next sub-step P4: diff vendor
+  feed/SHIFT_BYTE_COUNT discipline around the parse-start write vs mainline
+  codec_hevc_start (what does vendor program at the point where we get pcst=a41f03e0?).
+  Evidence saved testdata/rouge-p3b-boot85cf51bf-pcc2.txt. Board left healthy
+  (module loaded vendor mode, refcnt 0, wd active). ko 9b80a8bc VALIDATED for live use.
+- 2026-12-09 tick 27 — STEP P4 DONE (vendor feed/parse-discipline diff) + halt-window
+  escalation DEPLOYED+TESTED. Diff facts: vendor DEC_STATUS is the command register
+  (MCU idle loop polls it; MAIN_REQ only wakes); per-picture loop = 0xff search ->
+  naltype -> 0x4 segment-hdr -> 0x8 SEGMENT_DONE+RPM -> 0x5 segment-data; every host
+  command site pairs DEC_STATUS write with MAIN_REQ; parser cmd table init-only (mainline
+  matches + per-kick rewrite); DECODE_SIZE discipline matches (feed += payload+pad,
+  config += AU+offset&127). The parked-side gap: pswd re-kick (0x4+kick+MBOX0) never
+  applies the proven STARVE recipe (MBOX0+config_decode_size+0x5+kick) that the
+  decode-pending side uses for the mpc 0x6fe-0x701 parser-service halt. ko b4c2e404 adds
+  it gated on mpc in [0x6e8,0x701] with pending takeover. Live-deployed (flash untouched),
+  4 rolls same boot 85cf51bf: base27=31 (old ko), p4a=2 bad-lottery (BUFEMPTY pic2, mpc
+  ~0x3f0 idle — gate abstained), p4b=38 best-of-boot (STARVE 0x; wall = NEW CLASS
+  intr=506 st=04 pcst=fc000000 mpc~0x1dc: MCU alive in idle-poll, rd advanced, awaiting
+  the decode command nobody sends because PARKED-ACK only accepts nibble 4), p4c=0
+  kill-poison. Verdict: no regression, hygiene kept; the actionable discovery is P5 =
+  extend parked gate to nibble 6. Evidence testdata/rouge-p4-boot85cf51bf-p4b.txt.
+  Board left healthy with b4c2e404 live, vendor mode Y, hevc-wd active. NEXT: P5 one-liner.
+- 2026-12-09 tick 28 — STEP P5 DONE (nibble-6 parked gate) + TESTED. ko 2cd0fe92
+  (9755987). Found+fixed harness trap first: prep.sh modprobe silently REPLACED live
+  deploys with the flash ko (tick 27 rolls may have mixed kos — STARVE logs prove
+  b4c2e404 was live there, but the trap is real); prep.sh now prefers
+  /tmp/meson-vdec-live.ko, force-live.sh added for per-roll reload. Aged boot
+  85cf51bf rolls 0/0/2/0 (505-class + a41f03e0 early freezes, STARVE 293x no-help —
+  boot degraded), fresh boot 0399b820: roll1 outputs=32 with PARKED-ACK intr=506
+  FIRED (+1 cycle past wall), roll5 506-ack routed a fully correct cycle (ev=14
+  RPM -> DPB +poc13 -> decode -> decode-done -> parse next) then next parse died
+  rd-frozen (mpc~0x1dc), roll7 504-ack then pcst=84100013 parser-core-freeze.
+  VERDICT: P5 = hygiene (third +1-cycle converter: 504, 506, halt-window all now
+  consumed), NO regression, but every ack converges on the SAME wall — the parser
+  core freeze class (a41f03e0/84100013, rd frozen, host commands land nowhere).
+  That is the RFC open question; event-delivery hygiene is now COMPLETE.
+  NEXT: P6 candidate = stop treating the freeze as an event problem: instrument the
+  freeze moment with a PARSER_CMD_STATUS + esparser WP/RD/LEVEL snapshot PAIR
+  (freeze vs healthy-mid-slice diff was closed on pcst values but NOT on the
+  PARSER_INT_CONTROL/WAIT_FLAG bit state the vendor toggles around each command —
+  the parked-ack path never touches WAIT_FLAG BIT(1) the way the arbiter does),
+  or accept per-picture ceiling and pivot to the full chunk-feed port (P core).
+  Board left healthy: boot 0399b820, P5 ko live vendor mode, hevc-wd active.
+- 2026-12-09 tick 29 — STEP P6 DONE (freeze-moment control-bit instrumentation, ko
+  61bda98c log-only: wf=HEVC_WAIT_FLAG + pis=HEVC_PARSER_INT_CONTROL on pswd SILENT,
+  wf on vendor-done/PARKED-ACK lines). VERDICT: **WAIT_FLAG/INT_CONTROL hypothesis
+  DEAD** — at the a41f03e0 freeze (aged boot 0399b820 p6r2 vdone=268 spin + fresh boot
+  7db479a1 p6f2 vdone=269 spin, identical): wf=1 (BIT(1) clear — same as every healthy
+  parse-next sample), pis=69400091 = exactly the prot-init value, which is bit-for-bit
+  the vendor vh265.c:3539 init (mainline == vendor here; (2<<26)==BIT(27)). No host-side
+  control bit is wrong at freeze; the MCU answers STARVE decode cmds with hollow st=05
+  dones (dpb=0, rd frozen, mpc 0x6f1-0x6f3 halt window). Host event+bit hygiene is now
+  COMPLETE — the wall is MCU-internal parse-state. Evidence testdata/rouge-p6-*.txt.
+  Harness note: run-one over ssh needs ssh timeout > 120 s gst budget (p6r1 died at the
+  60 s ssh timeout — re-ran with 200 s). Board left: boot 7db479a1 (bad lottery), P6 ko
+  live vendor mode, refcnt 0, hevc-wd active. NEXT: the P-core decision — either commit
+  to the full vendor chunk-feed port (feed discipline + DEC_STATUS/SHIFT_BYTE_COUNT as
+  ONE unit per Goal), or a P7 experiment: replay the vendor's exact parse-start register
+  WR SEQUENCE (WRITE_SHIFT macro discipline: DECODE_SIZE + SHIFT_BYTE_COUNT pair + rd
+  rebaseline) at the STARVE re-arm point and diff outputs — cheap, bounded, ko-level.
+- 2026-12-09 tick 30 — STEP P7 DONE+TESTED (SHIFT_BYTE_COUNT rd-rebaseline at the
+  parked STARVE re-arm, ko e6310969, param hevc_p7_rebase). VERDICT: **HYPOTHESIS DEAD —
+  the rebase is a provable no-op**: at EVERY a41f03e0 freeze sample sbc == rd-start
+  exactly (0x6ea00 == 0x2a26ea00-0x2a200000), so the vendor ctx_restore math maps to
+  identity and nothing is written. DECODE_SIZE/SHIFT_BYTE_COUNT pair does NOT drift;
+  dsz only inflates from the hollow-st=05 STARVE re-tops (+0x23af each, dsz-sbc ~4.7MB
+  "available" — mc is not watermark-starved). Two rolls boot 95a8a3e2 (bad lottery,
+  dpb=0, identical freeze rd both rolls). Board: fresh warm reboot landed cleanly
+  (95a8a3e2), P7 ko live vendor mode, hevc-wd active, no gst residue. **All bounded
+  ko-level angles now exhausted (events P3b/P5/P4, control bits P6, counter pair P7) —
+  the Goal's remaining path is the full vendor chunk-feed state-machine port.**
+  NEXT: commit to the chunk-feed port architecture (per-picture chunk feed +
+  ACTION_DONE search restart as ONE unit) or park the project at 43/150 pending
+  RFC maintainer answer — user decision.
+- 2026-12-09 tick 31 — P-CORE STARTED: vendor state-machine architecture mapped + port
+  design written (docs/chunk-feed-port-design.md). KEY FINDING: vendor single-instance
+  mode is purely REACTIVE (per-picture loop 9->4->8->5->MCU-chains-decode+search->9;
+  NO host 4-kick after decode-done anywhere — vh265_isr_thread_fn 7331 + run() 9461
+  fully read), while our hybrid keeps mainline's HOST-DRIVEN skeleton whose vendor-DONE
+  arbiter 4-kicks exactly where the a41f03e0 freeze lands. Prime suspect: the host
+  parse-kick racing the MCU's autonomous search. Port decomposed: P8a reactive
+  decode-done (suppress 4-kick in vendor mode, search-wait poll, AUTONOMOUS vs
+  FALLBACK counters, 100 ms fallback floor = no regression possible), P8b session-start
+  alignment, P8c chunk-feed — each one bounded ko-level step, live-deploy /tmp only.
+  Boards: .104 alive boot 95a8a3e2 (P7 ko live, wd active), .136 alive up 10min
+  (flash ko, wd inactive — provisioning deferred, not needed until P8a sampling).
+  NEXT TICK: implement P8a (edit vendor-DONE arbiter + search-wait branch), build,
+  live-deploy, same-boot A/B >=3 rolls vs e6310969 floor of 31-43.
+- 2026-12-09 tick 32 — P8a IMPLEMENTED+BUILT+TESTED (verdict: REACTIVE MODEL DEAD,
+  AUTONOMOUS=0/FALLBACK=38 on fresh boot e7fadcd8 roll1 outputs=38 no-regression).
+  .136 fully provisioned as second arm (stage kit, hevc-wd active, gst plugins,
+  BTF-stripped ko 81dbcd0e — .136 kernel rejects module BTF) but proved CONTESTED
+  (ge2d loop killed a roll) and hard-hung once (watchdog recovered it, boot 15217207).
+  A/B baseline roll2 (sw0, aged) 0/29vdone; roll3 blocked by unreapable zombie ref ->
+  reboot-per-roll; .104 second reboot came up ping-only, sshd refused 15+ min —
+  POWER CYCLE MAY BE NEEDED for .104 (user), see worklog-continuation next tick.
+  NEXT: (1) if .104 returns: sw0 baseline roll on fresh boot to complete A/B;
+  (2) P9 candidate = parked_gen invalidation at parse_next_kick + rd-advanced
+  requirement (fix-sketch in checklist (h)); (3) RFC update: finding (3) = mc does
+  not chain decode->search autonomously on gxl blob_12 even in vendor protocol —
+  the vendor REACTIVE loop works because its SEGMENT_DONE(8) event arrives via
+  mbox pulse, our hybrid sees level-only answers: worth asking maintainers.
+- 2026-12-10 tick 33 — P9 IMPLEMENTED+BUILT (ko 5dd42fea, param hevc_p9_rd, A/B-safe),
+  RFC finding (4) added (P8a AUTONOMOUS=0 evidence, commit ce26a7e). Board work blocked:
+  .104 sshd-stall persists 90+ min (POWER CYCLE NEEDED — first action on return:
+  post-cycle-check flow but live-deploy the P9 ko instead of pinned 9b80a8bc); .136
+  contested by ge2d loop (tore device mid-roll, rebooted board mid-roll — see (i)).
+  NEXT TICK: (1) .104 back -> live-deploy 5dd42fea, same-boot A/B 3+ rolls p9=0 vs
+  p9=1, watch PARKED-ACK fresh=rd lines + outputs vs 43; (2) if .104 still down and
+  .136 still hostile: host-side only — consider asking user to re-assign a rouge spare
+  (.127/.197 are spoken for) or pause ge2d on .136 for HEVC windows.
+- 2026-12-10 tick 34 — .104 STILL DOWN (ping OK, sshd connection-refused ~1h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED); .136 leased to GE2D until 08:30, untouched.
+  Host-side step DONE: **P9 return automation wired.** post-cycle-check.sh now honors
+  HEVC_KO (ko artifact selection passed to live-deploy) + HEVC_P9 (sets the 0644 runtime
+  param /sys/module/meson_vdec/parameters/hevc_p9_rd AFTER prep insmods — A/B needs no
+  redeploy, just echo 0/1). Return watcher RE-ARMED (pid 2966394, 12 h ceiling → ~13:22,
+  env HEVC_KO=5dd42fea-meson-vdec.ko + HEVC_P9=1, .watch-fired cleared): the instant the
+  user power-cycles, the board gets live-deploy P9 + p9_rd=1 + prep + run-one + VERDICT
+  automatically (~30 s detection). P9 ko md5 re-verified 5dd42fea7c0e19d6380e13bc052cb94b.
+  NEXT TICK: if .watch-fired → analyze P9=1 first run (fresh=rd acks, outputs vs 43),
+  then same-boot A/B rolls (p9=0 vs p9=1 via sysfs, no redeploy); if .104 still down and
+  .136 lease expired (after 08:30): P9 A/B can move to .136 IF ge2d loop stands down —
+  otherwise host-side idle-hold.
+- 2026-12-10 tick 35 — .104 STILL DOWN (ping OK, sshd connection-refused ~2h10m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED, watcher pid 2966394 healthy 35min/12h);
+  .136 lease active until 08:30, untouched. Host-side step DONE: **P9 A/B ladder built +
+  wired for zero-touch execution.** New ~/hevc-unattended/p9-ab.sh (also repo scripts/):
+  6 rolls alternating p9=1/p9=0, reboot-per-roll discipline, re-stages ko 5dd42fea to
+  /tmp every boot (md5-gated both ends), board-side loader refuses without hevc-wd/gst
+  clean/md5 match, insmod with vendor params + hevc_p9_rd arm switch, RESULT +
+  PARKED-ACK/fresh=rd counts per roll, SURVIVED/LOAD-FAIL/HUNG classification (never
+  empty=hang), early stop on 150 or board-lost, per-arm mean aggregate. Verified the
+  discriminator against the ko: PARKED-ACK line prints fresh=gen|rd|gen+rd — grep
+  '\''fresh=rd'\'' counts ONLY the rd-only acks (P9-new-rule fires); p9=0 arm must show
+  fresh=0 (by_rd requires hevc_p9_rd!=0 — built-in sanity check). post-cycle-check.sh
+  now auto-chains the ladder after the watcher'\''s first healthy run: user power cycle ->
+  full A/B (~25 min) lands in p9-ab.log with no tick needed. bash -n both. NEXT TICK:
+  if .watch-fired -> analyze p9-ab.log (fresh=rd acks + outputs per arm vs 43 record);
+  else if .104 still down after 08:30 -> P9 A/B decision on .136 (needs ge2d stand-down).
+- 2026-12-10 tick 36 — .104 STILL DOWN (ping OK, sshd connection-refused ~2h30m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 57min/12h, no
+  .watch-fired, no p9-ab.log); .136 lease active until 08:30, untouched. Host-side step
+  DONE: **P9 static review round 1 (correctness + A/B safety) — CLEAN, no code change.**
+  (1) A/B-safe: with hevc_p9_rd=0, by_rd is constant-false so the gate reduces EXACTLY to
+  the old parked_gen!=ev_seq rule (only extra cost: one rd register read + wider log line);
+  (2) the relaxation is freshness-only — nibble {4,6}, st<=0x27, 0x5/0x8 exclusions all
+  unchanged from the P5-validated gate, so worst case is routing a fresh-rd answer the old
+  rule would have dropped, never a new st class; (3) parked_rd==0 init means the FIRST
+  parked ack on a p9=1 session can fire by_rd alone — harmless (fresh session, ev_seq rule
+  would have fired anyway); (4) session-scoped code only (decode_poll parked branch), no
+  module-init path touched → no boot-hang risk; (5) artifact provenance VERIFIED: worktree
+  codec_hevc.c md5 2389f4b5... == `git show 2d41466:codec_hevc.c` byte-identical and ko
+  mtime 00:39 > commit 00:26 — pinned 5dd42fea provably contains the reviewed diff.
+  NEXT TICK: .104 answers -> watcher auto-runs ladder (zero-touch); else host-side idle-hold
+  (queue empty) or post-08:30 .136 decision if .104 still down.
+
+- 2026-12-10 tick 37 — .104 STILL DOWN (ping alive, sshd connection-refused ~2h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 1h22/12h, no
+  .watch-fired, no p9-ab.log); .136 alive (up 17min, ge2d active) but GE2D lease runs until
+  08:30 — untouched apart from a read-only hostname/uptime liveness probe. Host-side step
+  DONE: **p9-ab.sh made board-agnostic** — `p9-ab.sh [rolls] [104|136]`. .136 profile:
+  root/key-auth (no sudo), watchdog gate = hevc-wd OR PID1 watchdog0 holder (mirrors
+  live-deploy-136.sh; .136 systemd RuntimeWatchdogSec=60 covers boot stalls), stage-kit
+  path auto-detected at runtime (/root vs /home/qvy hevc-stage — host-side copy of the kit
+  no longer exists, ROADMAP Harness note was stale), separate log p9-ab136.log, and a hard
+  LEASE GUARD: refuses any contact with .136 before 2026-12-10 08:30 unless FORCE=1
+  (verified: aborts rc=3 before any ssh). Loader now takes the gate as $3 (bash -c, quoting
+  smoke-tested). bash -n clean; synced to scripts/ (md5 695bbeb7). NEXT TICK: .104 answers
+  -> watcher auto-runs ladder on 104; else after 08:30 -> decide .136 A/B run
+  (`p9-ab.sh 3 136`) IF ge2d loop stands down — ladder is now zero-prep for that case.
+
+- 2026-12-10 tick 38 — .104 STILL DOWN (ping OK, sshd connection-refused ~3h20m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 1h48/12h);
+  .136 GE2D-leased until 08:30, untouched (ping-only liveness). Host-side step DONE:
+  **wall-content hypothesis tested + DEAD, P10 found + CODED.**
+  (1) CONTENT TRIGGER RULED OUT: hevc_1080p30.h265 has a uniform GOP (I + repeating
+  P-B-B-B, no scene cut, no size anomaly at pics 28-33), exactly ONE IDR (type 20 at
+  stream head), and the wall position VARIES 30→43 with boot luck — the freeze is not
+  content-addressed. P8a tail-wall rd offset (0x89b80≈564KB) matches 38 frames x avg
+  size — rd merely tracks consumed bytes, nothing special there.
+  (2) NEW LEAD P10 from vendor source: vh265.c:7399 — the vendor's OWN answer to a
+  stalled MCU (DEC_STATUS echo unchanged ~2 s, decode_timeout_val=200 polls) is
+  hevc_recover() (vh265.c:7072): amhevc_stop (MPSR=0+CPSR=0, NO uCode reload — the
+  loadmc call is commented out IN the vendor), PARSER_VIDEO_RP=rd, DOS_SW_RESET3 pulse
+  (bits 3,4,8,11,12,14,15,17,18,19), parser-engine re-init, stream-reg reseed at live rd,
+  SBC rebaseline, esparser PFIFO reset + refetch, scratch/workspace restore, INT/SHIFT
+  re-init, NAL_SEARCH auto, WAIT_FLAG+mbox re-arm, MPSR=1 boot, DEC_STATUS=ACTION_DONE+kick.
+  Distinct from the T14 dead-end (that was stop/LOADMC/start in the recheck-storm context
+  with corrupted SW state; the parked-side freeze has NO in-flight pic to roll back —
+  DPB holds N clean frames and the resume point is the next IDR).
+  (3) CODED: codec_hevc_p10_recover() + one-shot hook at pswd exhaustion (param
+  `hevc_p10_recover`, default 0 = old park behavior — A/B-safe). Runs in decode_poll work
+  context (msleep OK, no spinlock there). DECODE_SIZE read-back after reset: reseed only
+  if the pulse cleared it (vendor doesn't reprogram it => assist scratch likely survives).
+  (4) TEST FIXTURE: testdata/hevc_1080p30_idr30.h265 (keyint=30 close-gop, 5 IDRs at
+  pics 0/30/60/90/120, 2.36MB) — REQUIRED because recovery resumes at the next IDR and
+  the original stream has none. Even a perfect P10 costs one GOP per freeze on this
+  stream (150/150 needs prevention, not recovery) — the experiment answers the terminal
+  question: IS the a41f03e0 freeze recoverable at all? If yes -> prevention becomes the
+  follow-up; if no -> the blob is terminal-stuck and only the full chunk-feed port remains.
+  (5) ko BUILT + PINNED: e937c52b0a3059e30ad9f3c4c1978899 (~/hevc-unattended/ko/
+  e937c52b-meson-vdec.ko, vermagic 7.2.15-edge-meson64, NO BTF section -> loads on .136
+  unmodified; contains P9+P10 params). Commit a18791b pushed to forgejo. Return watcher
+  stays on the P9 ladder (5dd42fea + p9=1) — P9 A/B remains the first auto-action; P10
+  test is the NEXT manual step on a live board: scp idr30 stream to /root, live-deploy
+  e937c52b, run p10=1 vs p10=0 on idr30 (watch hevc-p10 RECOVER lines + outputs past 43).
+- 2026-12-10 tick 39 — .104 STILL DOWN (ping OK, sshd connection-refused ~4h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 2h37/12h, no
+  .watch-fired, no p9-ab.log); .136 GE2D-leased until 08:30, untouched (ping-only).
+  Host-side step DONE: **P10 static review round 1 (vendor cross-check + context +
+  provenance) — CLEAN, no code change.** (1) DOS_SW_RESET3 bit set VERIFIED bit-for-bit
+  vs vendor vh265.c:7131 (3,4,8,11,12,14,15,17,18,19) and the loadmc call IS commented
+  out in vendor hevc_recover (7203-7205) — the no-uCode-reload premise holds; bit12
+  IMEM-wipe worry EXONERATED (vendor ships the same pulse without reload).
+  (2) CONTEXT SAFE: parse_silent_wd runs under mutex_lock(&hevc->lock) in decode_poll
+  work — msleep(20) legal; one-shot p10_n guard + psilent_n reset verified; p10=0
+  default reduces to the validated park path exactly (A/B-safe).
+  (3) TAIL ORDER matches vendor (WAIT_FLAG=1 full-write == P6's healthy wf=1 incl.
+  bit1-clear; ACTION_DONE+MAIN_REQ reboot = vendor 7237-7240). DEVIATIONS (deliberate,
+  documented): NAL_SEARCH_CTL=0x4 (our session-wide auto value) vs vendor 0xc (adds
+  no-VPS/SPS/PPS/IDR-check bit3) — first amendment if recovery boot yields NO search
+  event; ES_VID_MAN_RD freeze dance omitted in favor of the proven rung25 PFIFO-reset+
+  refetch (rd is frozen at the wall anyway); amhevc_start's second bit11|12 pulse
+  omitted (mainline hevc_do_reset single-pulse boot is proven); vendor's
+  have_vps/sps/pps=0 SW flags have no mainline equivalent — MCU re-parses from the
+  post-recovery IDR, which is exactly why the idr30 fixture is mandatory.
+  (4) PROVENANCE VERIFIED: worktree codec_hevc.c md5 9868bf5b == `git show a18791b`
+  byte-identical; ko mtime 03:29 > commit 03:28; pinned e937c52b md5 matches.
+  (5) RISK CONTAINMENT: worst case (pulse stalls the box) = hevc-wd reboot, /tmp live
+  deploy only, flash untouched. NEXT TICK: .104 answers -> watcher auto-runs P9 ladder;
+  then P10 idr30 test (scp testdata/hevc_1080p30_idr30.h265 to /root, live-deploy
+  e937c52b, p10=1 vs p10=0). If .104 still down after 08:30 and ge2d stands down:
+  consider moving P9 A/B + P10 to .136.
+
+- 2026-12-10 tick 40 — .104 STILL DOWN (ping OK, sshd connection-refused ~4h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h05/12h, no
+  .watch-fired, no p9-ab.log); .136 GE2D-leased until 08:30 AND not answering ping at all
+  (ge2d may have left it down — untouched per lease, ping-only). Host-side step DONE:
+  **P10 A/B ladder scripted — p10-ab.sh ready for zero-prep run the moment .104 returns.**
+  Self-contained by design (no host copy of board run-one.sh exists and the board cannot
+  be inspected): stages ko e937c52b + idr30 stream + its own loader/runner to /tmp every
+  boot; insmod hevc_vendor_mc=1 hevc_pswd_ms=100 hevc_p10_recover=$arm (P9 param left 0 —
+  isolates P10); gst on /tmp/hevc_idr30.h265 (45 s KILL budget), RESULT line carries
+  outputs + recover= (dmesg 'hevc-p10: RECOVER' count) + rc + boot_id; md5-gates ko AND
+  stream both ends, watchdog-holder gate, gst-clean gate, SURVIVED/LOAD-FAIL/HUNG
+  classification (empty != hang), reboot-per-roll, early stop at 150, per-arm mean +
+  recover totals. Board profiles + lease guard identical to p9-ab.sh (rc=3 abort verified
+  before any ssh). bash -n clean. Synced to repo scripts/ (md5 a87c44f1). Sequencing on
+  board return: watcher auto-runs P9 ladder first (5dd42fea), then `p10-ab.sh 2 104`.
+  NEXT TICK: .watch-fired -> analyze p9-ab.log verdict; then run p10-ab.sh; if .104 still
+  down after 08:30 and .136 back + ge2d stood down -> P9 A/B can move to .136
+  (p9-ab.sh 3 136), P10 stays on .104 (SW_RESET3 pulse — want the proven board for it).
+
+- 2026-12-10 tick 41 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h30/12h, no
+  .watch-fired); .136 alive (up 24 min) but GE2D lease runs until 08:30 — untouched.
+  Host-side step DONE: **P10 ladder chained into the return automation.** New
+  ~/hevc-unattended/ab-sequence.sh (also repo scripts/, commit 145256f): runs
+  `p9-ab.sh 3 104`, then polls up to 4 min for the board (p9-ab ends mid-reboot after
+  its last roll) and only if it answers runs `p10-ab.sh 2 104`; everything logged to
+  ~/hevc-unattended/ab-sequence.log with exit codes. post-cycle-check.sh chain block
+  rewired from bare p9-ab.sh to ab-sequence.sh (pgrep guard now covers all three
+  scripts; fixed a $BOARD_ID-under-set-u crash found in review — board arg is literal
+  104). Net effect: ONE physical power cycle of .104 now auto-produces BOTH the P9 A/B
+  verdict and the P10 recovery verdict with zero further ticks (watcher -> first run ->
+  ~25 min P9 ladder -> ~20 min P10 ladder). bash -n clean on both scripts.
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log (p9 fresh=rd counts + outputs per
+  arm; p10 recover= counts + whether outputs pass 43 on idr30); else host-side idle-hold
+  (queue empty — both ladders scripted, reviewed, pinned, chained).
+
+- 2026-12-10 tick 42 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h25m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h54/12h, expires
+  ~13:12, no .watch-fired, log quiet); .136 alive but GE2D lease until 08:30 — untouched
+  (liveness probe only; it rebooted ~05:16, ge2d active there). Host-side step DONE:
+  **end-to-end return-automation chain audit — CLEAN, one repo drift fixed.** Verified
+  link-by-link: (1) watcher /proc environ carries HEVC_KO=5dd42fea + HEVC_P9=1 →
+  post-cycle-check live-deploys the P9 ko and sets hevc_p9_rd AFTER prep (0644 sysfs);
+  (2) VERDICT ladder intact; (3) ab-sequence chain gate (RESULT present + pgrep guard
+  covering all three scripts) + board-alive gate before P10; (4) p9-ab ko md5 gate
+  5dd42fea7c0e... == pinned file on disk, p10-ab ko e937c52b0a30... + idr30 stream
+  de4be8f2... == pinned artifacts — all three match; (5) lease guards refuse .136 before
+  08:30 (rc=3); (6) all six scripts bash -n clean. FOUND+FIXED: repo scripts/post-cycle-check.sh
+  was STALE (tick-41 rewiring landed only in the live copy) — synced live→repo, committed.
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log; else after 08:30 decide .136 P9 A/B
+  (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104 (SW_RESET3 pulse, proven board).
+
+- 2026-12-10 tick 43 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 4h17/12h, expires
+  ~13:04, no .watch-fired, no ladder logs); .136 alive (rebooted ~05:36, up 3 min) but GE2D
+  lease until 08:30 — untouched. Host-side step DONE: **ladder-counter vs ko-emitted-string
+  audit — CLEAN, no code change.** Verified every grep in p9-ab.sh/p10-ab.sh against the
+  actual dev_info format strings in the worktree codec_hevc.c: (1) P9 discriminator
+  `grep -c 'fresh=rd'` is SOUND — the fresh=%s field emits exactly `gen`, `rd`, or `gen+rd`,
+  and `fresh=rd` is NOT a substring of `fresh=gen+rd`, so only rd-only acks (the new-rule
+  fires the old gen rule would have missed) are counted; p9=0 arm provably yields fresh=0
+  (by_rd short-circuits on hevc_p9_rd==0); (2) `PARKED-ACK` grep matches the single emit
+  site (line 2483); (3) `hevc-p10: RECOVER` grep matches line 2097 (the RECOVER start line;
+  'recovery done' at 2211 deliberately not counted); (4) dmesg is per-boot and ladders
+  reboot-per-roll, so no cross-roll counter bleed; PARKED-ACK/RECOVER fire O(storm) times
+  per run — below printk ratelimit. PINNED-ARTIFACT param audit via strings(1): 5dd42fea
+  exports hevc_vendor_mc/pswd_ms/p9_rd (no p10 — correct for P9 ladder); e937c52b exports
+  all four incl. hevc_p10_recover; p10-ab insmod omits hevc_p9_rd -> defaults 0 -> P10
+  isolated as designed. All pinned md5s re-verified. NEXT TICK: .104 answers -> watcher
+  auto-runs ab-sequence (P9 then P10 ladders); else after 08:30 decide .136 P9 A/B
+  (p9-ab.sh 3 136) IF ge2d stands down.
+- 2026-12-10 tick 44 — .104 STILL DOWN (ping OK, sshd connection-refused ~6h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 4h40/12h, no
+  .watch-fired, no ladder logs); .136 GE2D-leased until 08:30, untouched (read-only
+  liveness only: up 5 min). Host-side step DONE: **RFC eml de-staled (finding audit vs
+  disproven claims).** (1) Finding (2) REWRITTEN: removed the tick-9 claim "the host's
+  next DEC_STATUS+AMRISC_MAIN_REQ transfer IS the acknowledgement" — tick-26 disproved
+  it (0x504 level still reads +136 ms after the decode cmd; MCU stuck mid-parse
+  pcst=a41f03e0 rd-frozen). Parked-ack change now stated as board-validated hygiene
+  (accepts nibble 4 AND 6, converts 40 s silence into +1 clean cycle + park) and the
+  level reframed as a stalled-parse snapshot, not a lost event. (2) Finding (3)
+  exclusion list extended: P6 (WAIT_FLAG/INT_CONTROL exactly healthy-cycle values at
+  freeze, INT_CONTROL still prot-init 0x69400091) + P7 (dsz/sbc pair does NOT drift —
+  sbc==rd-buf_start, vendor ctx_restore rebaseline provable no-op); noted the a41f03e0
+  class also hits the vendor mc at the parked wall (not mainline-mc specific); P10
+  hevc_recover()-style one-shot recovery stated as implemented + under test. (3)
+  Verified finding (4) (P8a AUTONOMOUS=0) and intro counts (43/150) still current.
+  0001 patch untouched. NEXT TICK: .watch-fired -> analyze ab-sequence.log (P9 fresh=rd
+  + outputs per arm; P10 recover= + past-43 verdict); else after 08:30 decide .136 P9
+  A/B (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104.
+
+- 2026-12-10 tick 45 — .104 STILL DOWN (ping OK, sshd connection-refused ~6h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 5h03/12h, no
+  .watch-fired, no ladder logs); .136 alive (up 17 min) but GE2D lease until 08:30 —
+  untouched. Host-side step DONE: **RFC 0002 de-staled — regenerated to the
+  board-validated gate.** The draft still carried the tick-11 e76275b state: nibble-4-only
+  gate + the two claims tick-26 DISPROVED ("decode kick's INTR_REQ=0x04 write clears the
+  level", "the DEC_STATUS+MAIN_REQ transfer IS the ack"). Rebuilt via scratch worktree at
+  the same base (e8f364b): git am old 0002 -> apply ONLY the P5 decode_poll hunk from
+  9755987 (P4 STARVE hunk deliberately excluded — halt-window class never recurred, keeps
+  the patch to the validated mechanism) -> amend message: nibble 4 AND 6 classes described,
+  level-persistence evidence stated (0x504 still reads +136 ms after kick; parked_gen is
+  what prevents re-consume), board-validated-hygiene status stated (+1 clean cycle, not a
+  complete fix), DRAFT note kept (applies on vendor-mc port work, not mainline HEAD).
+  Code hunks byte-identical to the board-tested P5 source (internal annotations kept —
+  patch must not diverge from what was validated). checkpatch --no-tree --strict via stdin:
+  only the expected Missing Signed-off-by (user's call, same as 0001). NEXT TICK:
+  .watch-fired -> analyze ab-sequence.log; after 08:30 -> .136 P9 A/B decision
+  (p9-ab.sh 3 136) IF ge2d stands down.
+
+- 2026-12-10 tick 46 — .104 STILL DOWN (sshd connection-refused ~7h10m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy ~5h28/12h, no
+  .watch-fired, no ladder logs); .136 GE2D-leased until 08:30 (rebooted again ~06:50,
+  up 1 min at probe), untouched. Host-side step DONE: **MCU firmware DOS-register access
+  map + parse-handshake sites** (docs/mcu-firmware-regmap.md, scripts/mcu_scan.py;
+  vendor regs headers re-fetched to scratch/hevc-re/regs — none carry pcst bit defs).
+  KEY FINDINGS: (1) PARSER_CMD_STATUS (0xc454) is NEVER touched by the mc — pure
+  host-side parser-FIFO mirror; the old addrs.py 0x115 hit was a word-model false
+  positive; further pcst bit-archaeology has zero value. (2) PARSER_CMD_FETCH (0xc450)
+  is the mc's ONLY parser-command register read — exactly 2 sites (0x13d/0x2f1), each
+  preceded by LCU_INFO+LCU_START reads, converging at a DEC_STATUS echo (store to
+  SCRATCH_0 @0x2f3) then jump 0x703. (3) The STARVE mpc gate window [0x6e8,0x701] is
+  mechanistically explained: it is the VLD shift-refill loop (SHIFTED_DATA 0xc430 read
+  x120, shift-count write 0xc43a) — mpc hot there = MCU blocked waiting for the parser
+  shift engine to deliver bits, i.e. the known PFIFO-mid-command stall, NOT an event
+  wait. (4) DECODE_SIZE never read by mc (P7 no-op now expected); WAIT_FLAG never
+  written by mc. NEW bounded board candidate P11: one-shot CMD_FETCH pulse at the parked
+  a41f03e0 freeze (prior negative CMD_FETCH test was done-path/cap4/wrong-signature —
+  parked side untested); added to checklist (j). NEXT TICK: .watch-fired -> analyze
+  ab-sequence.log; after 08:30 -> .136 P9 A/B decision (p9-ab.sh 3 136) IF ge2d stands
+  down; P11 ko build is host-side-able meanwhile (param-gated, one-shot, same pattern
+  as P10).
+
+- 2026-12-10 tick 47 — .104 STILL DOWN (sshd connection-refused ~7h35m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h01/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 12 min) but GE2D lease until
+  08:30 — untouched (read-only liveness only). Host-side step DONE: **P11 CODED, BUILT,
+  PINNED (ko 108640b4).** One-shot PARSER_CMD_FETCH (0xc450) pulse at parked pswd
+  exhaustion, param `hevc_p11_fetch` = the OR-value itself (semantics unverified —
+  vendor host code never touches the reg; A/B values 1 and 32768 without rebuilds).
+  Hooks before P10, fresh psilent budget after pulse, log-before-write + post-pulse
+  register snapshot per Dec-8 rules. ko contains P9+P10+P11 params, no BTF (loads on
+  .136 unmodified), vermagic 7.2.15-edge-meson64. Commit 9073473. BUILD-PATH FIX:
+  rootless podman works (no sudo askpass in cron) — image
+  `armbian.local.only/armbian-build:59dc208d` unprefixed, script
+  ~/.hermes/cache/scratch/hevc-build-p11.sh, BUILD-RC=0 in <10 min incremental.
+  NEXT TICK: p11-ab.sh ladder (pattern-copy p10-ab.sh, param hevc_p11_fetch=1/32768/0
+  arms, original stream — recovery-at-IDR not needed for a pulse probe); on .104 return
+  the ab-sequence chain still runs P9->P10 — consider inserting P11 first (cheapest).
+- 2026-12-10 tick 48 — .104 STILL DOWN (sshd connection-refused ~8h since the 23:47 boot
+  stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h27/12h, expires ~13:12,
+  no .watch-fired, no ladder logs); .136 alive (up 38 min) but GE2D lease until 08:30 —
+  untouched (ssh liveness probe only, hostname confirmed aml-rouge-d). Host-side step
+  DONE: **P11 A/B ladder built + wired into the return chain.** New
+  ~/hevc-unattended/p11-ab.sh (also repo scripts/, md5 5fe3e825): 3 arms
+  hevc_p11_fetch=1/32768/0 rotating (0=baseline park; P9/P10 params left 0 — isolates
+  P11), ORIGINAL stream testdata/hevc_1080p30.h265 (md5 320bacb1 — pulse probe needs no
+  IDR fixture), ko 108640b4 (md5 re-verified 108640b428c4...), reboot-per-roll, md5+gate
+  discipline identical to p10-ab.sh, `AB roll=N p11=X boot= status= outputs= pulses=`
+  (pulses = dmesg 'hevc-p11: FETCH pulse' count — string verified present in ko via
+  strings(1); worktree source confirms param default 0 + p11_n one-shot guard).
+  bash -n clean; lease-guard abort rc=3 (before any ssh) + bad-board rc=1 verified.
+  ab-sequence.sh rewired: p9 -> **p11 (1 roll/arm)** -> p10 with board-alive gates
+  between each (P11 cheapest new-mechanism probe, P10 SW_RESET3 last); post-cycle-check
+  pgrep guard extended to cover p11-ab.sh. Repo scripts/ synced (tick-42 drift rule).
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log (p9 fresh=rd, p11 pulses + outputs
+  per arm vs 43-record band, p10 recover=); else after 08:30 -> .136 P9/P11 A/B decision
+  (p9-ab.sh 3 136; p11-ab.sh 1 136 — ko 108640b4 has no BTF, loads there) IF ge2d
+  stands down; P10 stays on .104.
+
+- 2026-12-10 tick 50 — **.136 PROVEN NOT VIABLE for HEVC sampling; P9 A/B INCONCLUSIVE.**
+  .104 STILL DOWN (sshd connection-refused ~9h — POWER CYCLE STILL NEEDED; watcher pid
+  2964394 healthy 7h42/12h, expires ~13:12, no .watch-fired). Post-lease runner took .136
+  at 08:34 as planned: P9 ladder 6 rolls (3x p9=1 / 3x p9=0, boots 574cc187/b5b01d6b/
+  0f3de8a7/b15eaa37/62a40276/a1a43fb4) — ALL status=SURVIVED but **outputs=0 vdone=0
+  parked=0 fresh=0 on every roll, both arms** (p9=0 mean=0.0, p9=1 mean=0.0). P11 roll 1
+  (boot 4c4c7f70) same signature (outputs=0 pulses=0) — ladder killed, rolls 2-3 worthless.
+  DIAGNOSIS (manual, ko 108640b4 live-deploy): (1) vendor blob_12 IS correctly deployed on
+  .136 (/lib/firmware/meson/vdec/gxl_hevc.bin md5 7add9348 — hypothesis firmware-miss DEAD);
+  (2) manual vendor-mc roll (hevc_vendor_mc=1 pswd=100 p11=1) **HARD-HUNG the SoC** —
+  no route, PID1 watchdog rebooted it in ~60 s, board returned clean; third .136 hang
+  datapoint (tick 32 provisioning hang, tick 33 fake-RPM dud boot); (3) mainline-mc roll
+  (vendor=N, same ko): MCU ALIVE (hevc-isr mb1=1 dst=22 BUFEMPTY storm) but the esparser
+  feed is stuck at **lvl=12 bytes** (wr=2a2401cc rd=2a2401c0, q=8 srcq=2) — the clip never
+  reaches the FIFO, session aborts after 401 polls. On .104 the identical ko feeds the full
+  2.24 MB (tick-3 dyndbg proof). => board-level VDEC fault on .136 (feed-path/MCU-internal,
+  same class as .127's eMMC HW fail), NOT a ko regression. Evidence:
+  testdata/rouge-d-mainline-mc-feedstall-0904.txt.
+  CONSEQUENCE: the ONLY sanctioned HEVC arm is .104 — everything (P9 A/B, P11, P10) is
+  gated on the user's physical power cycle of the wall panel (watcher pid 2966394). Watcher + ab-sequence chain
+  (P9 -> P11 -> P10, zero-touch) remains armed. RECOMMEND: drop .136 from the HEVC rotation
+  (leave it to ge2d) and either power-cycle .104 or approve re-assigning another rouge
+  spare (.197 is HDMI-bring-up-owned; .127 retired for HW fail).
+- 2026-12-10 tick 49 — .104 STILL DOWN (ping OK, sshd connection-refused ~8h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h53/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive but GE2D lease until 08:30 —
+  untouched (ping-only). Host-side step DONE: **post-lease .136 hand-off automated.**
+  Checked ge2d journal: loop active on .136 (bench deployed 07:43, "lease to 08:30 ->
+  start G6 perf" — ge2d itself honors the lease). New ~/hevc-unattended/post-lease-136.sh
+  (pid 3264134, persist): sleeps to 08:31, then 2x60s quiet gate (no live ssh to .136,
+  max 15 min), hostname-confirm liveness gate (must read aml-rouge-d), runs
+  `p9-ab.sh 3 136` (6 rolls) then board-recover wait + `p11-ab.sh 1 136` (3 rolls);
+  journal lines at each phase, full log post-lease-136.log, ladder logs p9-ab136.log /
+  p11-ab136.log. P10 deliberately excluded (SW_RESET3 pulse stays on proven .104).
+  Verified p11-ab.sh has the .136 profile + lease guard, log-name expansion
+  ${BOARD_ID/104/} correct for both ladders. bash -n clean.
+  NEXT TICK: harvest p9-ab136.log (fresh=rd acks + outputs per arm vs 43 band) and
+  p11-ab136.log (pulses + outputs per arm); if .104 answers meanwhile the watcher
+  auto-runs the full ab-sequence there.
+
+- 2026-12-10 tick 51 — .104 STILL DOWN (ping OK, sshd connection-refused ~9h25m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 7h55/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 15 min) but HEVC-DROPPED per
+  tick 50 (board-level VDEC fault) — untouched, left to ge2d. Host-side step DONE: **RFC
+  finding (3) extended with the MCU firmware ISA-scan evidence** (docs/mcu-firmware-regmap.md
+  material, previously only in-repo): new paragraph states CMD_STATUS never touched by mc
+  (pcst = parser-core mirror, not MCU state), DECODE_SIZE never read / WAIT_FLAG never
+  written, CMD_FETCH = mc's ONLY parser-command poll (2 sites -> DEC_STATUS echo), and the
+  mechanistic reframe: hot mpc window 0x6e8..0x701 IS the VLD shift-refill loop, so
+  rd-frozen + mpc-hot = parser read-side stops mid-command, downstream of every host
+  handshake — plus P11 CMD_FETCH-pulse probe now stated as implemented. Date refreshed to
+  Dec-10. No claims retracted (tick-44 state was current); 0001/0002 patches untouched.
+  NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9 -> P11 -> P10); if watcher
+  expires (~13:12) before the cycle, restart it first. Host-side queue: none pending —
+  consider drafting the P12 candidate (PFIFO-reset + refetch at parked freeze WITHOUT the
+  full SW_RESET3, rung25 recipe isolated) if .104 stays down.
+
+- 2026-12-10 tick 52 — .104 STILL DOWN (sshd connection-refused ~9h40m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h07/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 28 min) but HEVC-DROPPED per
+  tick 50 — untouched. Host-side step DONE: **P12 CODED, BUILT, PINNED, LADDERED**
+  (tick-51 candidate executed). codec_hevc_p12_pfifo_reset(): the proven rung25 esparser
+  PFIFO recipe (parser 0x00 BIT(15) pulse, 0x18/0x1c=0, 0x30=0xffff, 0x8c=rd,
+  esparser_refetch_region [rd, min(rd+128K,wr))) WITHOUT the SW_RESET3/MCU-halt/parser
+  re-init that P10 bundles — isolates the "parser read-side starved" half of the
+  recovery, per the tick-46 finding that the freeze is the VLD shift-refill loop with
+  the MCU alive. Param hevc_p12_pfifo (0644, default 0 = exact old park path — A/B-safe);
+  one-shot p12_n; hook sits between P11 and P10 at pswd exhaustion, grants fresh pswd
+  budget like its siblings. Pre/post evidence lines; post snapshot delayed msleep(20)
+  because refetch is async (post fl>0 = PFIFO actually refilled = mechanism proof even
+  if the decode still stalls). ko 372d1a4b1c633d4a35252ba1ce8a8261 pinned
+  (~/hevc-unattended/ko/372d1a4b-meson-vdec.ko; modinfo shows all P9-P12 params, no BTF,
+  vermagic 7.2.15-edge-meson64; P12 strings present). New scripts/p12-ab.sh (arms 1/0,
+  original stream, resets= + post-fl on RESULT, gate/md5/reboot discipline copied from
+  p11-ab.sh, bash -n clean); ab-sequence.sh chain extended p9→p11→p12→p10 with
+  alive-gates; post-cycle-check.sh pgrep guard covers p12-ab.sh. Repo scripts/ synced.
+  NEXT TICK: .104 answers -> watcher auto-runs the 4-ladder ab-sequence; if watcher
+  expired (~13:12) before the cycle, restart it first. Host-side queue: P12 static
+  review round 1 if the board stays down. **RESOLVED SAME TICK:** rung25's proven
+  refetch call site (line 3060) is INSIDE codec_hevc_decode_poll — provably the
+  same work context P12's hook runs from — and esparser_refetch_region takes no
+  sess->lock at either site (only esparser_queue/reverse do, esparser.c 449/522),
+  so P12 introduces no new race class. Worst case = another silent freeze ->
+  park -> watchdog, same containment as P11.
+
+- 2026-12-10 tick 53 — .104 STILL DOWN (ping OK, sshd connection-refused ~9h55m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h25/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 46 min) but HEVC-DROPPED per
+  tick 50 — untouched (hostname/uptime probe only). Host-side step DONE: **P12 static
+  review round 1 — CLEAN, no code change.** (1) RECIPE PARITY vs proven rung25 site
+  (codec_hevc.c:3115-3134): word-for-word identical — parser 0x00 |= BIT(15) + udelay(50),
+  0x00=0, 0x18/0x1c=0, 0x30=0xffff, 0x8c=rd, wr>rd guard, refetch len min(wr-rd, 128K).
+  (2) CONTEXT SAFE: parse_silent_wd runs in decode_poll work under hevc->lock;
+  esparser_refetch_region (esparser.c:480) is pure regmap writes + dev_info, takes NO
+  sess->lock; msleep(20) legal in work context. (3) A/B-SAFE: hevc_p12_pfifo=0 skips the
+  hook entirely (line 2355) -> exact validated park path; one-shot p12_n; hook order
+  P11(2342)→P12(2355)→P10(2369)→park confirmed in source. (4) DOCUMENTED DEVIATION from
+  rung25: rung25 reset the PFIFO AFTER MCU stop (MPSR=0); P12 resets it while the MCU
+  hot-spins in the VLD shift-refill loop — that race IS the experiment (tick-46 map says
+  the MCU is starved for bits, so refetch should unstick it); worst case unchanged
+  (still frozen -> park -> watchdog, /tmp live-deploy only). (5) PROVENANCE: worktree
+  codec_hevc.c md5 9280d842 == git show HEAD:codec_hevc.c byte-identical; pinned ko md5
+  372d1a4b... matches name; ladder greps ('hevc-p12: PFIFO-reset', 'post fl=') verified
+  against ko strings(1); p12-ab.sh insmod passes ONLY vendor_mc+pswd+p12 (P9/P10/P11
+  default 0 — isolation holds); ab-sequence chain + post-cycle pgrep guard cover p12.
+  NEXT TICK: .104 answers -> watcher auto-runs 4-ladder ab-sequence (P9->P11->P12->P10);
+  if watcher expired (~13:12) before the cycle, restart it first. Host-side queue now
+  EMPTY — everything is board-gated on the physical power cycle of the wall panel.
+
+- 2026-12-10 tick 54 — .104 STILL DOWN (ping OK, sshd connection-refused ~10h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h39/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 1h) but HEVC-DROPPED per tick 50 —
+  untouched (hostname/uptime probe only). Host-side step DONE: **skill state doc synced to
+  tick-53 reality** — references/gxl-hevc-dec8-state.md (v4l2-vpu-benchmarking skill) ended
+  at the P5 era; appended a Dec-10 ticks 29-53 section: record still 43/150; dead hypotheses
+  P6/P7/P8a with evidence; tick-46 firmware ISA-scan findings (CMD_FETCH = mc's only parser
+  poll, mpc window = VLD shift-refill loop); all four untested pinned kos (5dd42fea/e937c52b/
+  108640b4/372d1a4b) + ladder chain; board state (.104 sole arm awaiting power cycle, .136
+  VDEC fault); harness lessons (zombie-ref reboot-per-roll, BTF strip for .136, rootless
+  podman build path). Host-side queue remains EMPTY — everything board-gated.
+  NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9->P11->P12->P10); if watcher
+  expired (~13:12) before the cycle, restart it first, then same.
+- 2026-12-10 tick 55 — .104 STILL DOWN (~11h sshd-refused; power cycle still needed, return-watch alive until ~13:22). .136 up but HEVC-dropped (ge2d board) — untouched. Host-side step: fleet clock policy item D — wired .104 cpu-boost derate into post-cycle-check.sh (skill derate-board.sh + new wrap-derate.sh staged to /tmp, applied before live-deploy; idempotent, dtc auto-install guard). All ladder rolls will boot SCP-safe 1200MHz; flagged that the 43/150 record was measured at 1632 so post-derate lottery bands need re-baseline awareness. bash -n clean on both scripts. NEXT: board-gated (P9->P11->P12->P10 ladders auto-chain on return).
+
+- 2026-12-10 tick 56 — .104 STILL DOWN (ping OK, sshd connection-refused ~11h30m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED); .136 alive (just rebooted, ge2d board) but
+  HEVC-DROPPED per tick 50 — untouched. Host-side step DONE: **return watcher re-armed for
+  the evening cycle + full chain-artifact integrity sweep.** The old watcher (pid 2966394)
+  expired ~13:22 but the user's power cycle is likely evening — killed and restarted
+  return-watch.sh with a 24 h ceiling (pid 3368725, persist_on_release, env re-verified
+  via /proc/environ: HEVC_KO=5dd42fea + HEVC_P9=1, no stale .watch-fired marker).
+  Integrity sweep for the zero-touch chain: all 4 ladder ko md5s on disk match the
+  hard-coded gates in p9/p11/p12/p10-ab.sh (5dd42fea/108640b4/372d1a4b/e937c52b), both
+  stream fixtures match (original 320bacb1, idr30 de4be8f2), live-deploy PINNED_MD5 gate
+  intact, all 7 chain scripts bash -n clean. Host-side queue remains EMPTY — everything
+  board-gated. NEXT TICK: .104 answers -> watcher auto-runs derate + P9->P11->P12->P10;
+  if .watch-fired exists -> analyze ab-sequence.log per ladder.
+
+- 2026-12-10 tick 57 — .104 STILL DOWN (ping OK, sshd connection-refused ~11h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 3368725 healthy 13min/24h, no
+  .watch-fired, no ladder logs); .136 alive (up 14 min) but HEVC-DROPPED per tick 50 —
+  untouched (hostname/uptime probe only). Host-side step DONE: **P11 static review round 1
+  (the last un-reviewed pinned ko — P9 t36, P10 t39, P12 t53) — CLEAN, no code change.**
+  (1) HOOK ORDER verified in live source: P11→P12→P10→park at psilent_n>=5, each one-shot
+  (pXX_n guard), each grants fresh pswd budget via the identical reset trio
+  (psilent_n=0, psilent_ev=ev_seq, schedule_delayed_work).
+  (2) A/B-SAFE: hevc_p11_fetch=0 skips the hook; ko 108640b4 predates P12 (no hevc_p12_pfifo
+  param — modinfo confirms only pswd/p9/p10/p11/vendor_mc) and p10 defaults 0, so the
+  p11=0 arm reduces EXACTLY to the validated park path.
+  (3) CONTEXT SAFE: parse_silent_wd runs in decode_poll work under hevc->lock; udelay(200)
+  legal, no sleep, no re-lock.
+  (4) PULSE DESIGN SOUND: read pre -> write pre|val -> udelay(200) -> restore pre (NOT 0 —
+  preserves any MCU-side bits); log-before + post-snapshot per Dec-8 rule; param IS the
+  OR-value so both candidate semantics (1, and 32768 = the 0x8000 the MCU LI's before each
+  fetch read per tick-46 firmware map) A/B without rebuilds.
+  (5) SILICON RISK BOUNDED: Dec-7 CMD_FETCH write landed on the DONE path without hanging
+  the bus — write is proven non-fatal at register level; worst case = still frozen -> park
+  -> watchdog, /tmp live-deploy only.
+  (6) PROVENANCE: ko mtime 07:27:58 > commit 9073473 07:26:45; vermagic
+  7.2.15-edge-meson64; NO BTF section (0 hits); 'hevc-p11: FETCH pulse' string present;
+  p11-ab.sh insmod passes ONLY vendor_mc+pswd+p11 (isolation), pulses= grep matches the
+  emit string, HEVC_PARSER_CMD_FETCH=0xc450 == firmware-map word 0x3114 x4.
+  Host-side queue remains EMPTY — everything board-gated on the .104 physical power cycle.
+  NEXT TICK: .104 answers -> watcher auto-runs derate + ab-sequence (P9->P11->P12->P10);
+  if .watch-fired exists -> analyze ab-sequence.log per ladder.
+- TICK 58 (2026-12-10 ~11:00): BOARD RETURNED + RE-LOST — full sequence forensics + 3 harness fixes.
+  (1) 10:46 user power cycle landed (boot 2631d6d7); return-watch fired: derate ran but
+      `patched=0` (see item D root cause — deb layout /boot/dtb-<flavor>/); live-deploy
+      ko 5dd42fea OK; pcc1 RESULT outputs=0 rc=1 (aborts=1, BUFEMPTY+SEARCHTIMEOUT stall,
+      P3B-GATE-NEVER-FIRED — bad lottery, informational); ab-sequence chained automatically.
+  (2) p9 roll 1 LOAD-FAIL: module still loaded from pcc1 + KILL-teardown zombie held the
+      ref -> loader rmmod (stderr-suppressed) failed -> insmod "File exists" rc=1.
+      FIX: ab-sequence.sh now issues a PRE-ROLL1 REBOOT (clean boot; also lands the
+      derate DTB patch before any ladder roll). Roll-1 collision impossible after fix.
+  (3) Ladder rebooted for roll 2 at ~10:48 — board NEVER came back (300s wait, then
+      ab-sequence gates held: P11/P12/P10 correctly SKIPPED, sequence exited 11:00).
+      Board fully off the LAN (no ARP). Leading theory: warm boot at 1632 (unpatched DTB)
+      hard-hang = rouge-c class; zombie-shutdown also possible (hevc-wd magic-closes on
+      SIGTERM, so a stuck teardown loses the watchdog). NEEDS ANOTHER PHYSICAL POWER CYCLE.
+  (4) Fixes deployed: derate-board.sh (skill + repo) broad globs + dtb-scan diagnostic;
+      post-cycle-check.sh DERATE_OK gate on the chain; ab-sequence.sh pre-reboot.
+      All bash -n clean; live scripts synced into repo scripts/. Return watcher re-armed
+      (pid 3411150, 24h ceiling) — next power cycle auto-runs: derate (now confirmed) ->
+      pcc -> pre-reboot -> P9(6 rolls) -> P11 -> P12 -> P10 chain at SCP-safe 1200MHz.
+
+- TICK 59 (2026-12-10 ~11:45): BOARD BACK (2nd power cycle ~11:17, boot 23b7a02f) — clock
+  policy root-cause FLIP + chain launched manually.
+  (1) Return watcher (pid 3411150) had DIED before the board came back (log = start line
+      only; single-shot script, session reaped it despite 24h ceiling — persist not
+      honored in cron context). No auto-fire; board sat unattended 9 min. Manual launch:
+      post-cycle-check.sh with HEVC_KO=5dd42fea + HEVC_P9=1 (md5 re-verified).
+  (2) DERATE TRUTH: fixed derate script ran clean: `dtb-scan: seen=365 boost-nodes=0` +
+      live tree has NO cpu-boost node; board runs base opp max 1536 (perf governor),
+      available list shows 1752/2016 boost-flagged entries never selected. .104 NEVER
+      ran at 1632 — tick-58's "warm reboot at 1632 killed it" theory DISPROVEN; the
+      10:48 loss was PHY-stall/zombie class. Item D rewritten: policy satisfied via
+      scaling_max_freq=1200000 + persistent cpu-cap-1200.service (verified survives
+      reboot: roll-2 boot 9ca4fa90 @ 1200000). post-cycle-check DERATE_OK gate
+      extended with DERATE-CAP branch (bash -n clean, synced to repo scripts/).
+  (3) pcc1 (aged boot 23b7a02f, P9 ko live, p9_rd=1): outputs=0 rc=1 aborts=1
+      SEARCHTIMEOUT+NOREF, dpb=4 — bad lottery, informational.
+  (4) ab-sequence.sh 3 2 104 launched 11:36 (tracked bg): pre-roll1 reboot LANDED (~90s,
+      boot 2abb60a6 — warm reboots at 1200 confirmed safe on this board), p9 roll1
+      (p9=1): SURVIVED outputs=0 vdone=195 dpb=0 parked=0 fresh=0 rc=137 stall=none —
+      bad-lottery class again (vdone storm, zero frames). Roll 2 (p9=0) in flight at
+      report time. Chain continues unattended: p9 x5 more -> p11(3) -> p12(2) -> p10(4),
+      logs ab-sequence.log / p9-ab.log / p11-ab.log / p12-ab.log / p10-ab.log.
+      NEXT TICK: harvest ladder logs per arm (fresh=rd discriminator, pulses=, resets=,
+      recover=, outputs vs 43 band AT 1200 — expect possible band shift); re-arm return
+      watcher ONLY if chain finished/aborted (avoid parallel pcc vs ladder); if board
+      lost mid-ladder again -> suspect warm-reboot reliability, consider asking user to
+      keep the panel powered and run ladders boot-per-session instead of reboot-per-roll.
+
+- TICK 60 (2026-12-10 ~14:05): **LIVE-KO LINEAGE REGRESSION ISOLATED (board-gated finish).**
+  (1) Chain forensics: tick-59 ab-sequence died with its cron session after p9 roll 3
+  (11:46); board rebooted for roll 4, ladder had staged+insmod'd the P9 ko and roll 4
+  STARTED (dmesg: freeze at ev=31, fb=346) but died mid-roll unrecorded; module poisoned
+  (rmmod EBUSY refcnt 0 — KILL-teardown stuck ctx, known). Watcher also gone (single-shot).
+  (2) p9 A/B verdict so far INCONCLUSIVE-BAD: rolls 1-3 (boots 2abb60a6/9ca4fa90/9f34d929)
+  ALL outputs=0 vdone=195 dpb=0 — identical hollow-parse signature, both p9 arms.
+  (3) SAME-BOOT-CLASS CLOCK A/B: clkA1 @1200 (boot ae3424f8): 1/195/0; clkB1 @1536
+  (boot 4837b1e1, scaling_cur verified 1536000): 1/195/0 — **CLOCK CAP RULED OUT**
+  (freeze rd=2a26ea00 lvl=001ac94a byte-identical to tick-30 bad class at both clocks).
+  (4) CONTROL vs FLASH ko 9b80a8bc: clkC1 (boot aadabad9) **outputs=31 dpb=31 HEALTHY**
+  (classic pic-31 wall + SEARCHTIMEOUT/NOREF); clkD1 (boot a2db03a3) 0/2dpb BUFEMPTY
+  early-abort (different bad class — flash also has bad boots, lottery alive).
+  Stream md5 320bacb1 verified on board. => board HW fine; regression is ko-lineage-scoped.
+  (5) SOURCE FACT: hevc_pswd_ms DEFAULTS TO 100 (codec_hevc.c:61) — flash ko ran the pswd
+  machinery too; "pswd machinery" is NOT the flash/live delta. clkD2 (live ko,
+  hevc_p8a_swait_ms=0, boot 6d6b7e49): 0/277/0 — **P8a EXONERATED**. P9 param=0 inert
+  (tick-36 review), P6/P7 log/no-op => remaining live-vs-flash behavioral delta:
+  **P4 STARVE recipe + P5 nibble-6 parked gate** (both fire at HALT/parked windows —
+  suspect: false-positive STARVE during early healthy parse corrupts session from frame 1).
+  (6) ROLL E (live ko hevc_pswd_ms=0 — kills P3a re-kick+P4+P5, isolates them) NOT RUN:
+  reboot after clkD2 never landed (~12 min, ARP incomplete) — **PHYSICAL POWER CYCLE
+  NEEDED for .104**. Script staged pattern: /tmp/clkD2.sh (rmmod-guard + RESULT line);
+  NOTE: `echo q|sudo -S bash -s` CONSUMES the piped script as password stdin — scp the
+  script and run by path (tmpfs: re-stage ko+script EVERY boot).
+  (7) LADDER IMPLICATION: P9/P11/P12/P10 A/B ladders are INVALID on 5dd42fea-era kos
+  until the P4/P5 regression resolves — a ko that never produces frames cannot A/B a
+  parked-gate tweak. If roll E is healthy: bisect P4 vs P5 by param-gating STARVE/nibble-6
+  off (new params, same-ko A/B). If roll E is also 0: suspect build-era difference
+  (5dd42fea built on P12-era worktree? verify source provenance vs 2d41466).
+  (8) Repo note: master carries newer R0 commits (chewitt meson-amvdec eval, 5b66ff2)
+  from a parallel session — orthogonal, do not clobber.
+  NEXT TICK: on .104 return: re-stage ko+clkE1.sh, run roll E; then P4/P5 param bisect.
+
+- TICK 61 (2026-12-10 ~14:15): .104 FULLY OFFLINE (no ping, ARP incomplete — POWER CYCLE
+  STILL NEEDED; return watcher gone since tick 60, chain fallback covers it). .136 alive
+  but HEVC-DROPPED (VDEC fault) — untouched. Host-side step DONE: **regression bisect
+  fully prepared + P8a exoneration OVERTURNED.**
+  (1) Full codec_hevc.c diff audit e76275b..2d41466 (saved scratch hevc-p4p9-diff.txt):
+  **hevc_p8a_swait_ms defaults 100 = ON** and NO ladder ever passed the param — every
+  broken roll ran the P8a 100 ms search-wait on every decode-done. Tick-60's exoneration
+  (clkD2, single roll, vdone=277 BUFEMPTY class != the 195 signature) was NOT sound.
+  (2) P4 false-positive mechanism grounded: pswd grace 100 ms < healthy frame time
+  (~130 ms at 7.7 fps), and the STARVE mpc window [0x6e8,0x701] is the VLD shift-refill
+  loop the MCU transits during normal consumption => a routine slow frame can trigger a
+  STARVE decode-cmd + pending takeover mid-parse. P4+P5 are the only UNGATED behavioral
+  deltas flash->live (P6 log-only, P7/P9 param-off, P8a param-default-ON).
+  (3) CODED: hevc_p4_starve + hevc_p5_nib6 params (default 1 = current behavior,
+  A/B-safe; 0 = exact flash reduction) in repo codec_hevc.c.
+  (4) scripts/p45-ab.sh: 4-arm same-ko bisect ladder (ctrl/p4only/p5only/p8aonly),
+  reboot-per-roll, md5 sidecar gate, starve=/parked=/swait= counters per roll.
+  ab-sequence.sh REWRITTEN: bisect-first; fallback clkE control roll on 5dd42fea with
+  pswd=0 **p8a_swait_ms=0 added** (clkE-roll.sh fixed — tick-60 version left P8a ON).
+  post-cycle-check pgrep guard covers p45-ab.sh. All bash -n clean, synced to scripts/.
+  (5) BUILD DEFERRED: rouge worktree CONTESTED by hevc-re-loop (R0b chewitt integration —
+  codec_hevc.c replaced with base version 13:59, .o rebuilt 14:00, Makefile adds
+  codec_hevc.o). Do NOT clobber; next tick build p45 ko when tree quiet, pin
+  ko/p45-bisect-meson-vdec.ko + .md5. Provenance note: pinned 5dd42fea verified P9-era
+  clean (no P10-P12 params/strings) — tick-60 era-doubt partially eased.
+  NEXT TICK: (a) worktree quiet -> build+pin p45 bisect ko; (b) .104 returns -> chain
+  auto-runs bisect (or clkE fallback); (c) verdict decides: mechanism fix (gate P4
+  properly / default p8a=0) vs ko-lineage bisect.
+
+- TICK 62 (2026-12-10 ~14:25-15:10): **.104 BACK (user cycle 14:17) — pswd=0 KILLER FOUND,
+  BUILD ERA EXONERATED, P45 BISECT KO BUILT + LADDER RUNNING.**
+  (1) Return watcher fired 14:19 (boot 5d8968fc): pcc1 on flash ko 9b80a8bc = **31/150
+  HEALTHY** (classic pic-31 wall, PARKED-ACK fired, P3B-FIRED-NO-GAIN verdict = known
+  wall, board + flash lineage fine). Chained ab-seq hit the clkE fallback (bisect ko
+  unbuilt) which ABORTED: scp target `$BOARD:` = bare "104" resolves as IP 0.0.0.104
+  (glibc numeric-host) — FIXED to qvy@192.168.1.$BOARD in ab-sequence.sh.
+  (2) clkE rolls run MANUALLY (5dd42fea, pswd=0 p8a=0): boots b6d3c61d/216a3289/5106b10c/
+  433fc662 — ALL 4 = outputs=0 vdone=2-3 dpb=2 aborts=1 rc=1 EARLY BUFEMPTY ABORT
+  (st=ff/fe/20 unrecognized-dialect -> amvdec_abort), NOT the 195-storm.
+  (3) **clkF DISAMBIGUATION ROLL: flash-era ko 9b80a8bc + pswd=0 (boot 7ec1d300) -> SAME
+  0/2dpb early abort.** => pswd=0 ITSELF is the killer: the parse-silence watchdog is
+  LOAD-BEARING against the early-stall boot-lottery class (rescues st=05/intr=500
+  stalls per tick-4); without it sessions die at pic 2 on most boots. **Build era
+  EXONERATED** — clkE's failure was the pswd=0 arm design, not 5dd42fea. Roll-E
+  experiment as designed (tick 60) was invalid: pswd=0 kills both lineages.
+  => regression remains: live-era + pswd=100 storms 0/195/0 on EVERY boot (6 rolls
+  tick 59-60 + ladder), flash-era + pswd=100 healthy on good boots. Suspects: P4
+  STARVE / P5 nibble-6 (P8a exonerated by clkD2 277-class, P9 by both ladder arms).
+  (4) **p45 BISECT KO BUILT + PINNED** without touching the contested rouge worktree:
+  reflink CoW copy (cp -a, 5 s, btrfs) -> ~/hevc-bisect-wt, repo vdec dir (md5
+  3f6d502d = 2d41466 + p45 params) overlaid, rootless podman `make modules`
+  BUILD-RC=0 (~3 min incremental). First launch LOAD-FAILed on .104:
+  `failed to validate module BTF: -22` (skill pitfall — stale tree vmlinux BTF) ->
+  aarch64-linux-gnu-objcopy --remove-section=.BTF in container, re-pinned md5
+  76f28e0a323f48358acf4fe4d7b5a151 (+ .md5 sidecar).
+  (5) **p45-ab.sh 1 104 RUNNING** (4 arms ctrl/p4only/p5only/p8aonly, reboot-per-roll):
+      roll1 ctrl boot 3212bc9f: SURVIVED outputs=0 vdone=6 dpb=6 starve=0 parked=0
+      swait=0 — bad-lottery BUFEMPTY class, NOT the storm => ctrl (full flash-reduction)
+      does not storm: mechanism confirmed as storm cause. Remaining arms decide P4 vs P5
       vs P8a. NOTE: 1 roll/arm vs boot lottery — a guilty arm must show the 195-storm
       signature (vdone>=100, dpb=0), not merely outputs=0.
   (6) **BOARD LOST AGAIN ~14:57**: the roll-2 (p4only) reboot after the ctrl KILL-teardown
@@ -283,7 +1534,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
   LADDER RUNNING THERE** (doctrine v2 unblocked the board gate; .104 still down).
   (1) .104 still down (no route, 100% ping loss since ~14:57 — POWER CYCLE STILL NEEDED);
   .136 alive but HEVC-DROPPED (parse-side factory only).
-  (2) .178 (aml-4) audit: **uname 7.2.15-edge-meson64 = bisect ko vermagic MATCH**
+  (2) .178 (aml-p295-test) audit: **uname 7.2.15-edge-meson64 = bisect ko vermagic MATCH**
   (p295 runs the rouge kernel), gxl_hevc.bin md5 7add9348 = vendor blob_12 already
   deployed, gst-launch present, meson_vdec flash refcnt 0, no gst contention at probe.
   (3) WATCHDOG FINDING: systemd config had RuntimeWatchdogSec=60 but PID1 had it
@@ -618,3 +1869,40 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
   same pcst / same outputs => P10 dead -> chunk-feed port decision). If .178 still
   down: H11 strobe/FIFO-drain A/B param build (dedicated tick, staged tick 74) OR
   idle-hold. Do NOT sample .136 decode; do NOT run SW_RESET3 on .104.
+
+- TICK 76 (2026-12-10 ~21:45-22:05): BOARD-BLOCKED TICK — **H11 KO BUILT+PINNED +
+  LADDER + WATCHER SWAP (H12 -> H11)**. .178 DOWN (no route .174/.178, power cycle
+  STILL OWED); .104 ALIVE soak lab untouched (idle flash ko); .136 factory-only.
+  (1) H11 IMPLEMENTED (RE-ROADMAP R7 rewrite): param `hevc_h11_skip` (int, 0644,
+  default 0 = current) gates BOTH dead-spin sites: the vendor-mode strobe wait+ack
+  in the vendor-done path (50000-iter RPM_CMD_REG poll + ack-write, ~150 ms/event
+  per R7 log evidence 'f=0 left=0') AND the RPM FIFO drain in codec_hevc_fetch_rpm
+  (2x3000-iter timeout per fetch). R7 fw scan: mcu NEVER writes SCRATCH_F (0 write
+  sites both blobs) — both blocks are host-side theater. Read per event => sysfs
+  retune between jobs, no reload.
+  (2) BUILT in ~/hevc-bisect-wt (source synced, repo codec_hevc.c md5 37150013 both
+  sides), rootless podman make modules BUILD-RC=0 (~3.5 min incremental), BTF
+  stripped IN-CONTAINER (host lacks aarch64 objcopy — new pitfall, objcopy fails
+  "Unable to recognise the architecture" on the host), vermagic 7.2.15-edge-meson64,
+  hevc_h11_skip exported confirmed via modinfo. PINNED ko/h11-f473d04b-meson-vdec.ko
+  md5 f473d04b82053e8448c7fbcd33e67dea + sidecar.
+  (3) scripts/h11-ab.sh ladder (h12-v2 rolls-per-boot model): arms h11=1/0
+  alternating on the ORIGINAL hevc_1080p30 stream (md5 320bacb1 gate — throughput
+  hypothesis, not recovery), rmmod/insmod primary + sysfs flip fallback, aged-session
+  reboot-retry w/ 2-streak guard, dyndbg-armed loader, per-roll RESULT carries
+  strb=/rpmF= counts + SELF-CHECK lines (skip arm must show strb=0, baseline >0 —
+  catches a silently-ineffective param, tick-69 lesson). Verdict: h11=1 outputs
+  meaningfully > h11=0 band (~70 on .178) => dead spin was real cost, keep skip +
+  re-tune settle; same => H11 dead for perf. bash -n clean, synced to
+  ~/hevc-unattended/.
+  (4) WATCHER SWAP: killed durable h12 watcher (pid 1154689), armed
+  return-watch-h11.sh DURABLE (pid 1319090, 10 h ceiling ~08:00, pgrep guard covers
+  h11+h12 ladders, .watch-fired marker cleared). Rationale: H12's premise was never
+  cleanly exercised (tick-74 CONT: idr30 stalls at ~59 on the fc000000 class BEFORE
+  the a41f03e0 wall P10 arms at); H11 is cheaper, mechanistically grounded
+  (150 ms/event x ~70 events = ~10 s of the 45 s budget is provable dead spin on the
+  ORIGINAL stream), and its A/B is same-boot/same-ko via sysfs — zero extra
+  power-cycle cost. H12 v2 ladder stays staged for later if H11 doesn't move the wall.
+  NEXT TICK: .178 returns -> watcher auto-runs h11-ab 2 rolls/arm; harvest
+  h11-ab178.log (AB lines + strb self-check). If .178 still down: host-side =
+  RE-ROADMAP queue or chunk-feed port groundwork (docs/chunk-feed-port-design.md §5).
