@@ -1775,3 +1775,35 @@ from make line only).
   NEXT TICK: harvest h12-ab178.log / watcher log; verdict decides — P10 alive ->
   prevention follow-up; P10 dead -> full vendor chunk-feed port (P core) or park at
   known-best pending RFC answer. If .178 still down: host-side only (RE-ROADMAP).
+
+- TICK 74 (2026-12-10 ~20:45): BOARD-BLOCKED TICK — H12 CHAIN PREFLIGHTED, .178 POWER
+  CYCLE STILL NEEDED. Boards: .104 ALIVE (soak lab, boot 32c661d3, flash ko idle, refcnt 0,
+  hevc-wd active, 1200 cap — left clean, no untested ko per doctrine); .136 alive but
+  HEVC-DROPPED (VDEC fault, factory-only); .178 DOWN (no route, 3rd+ power-cycle ask).
+  H12 (top board item) is gated on .178; watcher pid 1051449 armed + DURABLE (parent =
+  2-day daemon, own session — survives cron-session reap that killed the tick-59 watcher),
+  single instance, 10h ceiling. Host-side step = **H12 zero-touch chain PREFLIGHT 8/8 GREEN**
+  (the deliverable is the watcher+ladder+ko firing on .178 return, so prove it before the
+  user spends a power cycle): (1) p4off ko exports ALL 6 insmod params h12-ab.sh passes
+  (vendor_mc/pswd_ms/p4_starve/p5_nib6/p8a_swait_ms/p10_recover — modinfo); (2) all 4 ladder
+  grep targets present in ko strings ('hevc-p10: RECOVER', 'recovery done', 'vendor done',
+  'frame created'); (3) vermagic 7.2.15-edge-meson64 matches .178 + NO .BTF section;
+  (4) md5 sidecar == actual (5663e867); (5) deploy_key valid+readable; (6) .watch-fired
+  confirmed WRITE-ONLY (no watcher gates on it) and the stale p4off-era marker (19:36)
+  REMOVED so the next fire is unambiguous for harvest; (7) single watcher alive; (8) idr30
+  stream md5 de4be8f2 matches ladder gate. **H11 assessed + STAGED (deliberately NOT rushed
+  this tick):** strobe block :3826-3834 + RPM_CMD_REG FIFO drain :2030-2061, both
+  vendor_mc-gated, both on RPM_CMD_REG==SCRATCH_F==LMEM_DUMP_ADR (R7: mcu never writes
+  SCRATCH_F -> event-1 ack writes 0 over our LMEM_DUMP_ADR, later events burn 50000-iter
+  dead spins). Deletion is A/B-param-able but carries the R7 timing caveat (settle/ladder
+  tuned with spins present) + needs the strobe/FIFO role re-verified — a dedicated tick,
+  not an end-of-tick build. codec_hevc.c NOT drifted since tick 71 (RE-loop R8/R9 commits
+  touched docs/scripts only) — no shared-repo clobber risk on the C file. WATCH ITEM for
+  .178 return: verify a watchdog holder exists (tick-64 found .178 PID1 watchdog UNARMED at
+  boot, needed daemon-reexec); h12 WD_GATE falls back to hevc-wd — if neither is active the
+  ladder safely REFUSES (LOAD: no watchdog holder), so arm it first if so.
+  NEXT TICK: .178 answers -> watcher auto-runs h12-ab 2 rolls/arm; harvest h12-ab178.log
+  (verdict: 'recovery done' + pcst CHANGES from a41f03e0 + outputs past pre-wall => P10
+  alive -> prevention follow-up; done but pcst same / outputs same => P10 dead -> chunk-feed
+  port). If .178 stays down: build the H11 ko (dedicated, careful) OR idle-hold. Do NOT
+  sample .136 decode (VDEC fault); do NOT run H12's SW_RESET3 rung on .104 (soak lab).
