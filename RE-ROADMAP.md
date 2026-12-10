@@ -180,6 +180,24 @@ Sources of truth (offline, on fatbird):
       as mcu progress staging). DEC_STATUS byte-1 step-code channel found + audited
       (transient — host full-word writes wipe it) → H13. Residue: op30 polarity still
       open; indirect-dispatch table model = next CFG step.
+- [x] **R12 — DEC_STATUS dispatch model (DONE 2026-12-10 tick 16 → docs/re-r12-dispatch.md)**:
+      R10/R11-designated CFG step. The "indirect dispatch" is NOT a jump table: blob_12
+      router = two-phase WAIT-resume **linear compare chain** (phase-1 LD DEC_STATUS@0x2f,
+      phase-2 head LD@0x62, arms 0x67–0xf6 each = LD SCRATCH_3/SHIFTED_DATA → ST step-code
+      to DEC_STATUS byte-1 → b→handler 0x699/0xa56/0xaca/0xc92/0xd58/0x20d or b→idle head
+      0x266). **op2-zero = idle-return marker head** (golden 0x273/blob_12 0x266/v0.4 0x6a,
+      ×5 in v0.4), not an indirect jump. BRANCH cc FIELD PINNED (closes R10 residue):
+      bits 21:19 constant per opcode over 1270 sites/3 images (op31 cc=7 uncond, op30 cc=0
+      flag-conditional, bit5==r==0 everywhere); condition comes from the preceding ALU op's
+      flag — per-site selector was a misnomer. EMPIRICAL (st,mpc) table from 670 board-log
+      samples: st=04 ×646 → VLD-refill WAIT window 0x6f0–0x6f3 ×598 (R8 victim model
+      runtime-CONFIRMED: mcu WAITs on engine events at the wall, never polls DEC_STATUS →
+      host re-kicks provably dead, H12 stands), st=05 ×22 → handler D re-poll 0x716–0x728.
+      Inventory: DEC_STATUS word-loads 21/21/**27** (v0.4 +6 incl. relocated dispatcher
+      head 0x6c + self-spin 0x6d), byte-1 step stores 29/35/38 (re-confirms R11). v0.4
+      cc=2 branch @0x73 (parser-init block) = new class, H3 first-suspect if parser-init
+      misbehaves. H13 strengthened: step codes mark WHICH DISPATCH ARM ran → router-level
+      telemetry. No new board hypothesis (queue hygiene R5).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -329,11 +347,31 @@ Sources of truth (offline, on fatbird):
   correlated to the event stream. If bits 15:8 stay 0 even at 5 ms polling, the write sites
   are all on never-taken paths (strengthens R11 §4) — also a useful negative. Board: .178
   preferred (crash-lottery already armed), .104 acceptable (pure reads).
+  R12 STRENGTHENING (tick 16): step-code stores sit INSIDE the dispatch arms (blob_12
+  0x68/0x73/0x78/0x7e/0xbf/0xcd/0xde/0xe6/0xea + dump-handler cluster) ⇒ the poll captures
+  WHICH DISPATCH ARM was taken = router-level telemetry, not just service progress.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 23:04 (tick 16) — R12 DEEPENING executed (R10/R11-designated CFG step:
+  model the DEC_STATUS dispatch) → docs/re-r12-dispatch.md + scripts/mc_r12_dispatch.py.
+  ISA gate re-passed (top4==0 ×3) before decode. FINDINGS: (1) dispatch = two-phase
+  WAIT-resume LINEAR COMPARE CHAIN (blob_12 phase-1 LD@0x2f, phase-2 head LD@0x62, arms
+  0x67-0xf6 → handler/idle-head), op2-zero = idle-return marker (0x273/0x266/0x6a), NOT
+  a jump table — CFG gap explained by WAIT-resume fall-through + static arms. (2) Branch
+  cc field bits 21:19 pinned constant-per-opcode over 1270 sites (op31=7 uncond, op30=0
+  flag-cond; bit5==r==0 always) — closes R10 "B[8:6] selector" residue (was a misnomer);
+  one v0.4-only cc=2 site @0x73 in the parser-init block (H3 first-suspect). (3) EMPIRICAL
+  (st,mpc) correlation mined from 670 board-log samples: st=04 → VLD-refill WAIT window
+  0x6f0-0x6f3 ×598 = R8 victim model runtime-CONFIRMED (mcu WAITs on engine events at
+  the wall; host DEC_STATUS re-kicks provably useless — H12 stands); st=05 → handler D
+  re-poll 0x716-0x728. (4) Inventory: DEC_STATUS word-loads 21/21/27 (v0.4 +6, relocated
+  dispatcher 0x6c + self-spin 0x6d), byte-1 step stores 29/35/38 (re-confirms R11 under
+  imm16 model). H13 strengthened (step codes = dispatch-arm markers → router telemetry).
+  Queue hygiene: no new board hypothesis; H12/H3/H13 notes updated in place. No board
+  state touched.
 - 2026-12-10 22:52 (tick 15) — R11 DEEPENING executed (H3-designated: exact disassembly of
   the v0.4 overflow region 0x1000-0x10d6) → docs/re-r11-overflow.md +
   scripts/mc_r11_overflow.py. ISA re-verified (file(1)=raw data, top4==0 all 3 images)
