@@ -14,7 +14,7 @@ Board doctrine v2 (user order 2026-12-10 ~13:30 — role split by risk, hypothes
 - **aml-4 @ qvy@192.168.1.178** — CRASH-LOTTERY BOARD (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). ALL risky/untested kos + reboot-per-roll experiments run HERE (bench box, UART-recoverable, hangs cost no user errand). Provision stage kit on next tick (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service).
 - **aml-1 @ 192.168.1.104** — VALIDATED-SOAK LAB. NEVER install untested ko here (no serial tap, user must power-cycle; production HA UI). Runs only the best-known build: long soaks, safe live instrumentation (ftrace/dmesg/register reads), and holds the 43/150 reference state.
 - **aml-2 @ root@192.168.1.136** — PARSE-SIDE + CPU-REFERENCE FACTORY (VDEC HW fault proven; do not sample decode there). Corpus prep, frame extraction, ffmpeg/CPU ground-truth decodes, stream bit analysis.
-- **aml-3 @ root@192.168.1.197 (aml-desk)** — DECODER A/B + RECOVERABLE-ROLL board (repurposed from the TMDS box, user order 2026-12-10 ~22:40; HDMI work CLOSED, hdmi-rouge-c-loop paused). VDEC HW verified present: gxl_hevc.bin + gxl_hevc_mmu.bin fw loaded, 6 vdec modules live, 1200MHz cap. MARGINAL SILICON: never above 1200MHz (hard-hangs beyond; cpu-boost disabled in on-disk DTBs). eMMC flaky at u-boot level (big ext4load reads can fail — retry or manual booti recipe); if a reboot doesn't bring it back, user power-cycle needed. UART-recoverable — ch340 cable currently on aml-4, user moves it when needed. FIRST TICK: baseline decode validation (known-best ko + reference stream, compare starve=0 / band vs .104's 31-32) before assigning hypothesis rolls.
+- **aml-3 @ root@192.168.1.197 (aml-desk)** — ~~DECODER A/B~~ **VDEC HW DEAD (tick 79: HEVC 5 rolls + H.264 probe all die pre-first-decode with fake-RPM w0=80008000 storm, survives fresh boot + correct blob_12 fw — same class as .136; FACTORY-ONLY for decode, do not sample)**. Was repurposed from the TMDS box (user order 2026-12-10 ~22:40; HDMI work CLOSED, hdmi-rouge-c-loop paused). Kit staged + proven: /tmp live-deploy works, hevc-wd NOT usable (PID1 holds watchdog 60s — that satisfies the WD gate), fw dir == .104, 1200MHz cap. MARGINAL SILICON: never above 1200MHz (hard-hangs beyond; cpu-boost disabled in on-disk DTBs). eMMC flaky at u-boot level (big ext4load reads can fail — retry or manual booti recipe); if a reboot doesn't bring it back, user power-cycle needed. UART-recoverable — ch340 cable currently on aml-4, user moves it when needed. FIRST TICK: baseline decode validation (known-best ko + reference stream, compare starve=0 / band vs .104's 31-32) before assigning hypothesis rolls.
 - **HYPOTHESIS PARALLELISM**: each tick, boards run DIFFERENT branches (check RE-ROADMAP.md 'HYPOTHESIS QUEUE' — pick top untested items, one per board). Identical repeated rolls are FORBIDDEN unless a known stochastic wall (boot lottery) demands it — and then cap at 2 rolls before switching branch.
 - **A/B experiments run SPLIT across boards simultaneously** (e.g. clock A/B: 1200 on .178, 1536 on .104-soak-config — same stream, same ko, one wall-time).
 - NEVER touch any board outside aml-1..aml-4.
@@ -2004,3 +2004,34 @@ from make line only).
   NEXT: user power cycle .178 (normal boot) -> watcher auto-runs fixed ladder ->
   verdict. Watcher re-armed after this.
 - **USER DIRECTIVE 2026-12-10 23:12 — NEVER IDLE-WAIT ON A BOARD.** If the primary lottery board is blocked or its watcher waits on an event, act instead: (1) aml-4 (.178) is UP 26min — retest its current boot with ONE H11 arm before declaring it hostile (the hostile verdict was from one roll pair); if it behaves, run the full ladder there. (2) If aml-4 truly is bad, fall back to **aml-3 (.197)** as secondary lottery board for risky rolls — it is healthy, idle, VDEC-fresh (fw staged, never HEVC-tested); note UART is on aml-4, so on aml-3 keep the watchdog discipline + /tmp-only kos + auto-restore, and flag power-cycle needs in the journal. (3) Kill stale guarded watchers when their precondition board comes up by other means.
+
+- TICK 79 (2026-12-10 ~23:05-23:45): **.197 BASELINE VALIDATION FAILED — aml-3 VDEC HW
+  DEAD (same class as .136). .178 UART-boot retested per user directive — hostile
+  CONFIRMED (5th identical death). Watcher re-armed with boot-class gate.**
+  (1) .197 (aml-3) doctrine first-tick executed: full kit staged (p4off ko md5-gated
+  5663e867, stream 320bacb1, gstreamer apt-installed, hevc-wd deployed but EBUSY —
+  PID1 holds the hw watchdog @60 s = WD gate satisfied that way, unit disabled).
+  Rolls 1-2 (stock fw): died outputs 0-3, gst poll error. ROOT CAUSE FOUND:
+  /usr/lib/firmware/meson/vdec/gxl_hevc.bin was the STOCK mainline blob 3a18630b, not
+  blob_12 7add9348 the vendor-mc config needs (correct blob was already on the board at
+  /root/vdec-fw) — swapped, stock kept as .stock.bak. Rolls 3-5 + fresh boot 17a0de7f
+  after a clean warm cycle (~35 s to ssh): SAME death (outputs<=1, vdone=0, dpb=0) +
+  fake-RPM w0=80008000 storm (24-47 events/roll). H.264 HW probe (gxl_h264.bin
+  present, fw dir == .104): same poll-error death => the WHOLE VDEC block is dead, not
+  HEVC-path-specific. VERDICT: aml-3 joins .136 as VDEC-dead / factory-only for decode —
+  doctrine line updated. Remaining decode-capable boards: .104 (soak lab, band 31-32)
+  and .178 (70 band, power cycle owed).
+  (2) USER DIRECTIVE 23:12 (never idle-wait) item (1) executed: .178 current boot
+  a688df68 retested with ONE H11 skip-arm roll (h11 ko f473d04b, dyndbg armed,
+  DYNDBG-ARMED confirmed): died AGAIN rc=1 outputs=2 vdone=0 dpb=2 + esparser search
+  timeout input-empty — 5th identical death on this boot across BOTH arms => the
+  UART-manual-boot hostile class (tick-78 CONT) is CONFIRMED, not one bad roll pair.
+  Directive item (2) fallback board aml-3 is now proven VDEC-dead (1) — no third lottery
+  board exists; .178 normal boot is the only path to the H11 verdict.
+  (3) return-watch-h11.sh RE-ARMED durable (pid 1383896, 10 h ceiling ~09:30) + NEW
+  boot-class gate: refuses to fire on boot_id a688df68, auto-runs the ladder only on a
+  NORMAL boot. **.178 PHYSICAL POWER CYCLE STILL OWED (6th ask).**
+  NEXT TICK: .178 normal boot -> watcher auto-runs h11-ab (evidence persisted per-roll);
+  harvest h11-ab178.log verdict (skip survives + outputs vs 70 band = perf call; skip
+  dies on normal boot too = H11 CLOSED as load-bearing, R7 claim corrected). If .178
+  still down: host-side only (chunk-feed port groundwork docs/chunk-feed-port-design.md §5).
