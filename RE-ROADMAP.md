@@ -25,19 +25,29 @@ Sources of truth (offline, on fatbird):
       lib; esparser call sites unreachable, WARN stubs in codec_h264_stub.c); new
       amvdec_compat.h defines AM21C/AM21B/VC1_SLICE fourccs. Artifact: artifacts/meson-amvdec.ko
       md5 a31f64a933f0e44f84218a6a10f5b911, BTF-stripped, vermagic 7.2.15-edge-meson64,
-      gxlx table = HEVC(gxl_hevc.bin)+MPEG2. ko is INERT on current board DT (no matching
-      compatible) — safe to stage anywhere.
-      R0b-2 SPEC CORRECTED: "extend of_match, no DTB swap" is DEAD — his probe REQUIRES
-      clocks dos_parser/dos/vdec_1/vdec_hevc (devm_clk_get, EPROBE_DEFER forever without
-      them); his branch supplies them via meson-gxl.dtsi `&vdec` override (compatible
-      "amlogic,gxl-vdec","amlogic,gx-vdec" + clocks from &clkc) which our tree lacks.
-      Route: add same &vdec override to meson-gxlx2-s905w-q96x-rouge.dts (use
-      "amlogic,gxlx-vdec" — S905W is GXLX2), make dtbs, deploy DTB per skill recipe
-      (reboot needed). POLICY FLAG: amvdec_hevc.c:420 clk_set_rate(vdec_hevc_clk,
-      666666666) — a decoder-clock vote; fleet clock policy says hardware clocks are
-      off-limits — board loop must diff clk_summary before/after bind and surface to user.
-      R0b-3: deploy ko+DTB to .178, test `h265parse ! v4l2slh265dec` hevc_1080p30.h265,
-      PASS = outputs>0 (H1).
+      gxlx table = HEVC(gxl_hevc.bin)+MPEG2. ~~ko is INERT on current board DT~~ CORRECTED by
+      R0b-2 below: it MATCHES the live DT ("amlogic,gxl-vdec" alias) — never install to the
+      modules dir, /tmp staging only.
+      R0b-2 RESOLVED (tick 7, NO DTB WORK NEEDED): tick-6 claim "our tree lacks the &vdec
+      clocks" was WRONG — our rouge 7.2 meson-gxl.dtsi:971 already carries the byte-identical
+      override (compatible "amlogic,gxl-vdec","amlogic,gx-vdec" + clocks dos_parser/dos/
+      vdec_1/vdec_hevc from &clkc + resets RESET_PARSER/esparser — mainline meson-vdec needs
+      the same esparser reset). Verified in the SHIPPED deb DTB
+      (linux-image-edge-meson64 7.2.15 P180f: clocks=<54,17,153,156> per gxbb-clkc.h,
+      resets=<&reset 40>) — the live board DT already satisfies every requirement of his
+      probe (reg-names dos/esparser ✓, irq "vdec" ✓, "mbox0" optional-absent ✓,
+      esparser reset exclusive ✓). CONSEQUENCE: the ko is NOT inert — modinfo shows alias
+      of:N*T*Camlogic,gxl-vdec, so installing it in the modules dir would AUTO-LOAD-RACE
+      meson-vdec for the device (first driver registered wins) and silently break
+      hevc-work-loop. DEPLOY RECIPE for .178: stage artifacts/meson-amvdec.ko to /tmp only
+      (doctrine), stop all players, rmmod meson-vdec, insmod /tmp/meson-amvdec.ko, test,
+      rmmod meson-amvdec, modprobe meson-vdec to restore. CAVEAT: "amlogic,gxl-vdec" selects
+      his amvdec_formats_gxl which ADVERTISES VP9 — S905W (GXLX2) has no VP9; ignore VP9
+      negotiation on this board (HEVC+MPEG2 tables are correct). POLICY FLAG unchanged:
+      amvdec_hevc.c:420 clk_set_rate(vdec_hevc_clk, 666666666) — decoder-clock vote; board
+      loop must diff clk_summary before/after insmod and surface to user.
+      R0b-3 (READY NOW, no DTB step): deploy ko to /tmp on .178 per R0b-2 recipe, test
+      `h265parse ! v4l2slh265dec` hevc_1080p30.h265, PASS = outputs>0 (H1).
 - [x] **R0 (original scope)**: superseded by the two entries above + docs/re-chewitt-eval.md (full
       original task text preserved in git history at commit 5bace8f).
 - [x] **R1 — mcu blob inventory** (DONE 2026-12-10 tick 3 → docs/re-mcu-blobs.md): ISA
@@ -114,7 +124,8 @@ Sources of truth (offline, on fatbird):
 - H6 (from R2-F6, cheap add-on to any .178 tracer run): PARSER_VERSION/MPRED_VERSION writes
   by the mcu are live alias-kicks, not dead stores — observable: 0xc400/0xc800 readback
   differs from reset default after a decode run.
-- H1 (from R0, PRIORITY, needs R0b-2 DTB glue only — ko BUILT tick 6): chewitt's stateless request-endpoint model
+- H1 (from R0, TOP PRIORITY — UNBLOCKED tick 7: no DTB glue needed, ko binds live DT as-is):
+  chewitt's stateless request-endpoint model
   (DECODE_SIZE per-request endpoint, park DEC_STATUS=0x0a, resume 0xff without MCPU IRQ) does NOT
   hit our parser-core freeze — testable sentence: meson-amvdec.ko decoding hevc_1080p30.h265 via
   `h265parse ! v4l2slh265dec` on .178 yields dst_buf_done > 100 (vs our stateful wall at 43).
@@ -139,6 +150,16 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 16:32 (tick 7) — R0b-2 RESOLVED with NO DTB work: tick-6 spec was wrong again —
+  rouge 7.2 meson-gxl.dtsi:971 already carries chewitt's byte-identical &vdec override
+  (clocks dos_parser/dos/vdec_1/vdec_hevc + RESET_PARSER/esparser; mainline meson-vdec needs
+  the same reset). Verified against the SHIPPED deb DTB (7.2.15 P180f): clocks=<54,17,153,156>
+  per gxbb-clkc.h, resets=<&reset 40>, compatible "amlogic,gxl-vdec","amlogic,gx-vdec" —
+  every probe requirement satisfied (mbox0 optional-absent OK). ko NOT inert: modinfo alias
+  matches live DT → auto-load race with meson-vdec if installed → /tmp-staging recipe +
+  rmmod/insmod switch written into R0b-2; VP9 mis-advertisement caveat (gxl table on GXLX2)
+  noted; 666MHz clk policy flag unchanged. H1 UNBLOCKED — R0b-3 board test ready for
+  hevc-work-loop NOW (ko artifact md5 a31f64a9…). R4 still open.
 - 2026-12-10 16:20 (tick 6) — R0b-1 DONE: meson-amvdec.ko builds clean on rouge 7.2 worktree
   (artifacts/, md5 a31f64a9…, BTF-stripped, vermagic match). Snapshot completed to 39 files;
   COMPAT(7.2): VC1 dropped wholesale (7.3-only uAPI, 212 errs), H264 dropped (no
