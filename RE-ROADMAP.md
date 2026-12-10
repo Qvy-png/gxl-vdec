@@ -9,8 +9,13 @@ Sources of truth (offline, on fatbird):
 - Vendor modules: ~/Code/tvbox-extract/{amvdec_h265.ko, decoder_common.ko, vpu.ko}
 - Vendor mcu firmware blobs: the blob_12 family (deployed fw; originals in tvbox-extract)
 - Our port: ~/Code/meson-vdec-hevc (mainline meson-vdec hevc path, best 43/150)
-- Current wall (2026-12-10): p9-class rolls give outputs=0 vdone=195 dpb=0 —
-  frames reach decoder, nothing emerges; clock-independent (1536 and 1200 identical).
+- Current wall (2026-12-10, UPDATED tick 13 from board-loop ROADMAP ticks 70-73): the
+  outputs=0/vdone=195 storm class is ROOT-CAUSED = P4 parked-side STARVE recipe regression
+  (pswd grace 100ms < ~130ms/frame; STARVE mpc window [0x6e8,0x701] is healthy VLD
+  shift-refill transit) — fixed by default hevc_p4_starve=0 (p4off ko 5663e867 = known-best,
+  70-band sustains on .178, 3/3 validated on .104). H7 (nibble-4 arbiter) and H8 (0xa/0xe
+  routing) both DEAD for this class per board loop. Remaining wall = parser-core freeze class
+  (pcst=a41f03e0, rd frozen); H12 (P10 on clean p4off base) is the armed board rung.
 
 ## Checklist
 - [x] **R0 — EVALUATE CHEWITT PATH (DONE 2026-12-10 tick 2 → docs/re-chewitt-eval.md)**: verdict MERGE —
@@ -118,6 +123,24 @@ Sources of truth (offline, on fatbird):
       incomplete. v0.4 read-set identical (46 distinct) ⇒ H3 skeleton parity. Residue open,
       non-blocking: unaligned 0x3f80-0x3fff DOS writes (debug/trace area candidate), 4-5
       bit15-set load anomalies. Do NOT poke either from boards.
+- [x] **R1' — hot-loop / WAIT-site diff (DONE 2026-12-10 tick 13 → docs/re-r1p-hotloop.md)**:
+      H3-designated prereq, deepening step (checklist R0-R4/R8/R9 already closed; R0b-3/H12
+      are board-loop items). ISA re-verified (top4==0, all 3 images) before disasm. FINDINGS:
+      (1) v0.4 code extent 0x10d6 (image 0x10d7 words = 0x358B overflow past 16KiB; R1's 0x35c
+      = trailing-word counting) — file tail past 0x10d7 is zero padding, so H3 must size
+      IMEM_DMA_COUNT from the IMAGE extent, not the 9216-word file count (> 8192 cap).
+      (2) WAIT census golden 65 / blob_12 64 / v0.4 70 — v0.4 has 2 WAITs in the OVERFLOW
+      region (0x10ac, 0x10d6): NEW park points blob_12/golden physically cannot reach. 0x10ac
+      = grown done/ff LMEM-dump handler (SCRATCH_F read 0x10a6 + LMEM_DMA ADR/COUNT 0xd44/48).
+      (3) CMD_FETCH parse-echo sites preserved but relocated (+63/+80 words: 0x12f/0x2e5 →
+      0x16e/0x335), same LI-mask→LOAD-0x450→echo shape. (4) WAIT_FLAG/SCRATCH_E surface grows:
+      blob_12 2 decode-service reads (0x7c6/0xf2d, = R6 sites) → v0.4 keeps those (0x7df/0xfd3)
+      + 2 early debug/trace reads (0xb0/0xb5, with SCRATCH_G/H) — H10 premise needs revisit
+      under v0.4. (5) SCRATCH_F stays read-only in v0.4 (0x10a6 bit15-clear = read; R7
+      invariant holds). (6) In-window sites re-laid-out (early +64 cluster then scattered,
+      +4 new in-window WAITs) — do NOT map blob_12 mpc values 1:1 onto a v0.4 roll.
+      SCOPE LIMIT: branch-displacement model UNVERIFIED (ISA.md known pairs fail both
+      conventions) — no CFG/loop analysis this step; resolving it = next deepening candidate.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -174,6 +197,10 @@ Sources of truth (offline, on fatbird):
   per roll). Observable: dmesg wf readback at park (add one print at the existing
   :2408 trace) + RESULT line outputs/vdone. Board: .178 (live /tmp ko deploy per
   doctrine).
+  TICK-13 NOTE (R1', docs/re-r1p-hotloop.md): if the loaded fw is v0.4 (H3), its WAIT_FLAG
+  sampling surface is 4 sites — 0x7df/0xfd3 decode-service (= blob_12 0x7c6/0xf2d) PLUS 2
+  early debug/trace reads 0xb0/0xb5 (with SCRATCH_G/H) — the sticky-bit1 premise was derived
+  from the 2-site blob_12 model; re-verify site coverage before rolling on a v0.4 base.
 - H7 (from R3-G-A, TOP PRIORITY — cheap ko-only host fix): the vendor-done poll arbiter
   (codec_hevc.c:2586, `(inq & 0xff0) == 0x500`) consumes the persistent INTR_REQ=0x504
   parse-ack level as a decode completion whenever decode_pending is set, which is exactly
@@ -184,6 +211,8 @@ Sources of truth (offline, on fatbird):
   outputs>0 or a clean diagnosable stall (vdone <= real decode count) on .178.
   Observable: RESULT verdict line + `vendor done intr=` nibble distribution in dmesg
   (expect zero nibble-4 dones). Board: .178 (live /tmp ko deploy per doctrine).
+  BOARD VERDICT (ROADMAP tick 70, cited): DEAD for the storm class — 618 re-kicks, no
+  rescue; the storm itself was the P4 STARVE regression (fixed, hevc_p4_starve=0 default).
 - H8 (from R3-G-C): the mcu emits DEC_STATUS echo 0xe (NAL_DECODE_DONE; staged via
   LI+DMEM at fw seg 0xc92, proven) which our ISR/PARKED-ACK paths coerce into the parse
   path (codec_hevc.c:3647 maps all st<=0x27 except 4/5/8 to parse-done) — testable
@@ -191,6 +220,8 @@ Sources of truth (offline, on fatbird):
   ISR entry + parked gate during a p9-class run on .178 shows 0xa/0xe values present at
   the wall; if confirmed, route 0xa/0xe to codec_hevc_vendor_done bookkeeping instead.
   Observable: histogram lines; no behavior change in step 1 (pure observation). Board: .178.
+  BOARD VERDICT (ROADMAP tick 71, cited): DEAD — st histogram shows only 04/05/08 buckets at
+  any gate, no 0xa/0xe present; routing fix moot for this class.
 - H9 (from R3-G-B, REPLACES H4 premise; ADDRESSES PINNED by R9): with MPRED_INT_EN proven
   unprogrammed by BOTH vendor host and mcu (R3 §4), the mcu's MPRED/SAO INT_STATUS polls
   read raw status — and R9 proved the mcu's LAST act before the wall WAIT is staging
@@ -229,13 +260,38 @@ Sources of truth (offline, on fatbird):
   reads image size and sets IMEM_DMA_COUNT=fw_words (capped 8192) + v0.4 fw on .178 yields a
   different park signature or outputs>43 vs the blob_12 baseline. Observable: dmesg IMEM
   readback count == fw word count, hevc-ev count, mpc/pcst park values at the wall. Board: .178
-  (crash-lottery; risky fw + reg change). Prereq: R1' hot-loop diff (below) to predict which
-  wait sites moved — cheap, do first.
+  (crash-lottery; risky fw + reg change). ~~Prereq: R1' hot-loop diff (below) to predict which
+  wait sites moved — cheap, do first~~ PREREQ RESOLVED (tick 13 → docs/re-r1p-hotloop.md):
+  image = 0x10d7 WORDS (last-nonzero 0x10d6; 0x1100 covers it) — size IMEM_DMA_COUNT from the
+  IMAGE extent, NOT the file word count (file = 9216 words > 8192 cap, tail is zero padding).
+  PREDICTIONS for the roll: v0.4 WAITs at 0x10ac/0x10d6 (overflow region) are NEW park points
+  blob_12 cannot reach — parking at mpc≈0x10ac/0x10d6 = new stall class = overflow code
+  executed; CMD_FETCH parse-echo sites relocated +63/+80 words (parse-side mpc drift expected);
+  in-window WAIT sites re-laid-out (early +64 cluster, +4 new) — do NOT map blob_12 mpc 1:1.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 20:16 (tick 13) — R1' DEEPENING executed (H3-designated prereq "hot-loop diff,
+  cheap do first"; checklist R0-R4/R8/R9 closed, R0b-3/H12 are board-loop items) →
+  docs/re-r1p-hotloop.md + scripts/mc_r1p_hotloop.py. ISA re-verified top4==0 all 3 images
+  before disasm (critical rule). FINDINGS: (1) v0.4 code extent 0x10d6 → image 0x10d7 words =
+  0x358B overflow past 16KiB (R1's 0x35c = trailing-word count); file tail past 0x10d7 is zero
+  padding → H3 must size IMEM_DMA_COUNT from IMAGE extent, not the 9216-word file count (>cap).
+  (2) WAIT census 65/64/70 — v0.4 has 2 WAITs in the OVERFLOW region (0x10ac, 0x10d6): NEW park
+  points blob_12/golden cannot reach; 0x10ac = grown done/ff LMEM-dump handler (SCRATCH_F read
+  0x10a6 + LMEM_DMA ADR/COUNT 0xd44/48). (3) CMD_FETCH parse-echo preserved but relocated
+  +63/+80 words (0x12f/0x2e5→0x16e/0x335), same LI-mask→LOAD-0x450→echo shape. (4) WAIT_FLAG
+  surface grows under v0.4: 2 decode-service reads (0x7df/0xfd3 = blob_12 0x7c6/0xf2d) + 2
+  early debug/trace reads (0xb0/0xb5 w/ SCRATCH_G/H) → H10 premise needs revisit on a v0.4 base.
+  (5) SCRATCH_F read-only in v0.4 too (0x10a6 bit15-clear) — R7 invariant holds. (6) In-window
+  sites re-laid-out (early +64 cluster then scattered, +4 new) — don't map blob_12 mpc 1:1.
+  SCOPE LIMIT: branch-displacement model UNVERIFIED (ISA.md known pairs fail both conventions) —
+  first attempt's back-edge/loop output discarded as noise; no CFG analysis this step. Resolving
+  the branch model = next deepening candidate. Queue hygiene: H7/H8 marked DEAD per board-loop
+  ROADMAP ticks 70/71 (cited); H3 prereq resolved w/ predictions; H10 v0.4 caveat added;
+  header "current wall" refreshed to the p4off/P4-regression state. No board state touched.
 - 2026-12-10 18:58 (tick 12) — R9 deepening executed (R8 §4 designated next candidate:
   imm≥0x1000 out-of-window class) → docs/re-r9-immwindow.md + scripts/mc_r9_immwindow.py.
   cyrozap disasm.py re-fetched = raw bit dumper, no addressing modes; vendor global-word
