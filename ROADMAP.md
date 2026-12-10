@@ -808,6 +808,9 @@ from make line only).
   stream (150/150 needs prevention, not recovery) — the experiment answers the terminal
   question: IS the a41f03e0 freeze recoverable at all? If yes -> prevention becomes the
   follow-up; if no -> the blob is terminal-stuck and only the full chunk-feed port remains.
-  (5) ko building via worktree make modules (build-p10.log). NEXT TICK: ko md5-pin,
-  commit+push; when .104 returns: live-deploy, run idr30 stream p10=1 vs p10=0 (watch
-  hevc-p10 lines + outputs past 43); scp idr30 stream to board /root first.
+  (5) ko BUILT + PINNED: e937c52b0a3059e30ad9f3c4c1978899 (~/hevc-unattended/ko/
+  e937c52b-meson-vdec.ko, vermagic 7.2.15-edge-meson64, NO BTF section -> loads on .136
+  unmodified; contains P9+P10 params). Commit a18791b pushed to forgejo. Return watcher
+  stays on the P9 ladder (5dd42fea + p9=1) — P9 A/B remains the first auto-action; P10
+  test is the NEXT manual step on a live board: scp idr30 stream to /root, live-deploy
+  e937c52b, run p10=1 vs p10=0 on idr30 (watch hevc-p10 RECOVER lines + outputs past 43).
