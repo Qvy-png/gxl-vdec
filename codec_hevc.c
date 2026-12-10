@@ -107,6 +107,9 @@ MODULE_PARM_DESC(hevc_p7_rebase, "P7: rebaseline SHIFT_BYTE_COUNT to rd at the p
 static int hevc_p10_recover;
 module_param(hevc_p10_recover, int, 0644);
 MODULE_PARM_DESC(hevc_p10_recover, "P10: one-shot vendor-style parser reset at parked pswd exhaustion (0=off)");
+static int hevc_p11_fetch;
+module_param(hevc_p11_fetch, int, 0644);
+MODULE_PARM_DESC(hevc_p11_fetch, "P11: one-shot PARSER_CMD_FETCH OR-value pulse at parked pswd exhaustion (0=off; e.g. 1 or 32768)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -388,6 +391,7 @@ struct codec_hevc {
 	u32 p9_acks;		/* P9: acks accepted by the rd rule alone */
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
 	u32 p10_n;		/* P10 vendor-style recoveries run (max 1) */
+	u32 p11_n;		/* P11 CMD_FETCH pulses run (max 1) */
 
 	/* P8a search-wait: armed at vendor decode-done instead of the
 	 * host parse-next 4-kick. ev_seq moving before the deadline =
@@ -2211,6 +2215,41 @@ static void codec_hevc_p10_recover(struct codec_hevc *hevc)
 	dev_info(core->dev, "hevc-p10: recovery done, ACTION_DONE kicked\n");
 }
 
+/*
+ * P11: one-shot PARSER_CMD_FETCH (0xc450) pulse at the parked freeze.
+ * Firmware map (docs/mcu-firmware-regmap.md): CMD_FETCH is the ONLY
+ * parser-command register the MCU reads (instrs 0x13d/0x2f1, each
+ * preceded by LI r?,0x8000). The vendor host code never touches it
+ * (no 0x3114 word-addr hit in vh265.c/amhevc.c), so its write
+ * semantics are unverified territory — hence the param IS the pulse
+ * OR-value (1, 0x8000, ...) to A/B without rebuilds. Log before AND
+ * after the write (Dec-8 rule); the post-line is the evidence.
+ */
+static void codec_hevc_p11_pulse(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+	u32 pre = amvdec_read_dos(core, HEVC_PARSER_CMD_FETCH);
+
+	dev_info(core->dev,
+		 "hevc-p11: FETCH pulse val=%08x pre fetch=%08x pcst=%08x rd=%08x\n",
+		 hevc_p11_fetch, pre,
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+		 amvdec_read_dos(core, HEVC_STREAM_RD_PTR));
+	amvdec_write_dos(core, HEVC_PARSER_CMD_FETCH,
+			 pre | (u32)hevc_p11_fetch);
+	udelay(200);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_FETCH, pre);
+	dev_info(core->dev,
+		 "hevc-p11: post fetch=%08x pcst=%08x rd=%08x mpc=%05x intr=%02x st=%02x\n",
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_FETCH),
+		 amvdec_read_dos(core, HEVC_PARSER_CMD_STATUS),
+		 amvdec_read_dos(core, HEVC_STREAM_RD_PTR),
+		 amvdec_read_dos(core, 0xcc18),
+		 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+		 amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
+}
+
 static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 {
 	struct amvdec_session *sess = hevc->sess;
@@ -2236,6 +2275,20 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 		 amvdec_read_dos(core, HEVC_WAIT_FLAG),
 		 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL));
 	if (hevc->psilent_n >= 5) {
+		/* P11: cheapest untried lever first — one-shot
+		 * CMD_FETCH pulse at the parser-core freeze. If it
+		 * does not unfreeze, the fresh pswd budget exhausts
+		 * again and P10/park follow underneath.
+		 */
+		if (hevc_p11_fetch && !hevc->p11_n) {
+			hevc->p11_n++;
+			codec_hevc_p11_pulse(hevc);
+			hevc->psilent_n = 0;
+			hevc->psilent_ev = hevc->ev_seq;
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(hevc_pswd_ms));
+			return;
+		}
 		/* P10: before parking forever, spend the one-shot
 		 * vendor-style recovery (the vendor's own answer to a
 		 * stalled MCU). Keep pswd armed: the re-kick ladder
