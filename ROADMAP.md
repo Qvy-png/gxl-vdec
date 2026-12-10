@@ -56,6 +56,14 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
           vendor-done gate = stale parse-ack, re-command decode (bounded 5) instead of
           hollow done; ko h7-7bb9177f + scripts/h7-ab.sh, chained after p45 bisect in
           ab-sequence.sh. Mechanistic storm story: P4 pending-takeover + level-scan arbiter.
+          TICK 67: H8 (RE-loop R3-G-C) IMPLEMENTED+BUILT+PINNED — trace-only st
+          histogram param `hevc_h8_hist=N` (dump every N notes; 0=off, A/B-safe) at
+          3 sites: hardirq ISR latch / parked-gate check / decode-pending vdone poll
+          gate. ko h8-f1c33d24 (superset: P4/P5/P8a/P9-P12+H7+H8 params, no BTF,
+          vermagic OK) + scripts/h8-trace.sh (storm config h7=0 hist=64, captures
+          'hevc-h8:' lines on STORM/HEALTHY rolls), chained h7-ab -> h8-trace in
+          ab-sequence.sh. Verdict space: 0xa/0xe buckets present at the wall => route
+          them to vendor_done bookkeeping; only 04/05 => H8 dead for this class.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1556,3 +1564,26 @@ from make line only).
   (alive-gate rc<=1 between). post-cycle-check pgrep guard covers h7-ab.sh. Repo
   scripts/ synced. NEXT TICK: board returns -> ab-sequence.sh 3 2 <104|178> runs bisect
   + H7 in one pass; verdicts decide the fix (P4 gating and/or H7 nibble-4 rejection).
+
+- TICK 67 (2026-12-10 ~16:35): .104 AND .178 STILL DOWN (no route — 2x PHYSICAL POWER
+  CYCLE STILL NEEDED; .136 alive, factory-only). No ladder running. Host-side step
+  DONE: **H8 IMPLEMENTED, BUILT, PINNED, LADDERED** (RE-loop R3-G-C, next untested
+  queue item). (1) CODED in repo codec_hevc.c: param `hevc_h8_hist` (0644, default 0 =
+  zero behavior change — pure observation): cumulative DEC_STATUS byte histogram over
+  3 sites — hardirq ISR latch (codec_hevc_isr), parked-gate check (pre-condition stq
+  read), decode-pending vendor-done poll gate — dump line every N notes
+  (`hevc-h8: <site> n=<total> st:<byte>:<count> ...`, 200-char scnprintf buffer,
+  printk-safe in hardirq). (2) BUILT in private CoW tree ~/hevc-bisect-wt (contested
+  rouge worktree untouched), BTF-stripped, vermagic 7.2.15-edge-meson64, modinfo shows
+  ALL params P4/P5/P8a/P9-P12+H7+H8 — this ko is the superset deploy for every ladder.
+  PINNED ko/h8-f1c33d24-meson-vdec.ko md5 f1c33d2495cb0ea0e8aa8c840c681a85 + .md5.
+  (3) LADDER scripts/h8-trace.sh: storm config (defaults p4=1 p5=1 p8a=100, h7=0) +
+  hevc_h8_hist=64, 2 rolls default, forced reboots at every site, md5 gates,
+  HEALTHY/STORM/BAD-LOTTERY classification, captures last 9 'hevc-h8:' dmesg lines per
+  conclusive roll (cumulative counters => tail is the full histogram). bash -n clean,
+  bad-board rc=1 verified. ab-sequence.sh chained: p45 bisect -> h7-ab -> h8-trace
+  (alive-gates rc<=1 between); post-cycle-check pgrep guard covers h8-trace.sh. Repo
+  scripts/ + live ~/hevc-unattended/ synced. NEXT TICK: board returns -> ab-sequence.sh
+  3 2 <104|178> runs bisect + H7 + H8 in one pass; H8 verdict decides whether 0xa/0xe
+  echoes reach our gates (route to vendor_done bookkeeping) or not (H8 dead, H9/H5
+  read-only tracers next).

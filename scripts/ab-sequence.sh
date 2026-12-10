@@ -35,11 +35,19 @@ if [ -f "$D/ko/p45-bisect-meson-vdec.ko" ] && [ -f "$D/ko/p45-bisect-meson-vdec.
   if [ $P45_RC -le 1 ] && [ -f "$D/ko/h7-7bb9177f-meson-vdec.ko" ] && [ -f "$D/ko/h7-7bb9177f-meson-vdec.ko.md5" ]; then
     say "board alive + h7 ko present — running h7-ab.sh 1 $BOARD"
     bash "$D/h7-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
-    say "h7-ab exit=$?"
+    H7_RC=$?
+    say "h7-ab exit=$H7_RC"
+    if [ $H7_RC -le 1 ] && [ -f "$D/ko/h8-f1c33d24-meson-vdec.ko" ] && [ -f "$D/ko/h8-f1c33d24-meson-vdec.ko.md5" ]; then
+      say "board alive + h8 ko present — running h8-trace.sh 2 $BOARD"
+      bash "$D/h8-trace.sh" 2 "$BOARD" >> "$LOG" 2>&1
+      say "h8-trace exit=$?"
+    else
+      say "h8-trace skipped (h7 rc=$H7_RC board-lost, or h8 ko missing)"
+    fi
   else
     say "h7-ab skipped (p45 rc=$P45_RC board-lost, or h7 ko missing)"
   fi
-  say "=== sequence done (bisect verdict in p45-ab.log, H7 verdict in h7-ab.log) ==="
+  say "=== sequence done (bisect verdict in p45-ab.log, H7 verdict in h7-ab.log, H8 histogram in h8-trace.log) ==="
   exit 0
 fi
 

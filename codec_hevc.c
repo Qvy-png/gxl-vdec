@@ -118,6 +118,55 @@ static int hevc_h7_nib4;
 module_param(hevc_h7_nib4, int, 0644);
 MODULE_PARM_DESC(hevc_h7_nib4, "H7: nibble-4+st=05 at vendor-done -> decode re-kick (max 5), not hollow done");
 
+/* H8 (RE-loop R3-G-C): trace-only DEC_STATUS histogram at the three
+ * event-consumption sites — hardirq ISR latch, parked-gate check, and
+ * the decode-pending vendor-done poll gate. The mcu stages echoes
+ * 0xa/0xe (NAL_DECODE_DONE, fw seg 0xc92 proof) which our paths
+ * coerce into the parse route; the histogram shows whether those
+ * values are PRESENT at the wall before any routing change is made.
+ * Param = dump cadence (print after every N notes); 0 = off (default,
+ * zero behavior change — pure observation).
+ */
+static int hevc_h8_hist;
+module_param(hevc_h8_hist, int, 0644);
+MODULE_PARM_DESC(hevc_h8_hist, "H8: trace-only st histogram, dump every N notes (0=off)");
+
+#define HEVC_H8_SITES 3
+static const char *const hevc_h8_names[HEVC_H8_SITES] = {"isr", "park", "vdone"};
+static u32 hevc_h8_st[HEVC_H8_SITES][256];
+static u32 hevc_h8_n[HEVC_H8_SITES];
+static u32 hevc_h8_total;
+
+static void hevc_h8_dump(struct device *dev)
+{
+	char buf[200];
+	int s, i, len;
+
+	for (s = 0; s < HEVC_H8_SITES; s++) {
+		len = 0;
+		for (i = 0; i < 256 && len < (int)sizeof(buf) - 8; i++) {
+			if (!hevc_h8_st[s][i])
+				continue;
+			len += scnprintf(buf + len, sizeof(buf) - len,
+					 " %02x:%u", i, hevc_h8_st[s][i]);
+		}
+		if (i < 256 && len < (int)sizeof(buf) - 8)
+			scnprintf(buf + len, sizeof(buf) - len, " ...");
+		dev_info(dev, "hevc-h8: %s n=%u st:%s\n",
+			 hevc_h8_names[s], hevc_h8_n[s], len ? buf : " -");
+	}
+}
+
+static void hevc_h8_note(struct device *dev, int site, u32 st)
+{
+	if (!hevc_h8_hist)
+		return;
+	hevc_h8_st[site][st & 0xff]++;
+	hevc_h8_n[site]++;
+	if (++hevc_h8_total % (u32)hevc_h8_hist == 0)
+		hevc_h8_dump(dev);
+}
+
 /* P10: one-shot vendor hevc_recover()-style parser+MCU reset at parked
  * parse-silence exhaustion (vh265.c:7072). The vendor's own answer to a
  * stuck MCU (DEC_STATUS echo unchanged ~2 s): halt the MCU WITHOUT a
@@ -2627,6 +2676,8 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 		u32 inq = amvdec_read_dos(core, HEVC_MCPU_INTR_REQ);
 
 		if ((inq & 0xff0) == 0x500) {
+			hevc_h8_note(core->dev, 2,
+				     amvdec_read_dos(core, HEVC_DEC_STATUS_REG));
 			if (codec_hevc_h7_rekick(
 				    hevc, inq,
 				    amvdec_read_dos(core,
@@ -2667,6 +2718,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			bool by_gen = hevc->parked_gen != hevc->ev_seq;
 			bool by_rd = hevc_p9_rd && hevc->parked_rd != rd_now;
 
+			hevc_h8_note(core->dev, 1, stq);
 			if ((by_gen || by_rd) &&
 			    (inq & 0xff0) == 0x500 &&
 			    ((inq & 0x0f) == 4 ||
@@ -3984,6 +4036,7 @@ static irqreturn_t codec_hevc_isr(struct amvdec_session *sess)
 						HEVC_MCPU_INTR_REQ);
 		hevc->isr_dec_status = amvdec_read_dos(sess->core,
 						      HEVC_DEC_STATUS_REG);
+		hevc_h8_note(sess->core->dev, 0, hevc->isr_dec_status);
 		if (hevc->ev_seq < 40)
 			dev_info(sess->core->dev,
 				 "hevc-isr: mb1=%u mb0=%u dst=%02x\n",
