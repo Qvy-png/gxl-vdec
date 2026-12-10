@@ -94,6 +94,23 @@ static bool hevc_p7_rebase;
 module_param(hevc_p7_rebase, bool, 0644);
 MODULE_PARM_DESC(hevc_p7_rebase, "P7: rebaseline SHIFT_BYTE_COUNT to rd at the parked STARVE re-arm");
 
+/* P4/P5 bisect gates (tick 61): the live-vs-flash regression (deterministic
+ * vdone=195 dpb=0 hollow storm on every 5dd42fea-era roll, healthy 31/150 on
+ * the flash 9b80a8bc) points at the two UNGATED parked-side mechanisms.
+ * P4's mpc window [0x6e8,0x701] is the VLD shift-refill loop the MCU
+ * transits during HEALTHY bit consumption (tick-46 firmware map), so a pswd
+ * timeout landing on a transit fires a false STARVE decode-cmd + pending
+ * takeover mid-parse. Default 1 = current behavior; 0 disables the mechanism
+ * (P4 -> plain 0x4 re-kick, P5 -> nibble-4-only gate, both = flash behavior).
+ */
+static int hevc_p4_starve = 1;
+module_param(hevc_p4_starve, int, 0644);
+MODULE_PARM_DESC(hevc_p4_starve, "P4: STARVE recipe at parked HALT window (0=plain re-kick)");
+
+static int hevc_p5_nib6 = 1;
+module_param(hevc_p5_nib6, int, 0644);
+MODULE_PARM_DESC(hevc_p5_nib6, "P5: accept nibble-6 in parked gate (0=nibble-4 only)");
+
 /* P10: one-shot vendor hevc_recover()-style parser+MCU reset at parked
  * parse-silence exhaustion (vh265.c:7072). The vendor's own answer to a
  * stuck MCU (DEC_STATUS echo unchanged ~2 s): halt the MCU WITHOUT a
@@ -2390,7 +2407,7 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 	{
 		u32 mpc = amvdec_read_dos(core, 0xcc18);
 
-		if (mpc >= 0x6e8 && mpc <= 0x701) {
+		if (hevc_p4_starve && mpc >= 0x6e8 && mpc <= 0x701) {
 			/* P4: MCU sits inside the parser-service halt
 			 * window (same class the decode-pending STARVE
 			 * path provably recovers): the plain 0x4 re-kick
@@ -2598,7 +2615,8 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 
 			if ((by_gen || by_rd) &&
 			    (inq & 0xff0) == 0x500 &&
-			    ((inq & 0x0f) == 4 || (inq & 0x0f) == 6) &&
+			    ((inq & 0x0f) == 4 ||
+			     (hevc_p5_nib6 && (inq & 0x0f) == 6)) &&
 			    stq <= 0x27 &&
 			    stq != HEVC_SLICE_SEGMENT_DONE &&
 			    stq != HEVC_CODED_SLICE_SEGMENT_DAT) {

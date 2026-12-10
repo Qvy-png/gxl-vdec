@@ -1,77 +1,52 @@
 #!/bin/bash
-# ab-sequence.sh — unattended ladder sequencer (tick 41).
-# Runs the P9 A/B ladder, then (only if the board survived) the P10 A/B ladder.
-# Chained by post-cycle-check.sh the moment .104 returns after a power cycle,
-# so one physical cycle yields BOTH verdicts with zero ticks needed.
-# Usage: ab-sequence.sh [p9_rolls] [p10_rolls] [board]
+# ab-sequence.sh — unattended return chain (tick 61 rewrite).
+# The P9/P11/P12/P10 ladders are INVALID on 5dd42fea-era kos until the
+# live-vs-flash regression (outputs=0 vdone=195 dpb=0 on every roll; flash
+# 9b80a8bc healthy 31/150) is bisected. This chain now runs the bisect:
+#   1. pre-roll1 reboot (clean boot; lands derate)
+#   2. if ko/p45-bisect-meson-vdec.ko exists -> p45-ab.sh 1 104
+#      (4 arms: ctrl / p4only / p5only / p8aonly — same-ko param bisect)
+#   3. else fallback: clkE control roll on 5dd42fea (pswd=0 p8a=0 = all
+#      parked machinery + P8a off). Healthy -> regression confirmed in
+#      {P4,P5,P8a}; 0 -> build-era difference, ko bisect needed instead.
+# Chained by post-cycle-check.sh on board return.
+# Usage: ab-sequence.sh [ignored] [ignored] [board]
 set -u
 D=/home/qvy/hevc-unattended
-P9ROLLS=${1:-3}
-P10ROLLS=${2:-2}
 BOARD=${3:-104}
 LOG=$D/ab-sequence.log
 say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 
 SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
-if [ "$BOARD" = 136 ]; then SSH="ssh -o ConnectTimeout=6 root@192.168.1.136"; fi
+SUDO="echo q | sudo -S -p ''"
+[ "$BOARD" = 104 ] || { say "ABORT: only .104 sanctioned for HEVC bisect (.136 VDEC-fault, .178 encoder)"; exit 1; }
 
-say "=== sequence start: p9-ab($P9ROLLS) -> p11-ab(1) -> p12-ab(1) -> p10-ab($P10ROLLS) on .$BOARD ==="
-# Tick-58: pre-reboot so roll 1 starts on a CLEAN boot. Chained right after
-# post-cycle-check's pcc1 run, whose live-deployed module + KILL-teardown zombie
-# made roll-1 rmmod fail (EBUSY) -> insmod "File exists" -> LOAD-FAIL (boot 2631d6d7).
-# Also lands the derate DTB patch (takes effect from first reboot after patching).
+say "=== sequence start (p45 bisect chain) on .$BOARD ==="
 REB="echo q | sudo -S -p '' reboot"
-[ "$BOARD" = 136 ] && REB="reboot"
 timeout 30 $SSH "$REB" 2>/dev/null
 say "pre-roll1 reboot issued (clean boot + derate takes effect)"
 sleep 50
-bash "$D/p9-ab.sh" "$P9ROLLS" "$BOARD" >> "$LOG" 2>&1
-say "p9-ab exit=$?"
 
-# gate: board must still answer ssh before spending rolls on the next ladder.
-# ladders end right after the last roll's reboot, so poll up to 4 min.
-ALIVE=0; t=0
-while [ $t -lt 240 ]; do
-  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
-  sleep 15; t=$((t+15))
-done
-if [ $ALIVE = 1 ]; then
-  say "board .$BOARD alive — chaining p11-ab.sh 1 $BOARD"
-  bash "$D/p11-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
-  say "p11-ab exit=$?"
-else
-  say "board .$BOARD NOT answering after p9 ladder — P11+P10 SKIPPED (needs board)"
-  say "=== sequence done ==="
-  exit 1
+if [ -f "$D/ko/p45-bisect-meson-vdec.ko" ] && [ -f "$D/ko/p45-bisect-meson-vdec.ko.md5" ]; then
+  say "bisect ko present — running p45-ab.sh 1 $BOARD"
+  bash "$D/p45-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
+  say "p45-ab exit=$?"
+  say "=== sequence done (bisect verdict in p45-ab.log) ==="
+  exit 0
 fi
 
-# re-gate before P12 (PFIFO reset+refetch; lighter than P10) — ladder ends mid-reboot
-ALIVE=0; t=0
-while [ $t -lt 240 ]; do
-  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
-  sleep 15; t=$((t+15))
-done
-if [ $ALIVE = 1 ]; then
-  say "board .$BOARD alive — chaining p12-ab.sh 1 $BOARD"
-  bash "$D/p12-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
-  say "p12-ab exit=$?"
-else
-  say "board .$BOARD NOT answering after p11 ladder — P12+P10 SKIPPED (needs board)"
-  say "=== sequence done ==="
-  exit 1
-fi
-
-# re-gate before P10 (most invasive: SW_RESET3 pulse) — ladder ends mid-reboot
-ALIVE=0; t=0
-while [ $t -lt 240 ]; do
-  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
-  sleep 15; t=$((t+15))
-done
-if [ $ALIVE = 1 ]; then
-  say "board .$BOARD alive — chaining p10-ab.sh $P10ROLLS $BOARD"
-  bash "$D/p10-ab.sh" "$P10ROLLS" "$BOARD" >> "$LOG" 2>&1
-  say "p10-ab exit=$?"
-else
-  say "board .$BOARD NOT answering after p11 ladder — P10 SKIPPED (needs board)"
-fi
-say "=== sequence done ==="
+# ---- fallback: clkE control roll on the existing P9-era ko ----
+say "bisect ko NOT built — running clkE control roll (5dd42fea, pswd=0 p8a=0)"
+KO=$D/ko/5dd42fea-meson-vdec.ko
+KO_MD5=5dd42fea7c0e19d6380e13bc052cb94b
+t=0; while [ $t -lt 300 ]; do timeout 15 $SSH true 2>/dev/null && break; sleep 10; t=$((t+10)); done
+if [ $t -ge 300 ]; then say "board not answering — ABORT"; exit 2; fi
+md5host=$(md5sum "$KO" | awk '{print $1}')
+[ "$md5host" = "$KO_MD5" ] || { say "ABORT: 5dd42fea md5 mismatch $md5host"; exit 1; }
+scp -q -o ConnectTimeout=8 "$KO" $BOARD:/tmp/meson-vdec-live.ko
+scp -q -o ConnectTimeout=8 "$D/clkE-roll.sh" $BOARD:/tmp/clkE.sh
+timeout 20 $SSH "$SUDO md5sum /tmp/meson-vdec-live.ko" 2>/dev/null | grep -q "$KO_MD5" \
+  || { say "ABORT: ko md5 mismatch on board"; exit 1; }
+RES=$(timeout 220 $SSH "$SUDO bash /tmp/clkE.sh" 2>/dev/null | grep '^RESULT' | tr -d '\r')
+say "clkE: ${RES:-NO RESULT (board lost or run failed)}"
+say "=== sequence done (clkE control verdict above; build p45 ko for full bisect) ==="

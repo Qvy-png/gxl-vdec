@@ -24,6 +24,28 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
 
 ## Checklist
 
+- [ ] **REG — Live-ko lineage regression (TOP PRIORITY, tick 60-61)** — flash ko
+      9b80a8bc healthy (31/150, boot aadabad9) vs every 5dd42fea-era roll
+      outputs=0 vdone=195 dpb=0 (deterministic across 5 boots, both p9 arms,
+      both clocks). Tick-61 diff audit (e76275b..2d41466, 256 lines):
+      (1) **hevc_p8a_swait_ms DEFAULTS TO 100 = ON** — every broken ladder roll
+      ran P8a unknowingly; tick-60's P8a exoneration rests on ONE roll (clkD2,
+      vdone=277 BUFEMPTY class — different signature, bad lottery), NOT sound.
+      (2) P4 STARVE gate `mpc in [0x6e8,0x701]` is the VLD shift-refill loop
+      (tick-46 fw map) — the MCU TRANSITS it during healthy bit consumption;
+      a pswd timeout (100 ms grace < 130 ms/frame at 7.7 fps!) landing on a
+      transit fires a FALSE STARVE decode-cmd + pending takeover mid-parse.
+      Prime suspect, mechanistically grounded. (3) P5 nibble-6 ungated.
+      BISECT READY: params `hevc_p4_starve`/`hevc_p5_nib6` (default 1 = current)
+      committed; scripts/p45-ab.sh 4 arms (ctrl/p4only/p5only/p8aonly, same-ko,
+      p9=0 throughout); ab-sequence.sh rewritten: bisect-first, clkE-fallback
+      (5dd42fea pswd=0 **p8a=0 added** = all parked machinery + P8a off).
+      BLOCKED: (a) .104 physical power cycle; (b) **bisect ko BUILD DEFERRED** —
+      rouge worktree CONTESTED by hevc-re-loop (R0b chewitt work, codec_hevc.c
+      replaced 13:59, .o rebuilt 14:00). Next tick: build when worktree quiet
+      (check mtime + no podman build running), pin as ko/p45-bisect-meson-vdec.ko
+      + .md5 sidecar. ctrl arm healthy => mechanism confirmed; ctrl arm 0 =>
+      build-era difference (bisect kos 9b80a8bc..5dd42fea instead).
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1355,3 +1377,32 @@ from make line only).
   (8) Repo note: master carries newer R0 commits (chewitt meson-amvdec eval, 5b66ff2)
   from a parallel session — orthogonal, do not clobber.
   NEXT TICK: on .104 return: re-stage ko+clkE1.sh, run roll E; then P4/P5 param bisect.
+
+- TICK 61 (2026-12-10 ~14:15): .104 FULLY OFFLINE (no ping, ARP incomplete — POWER CYCLE
+  STILL NEEDED; return watcher gone since tick 60, chain fallback covers it). .136 alive
+  but HEVC-DROPPED (VDEC fault) — untouched. Host-side step DONE: **regression bisect
+  fully prepared + P8a exoneration OVERTURNED.**
+  (1) Full codec_hevc.c diff audit e76275b..2d41466 (saved scratch hevc-p4p9-diff.txt):
+  **hevc_p8a_swait_ms defaults 100 = ON** and NO ladder ever passed the param — every
+  broken roll ran the P8a 100 ms search-wait on every decode-done. Tick-60's exoneration
+  (clkD2, single roll, vdone=277 BUFEMPTY class != the 195 signature) was NOT sound.
+  (2) P4 false-positive mechanism grounded: pswd grace 100 ms < healthy frame time
+  (~130 ms at 7.7 fps), and the STARVE mpc window [0x6e8,0x701] is the VLD shift-refill
+  loop the MCU transits during normal consumption => a routine slow frame can trigger a
+  STARVE decode-cmd + pending takeover mid-parse. P4+P5 are the only UNGATED behavioral
+  deltas flash->live (P6 log-only, P7/P9 param-off, P8a param-default-ON).
+  (3) CODED: hevc_p4_starve + hevc_p5_nib6 params (default 1 = current behavior,
+  A/B-safe; 0 = exact flash reduction) in repo codec_hevc.c.
+  (4) scripts/p45-ab.sh: 4-arm same-ko bisect ladder (ctrl/p4only/p5only/p8aonly),
+  reboot-per-roll, md5 sidecar gate, starve=/parked=/swait= counters per roll.
+  ab-sequence.sh REWRITTEN: bisect-first; fallback clkE control roll on 5dd42fea with
+  pswd=0 **p8a_swait_ms=0 added** (clkE-roll.sh fixed — tick-60 version left P8a ON).
+  post-cycle-check pgrep guard covers p45-ab.sh. All bash -n clean, synced to scripts/.
+  (5) BUILD DEFERRED: rouge worktree CONTESTED by hevc-re-loop (R0b chewitt integration —
+  codec_hevc.c replaced with base version 13:59, .o rebuilt 14:00, Makefile adds
+  codec_hevc.o). Do NOT clobber; next tick build p45 ko when tree quiet, pin
+  ko/p45-bisect-meson-vdec.ko + .md5. Provenance note: pinned 5dd42fea verified P9-era
+  clean (no P10-P12 params/strings) — tick-60 era-doubt partially eased.
+  NEXT TICK: (a) worktree quiet -> build+pin p45 bisect ko; (b) .104 returns -> chain
+  auto-runs bisect (or clkE fallback); (c) verdict decides: mechanism fix (gate P4
+  properly / default p8a=0) vs ko-lineage bisect.
