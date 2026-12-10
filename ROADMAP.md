@@ -350,22 +350,24 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 totals. Lease guard + board profiles identical to p9-ab.sh. bash -n
                 clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
                 `p10-ab.sh 2 104` (~20 min).**
-- [ ] **D — Fleet clock policy on .104 (cpu-boost derate)** — WIRED host-side 2026-12-10
-      tick 55; **ROOT CAUSE of silent failure FOUND tick 58**: first live attempt (board
-      returned 10:46, boot 2631d6d7) logged `PATCH-DONE patched=0` — the old derate globs
-      (/boot/dtb/amlogic/, /usr/lib/linux-image-$(uname -r)/) match NOTHING on the
-      Armbian deb layout: DTBs install under /boot/dtb-<flavor>/amlogic/ (verified by
-      extracting the Pf800 linux-dtb deb: meson-gxlx2-s905w-q96x-rouge.dtb HAS the
-      /cpu-boost node, target 0x61465800=1632). derate-board.sh FIXED (skill copy +
-      repo scripts/): globs /boot/dtb*/amlogic/ + /usr/lib/linux-image-*/amlogic/,
-      case-insensitive fdt grep, dedupe, `dtb-scan: seen=N boost-nodes=M` diagnostic +
-      DERATE-SUSPECT line. post-cycle-check now GATES the ladder chain on derate
-      confirmation (DISABLED:/already-disabled: seen) — no more warm reboots at 1632.
-      CONTEXT: the 10:48 board loss was the ladder's roll-2 reboot (at 1632, unpatched)
-      never coming back — same class as rouge-c darkness; ANOTHER power cycle needed.
-      NOTE for result analysis: 43/150 record was measured at
-      1632 — post-derate lottery bands may shift; re-baseline if outputs regress to
-      pre-derate classes at good boots.
+- [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
+      DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
+      FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
+      **.104 has NO /cpu-boost node in ANY on-disk DTB and none in the live tree**; it
+      never ran at 1632. Its base opp table runs to 1536 (perf governor pinned
+      scaling_cur=1536000; available list also shows boost-flagged 1752/2016 entries
+      the driver never selects). Consequence: the tick-58 "lost on warm reboot at 1632"
+      attribution is DISPROVEN — the 10:48 loss was PHY-stall/zombie class, and warm
+      reboots on this board are safe (tick-59 pre-roll1 reboot + roll2 reboot both
+      landed clean). Policy (SCP-safe 1200) enforced via runtime cap instead of DTB:
+      `scaling_max_freq=1200000` + persistent `/etc/systemd/system/cpu-cap-1200.service`
+      (oneshot, enables on all cpufreq policies, verified enabled + survives reboot:
+      roll-2 boot 9ca4fa90 came up at 1200000). post-cycle-check DERATE_OK gate
+      extended: DERATE-SUSPECT + live scaling_max_freq<=1200000 => DERATE-CAP satisfied
+      (future watcher runs chain unblocked). NOTE for result analysis: 43/150 record
+      was measured at 1632-era clocks — post-cap lottery bands may shift; re-baseline
+      if outputs regress at good boots. (tick-58 history: derate-board.sh glob fix vs
+      deb layout /boot/dtb-<flavor>/ stands, it just doesn't apply to this board.)
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
@@ -1294,3 +1296,31 @@ from make line only).
       All bash -n clean; live scripts synced into repo scripts/. Return watcher re-armed
       (pid 3411150, 24h ceiling) — next power cycle auto-runs: derate (now confirmed) ->
       pcc -> pre-reboot -> P9(6 rolls) -> P11 -> P12 -> P10 chain at SCP-safe 1200MHz.
+
+- TICK 59 (2026-12-10 ~11:45): BOARD BACK (2nd power cycle ~11:17, boot 23b7a02f) — clock
+  policy root-cause FLIP + chain launched manually.
+  (1) Return watcher (pid 3411150) had DIED before the board came back (log = start line
+      only; single-shot script, session reaped it despite 24h ceiling — persist not
+      honored in cron context). No auto-fire; board sat unattended 9 min. Manual launch:
+      post-cycle-check.sh with HEVC_KO=5dd42fea + HEVC_P9=1 (md5 re-verified).
+  (2) DERATE TRUTH: fixed derate script ran clean: `dtb-scan: seen=365 boost-nodes=0` +
+      live tree has NO cpu-boost node; board runs base opp max 1536 (perf governor),
+      available list shows 1752/2016 boost-flagged entries never selected. .104 NEVER
+      ran at 1632 — tick-58's "warm reboot at 1632 killed it" theory DISPROVEN; the
+      10:48 loss was PHY-stall/zombie class. Item D rewritten: policy satisfied via
+      scaling_max_freq=1200000 + persistent cpu-cap-1200.service (verified survives
+      reboot: roll-2 boot 9ca4fa90 @ 1200000). post-cycle-check DERATE_OK gate
+      extended with DERATE-CAP branch (bash -n clean, synced to repo scripts/).
+  (3) pcc1 (aged boot 23b7a02f, P9 ko live, p9_rd=1): outputs=0 rc=1 aborts=1
+      SEARCHTIMEOUT+NOREF, dpb=4 — bad lottery, informational.
+  (4) ab-sequence.sh 3 2 104 launched 11:36 (tracked bg): pre-roll1 reboot LANDED (~90s,
+      boot 2abb60a6 — warm reboots at 1200 confirmed safe on this board), p9 roll1
+      (p9=1): SURVIVED outputs=0 vdone=195 dpb=0 parked=0 fresh=0 rc=137 stall=none —
+      bad-lottery class again (vdone storm, zero frames). Roll 2 (p9=0) in flight at
+      report time. Chain continues unattended: p9 x5 more -> p11(3) -> p12(2) -> p10(4),
+      logs ab-sequence.log / p9-ab.log / p11-ab.log / p12-ab.log / p10-ab.log.
+      NEXT TICK: harvest ladder logs per arm (fresh=rd discriminator, pulses=, resets=,
+      recover=, outputs vs 43 band AT 1200 — expect possible band shift); re-arm return
+      watcher ONLY if chain finished/aborted (avoid parallel pcc vs ladder); if board
+      lost mid-ladder again -> suspect warm-reboot reliability, consider asking user to
+      keep the panel powered and run ladders boot-per-session instead of reboot-per-roll.

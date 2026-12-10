@@ -36,6 +36,15 @@ echo "DERATE: $(echo "$DER" | tr '\n' ' ')"
 # DTB patched or already-disabled before any ladder spends rolls.
 DERATE_OK=0
 echo "$DER" | grep -qE 'DISABLED:|already-disabled:' && DERATE_OK=1
+# Tick-59: .104-class boards have NO cpu-boost node in any DTB (base opp table runs
+# 1536!). Policy satisfaction = runtime cap: scaling_max_freq<=1200000 (enforced
+# persistently by /etc/systemd/system/cpu-cap-1200.service on that board).
+if [ "$DERATE_OK" = 0 ] && echo "$DER" | grep -q 'DERATE-SUSPECT'; then
+  SMF=$(timeout 15 $SSH $BOARD 'cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq' 2>/dev/null)
+  if [ -n "$SMF" ] && [ "$SMF" -le 1200000 ] 2>/dev/null; then
+    DERATE_OK=1; echo "DERATE-CAP: no boost node but scaling_max_freq=$SMF — policy satisfied"
+  fi
+fi
 [ "$DERATE_OK" = 1 ] || echo "DERATE-UNCONFIRMED: ladder chain SKIPPED (1632 warm-reboot hazard)"
 # New rule: test the ko LIVE from /tmp regardless of what the flash modules dir holds
 # (tick-5 install may have been truncated by the reboot race).
