@@ -1978,3 +1978,28 @@ from make line only).
   to H12 v2 (needs the fc000000 early-stall diagnosis first) or chunk-feed port
   groundwork. If skip arm survives a fresh boot => compare outputs vs 70 band for the
   perf verdict. Do NOT sample .136 decode; do NOT run SW_RESET3 on .104.
+
+- TICK 78 CONT (2026-12-10 ~22:55): **.178 auto-recovered via UART (another session ran
+  `distro_bootcmd` at 22:48 — stuck at u-boot prompt, NOT a power loss) — re-armed
+  ladder AUTO-FIRED on it (boot a688df68) — UART-MANUAL-BOOT CLASS PROVEN HOSTILE
+  (both arms die identically) — H11 verdict stays OPEN pending a normal-boot A/B.**
+  (1) All 4 rolls on boot a688df68 died rc=1 outputs<=2 with the SAME signature on
+  BOTH arms: esparser `search timeout (size=24683->16778->8986)` + `input parsing
+  error ret 0 (2a20bc48 <=> 2a20bc48)` (rd==wr: parser input EMPTY) + gst poll
+  EINVAL — vdone=0/dpb=2 = death before first decode-done. strb=2 on h11=0 vs
+  strb=0 on h11=1 => param still effective; the DEATH is arm-independent => boot
+  class (u-boot manual `run distro_bootcmd` boot: likely different CMA/memory layout
+  or vdec fw state than the normal distro boot). NEW KNOWN-HOSTILE BOOT CLASS (like
+  .136 fake-RPM-storm boots): UART-boot rolls are VOID for A/B purposes.
+  (2) The evidence-persistence fix (tick-78 item 3a) PAID OFF immediately — this
+  diagnosis was impossible with the pre-fix ladder (evidence:
+  ~/hevc-unattended/h11-evidence/h11-roll{1,2}-h{0,1}-boota688df68-*.log).
+  (3) dyndbg arming FAILED on this boot (LOAD line: 'dyndbg MISSING') — outputs
+  counter dev_dbg-based, but vdone/dpb dev_info counters corroborated the deaths,
+  so no misclassification this time. Watch-item: if a NORMAL boot ever shows
+  dyndbg MISSING, outputs=0 must not be read as bad-lottery.
+  (4) H11 STATE: clean normal-boot data still = skip 2 deaths (boots 929b6b17,
+  2c712ed4) vs baseline 1 healthy 70 (2c712ed4) — guilty-but-not-proven; one
+  normal-boot fresh-boot skip roll + same-boot baseline control decides.
+  NEXT: user power cycle .178 (normal boot) -> watcher auto-runs fixed ladder ->
+  verdict. Watcher re-armed after this.
