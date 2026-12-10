@@ -282,6 +282,15 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 next IDR; original stream has ONE). Answers the terminal question:
                 is the freeze recoverable AT ALL. Test when .104 back: scp idr30
                 stream + live-deploy P10 ko, run p10=1 vs p10=0 on idr30 stream.
+                **P11 CANDIDATE (host-side, tick 46): pulse PARSER_CMD_FETCH
+                (0xc450) once at the parked a41f03e0 freeze (pswd exhaustion,
+                one-shot, A/B param like P10). Firmware map (docs/
+                mcu-firmware-regmap.md) shows CMD_FETCH is the ONLY
+                parser-command register the MCU polls (2 read sites 0x13d/
+                0x2f1, both echo DEC_STATUS after) — the Dec-7 negative
+                'CMD_FETCH pulse' result was on the DONE path under cap4
+                with the wrong park signature, so the parked-side probe is
+                untested territory. Board-blocked until .104 returns.**
                 **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
                 (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
                 no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
@@ -968,3 +977,26 @@ from make line only).
   only the expected Missing Signed-off-by (user's call, same as 0001). NEXT TICK:
   .watch-fired -> analyze ab-sequence.log; after 08:30 -> .136 P9 A/B decision
   (p9-ab.sh 3 136) IF ge2d stands down.
+
+- 2026-12-10 tick 46 — .104 STILL DOWN (sshd connection-refused ~7h10m since the 23:47
+  boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy ~5h28/12h, no
+  .watch-fired, no ladder logs); .136 GE2D-leased until 08:30 (rebooted again ~06:50,
+  up 1 min at probe), untouched. Host-side step DONE: **MCU firmware DOS-register access
+  map + parse-handshake sites** (docs/mcu-firmware-regmap.md, scripts/mcu_scan.py;
+  vendor regs headers re-fetched to scratch/hevc-re/regs — none carry pcst bit defs).
+  KEY FINDINGS: (1) PARSER_CMD_STATUS (0xc454) is NEVER touched by the mc — pure
+  host-side parser-FIFO mirror; the old addrs.py 0x115 hit was a word-model false
+  positive; further pcst bit-archaeology has zero value. (2) PARSER_CMD_FETCH (0xc450)
+  is the mc's ONLY parser-command register read — exactly 2 sites (0x13d/0x2f1), each
+  preceded by LCU_INFO+LCU_START reads, converging at a DEC_STATUS echo (store to
+  SCRATCH_0 @0x2f3) then jump 0x703. (3) The STARVE mpc gate window [0x6e8,0x701] is
+  mechanistically explained: it is the VLD shift-refill loop (SHIFTED_DATA 0xc430 read
+  x120, shift-count write 0xc43a) — mpc hot there = MCU blocked waiting for the parser
+  shift engine to deliver bits, i.e. the known PFIFO-mid-command stall, NOT an event
+  wait. (4) DECODE_SIZE never read by mc (P7 no-op now expected); WAIT_FLAG never
+  written by mc. NEW bounded board candidate P11: one-shot CMD_FETCH pulse at the parked
+  a41f03e0 freeze (prior negative CMD_FETCH test was done-path/cap4/wrong-signature —
+  parked side untested); added to checklist (j). NEXT TICK: .watch-fired -> analyze
+  ab-sequence.log; after 08:30 -> .136 P9 A/B decision (p9-ab.sh 3 136) IF ge2d stands
+  down; P11 ko build is host-side-able meanwhile (param-gated, one-shot, same pattern
+  as P10).
