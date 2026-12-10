@@ -198,6 +198,24 @@ Sources of truth (offline, on fatbird):
       cc=2 branch @0x73 (parser-init block) = new class, H3 first-suspect if parser-init
       misbehaves. H13 strengthened: step codes mark WHICH DISPATCH ARM ran → router-level
       telemetry. No new board hypothesis (queue hygiene R5).
+- [x] **R13 — H13 step-code decode table (DONE 2026-12-10 tick 17 → docs/re-r13-stepcodes.md)**:
+      deepening (checklist closed). Byte-1 (0xc301) channel = 5 staging classes,
+      identical skeleton all 3 images: cmd-echo ×1 (blob_12 0x68: dispatch head
+      echoes the host command into bits 15:8), const ×3 (0x08 SLICE_SEGMENT_DONE
+      @0x7eb done-path, 0x20 DECODE_BUFEMPTY @0x6af starve, 0x00 DEC_IDLE @0x926),
+      copy ×4 (SCRATCH_I/NAL_SEARCH_CTL, IPP_TOP_STATUS 0xd004, SHIFT_STATUS-hi,
+      DMEM cell), computed ×26 (op1e DMEM extracts; 11 = never-fired dump cluster).
+      Sibling slots: cascade snapshots cmd→SCRATCH_0 b1, VLD SHIFTED_DATA→b2/b3+
+      SCRATCH_1 b3, DMEM→SCRATCH_G (DEBUG_REG1) + SCRATCH_1 — NOT cleared by the
+      word echo ⇒ H13 tracer upgraded to poll SCRATCH_0/1/2/4/5/8/G (+0xc348).
+      Explains parked dinfo=0x7 (DECODE_INFO receives dispatch stamps). ENTRY
+      REFINEMENT: cascade 0x67-f6 has ZERO static in-degree; preamble 0x0b-0x24 =
+      AMRISC interrupt vector table; mcu re-arms MINT_VEC_BASE(0xcc08) from
+      SCRATCH_I at 0xf48/49 — dispatch is vector-driven, host controls vector
+      base via NAL_SEARCH_CTL (unexplored hazard, tracer can log it). Negative
+      criterion: byte-1 all-zero at 5 ms poll ⇒ vector-entry theory wrong.
+      v0.4: vocabulary SAME (dump cluster relocated to overflow 0x1074-0x1092,
+      11 sites byte-parallel) ⇒ table ports to H3 roll unchanged.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -350,11 +368,39 @@ Sources of truth (offline, on fatbird):
   R12 STRENGTHENING (tick 16): step-code stores sit INSIDE the dispatch arms (blob_12
   0x68/0x73/0x78/0x7e/0xbf/0xcd/0xde/0xe6/0xea + dump-handler cluster) ⇒ the poll captures
   WHICH DISPATCH ARM was taken = router-level telemetry, not just service progress.
+  R13 DECODE TABLE (tick 17, docs/re-r13-stepcodes.md): expected byte-1 values on a healthy
+  p4off run = cmd-echo (byte-1 == current host cmd: 04/05/ff) + occasional 0x08
+  SLICE_SEGMENT_DONE (done-path stamp @0x7eb) + 0x20 DECODE_BUFEMPTY (starve @0x6af) +
+  0x00 DEC_IDLE (@0x926); dump-cluster values = dump path fired = new behavior. UPGRADE the
+  tracer: poll SCRATCH_0/1/2/4/5/8/G (0xc300/304/308/310/314/320/340) + SCRATCH_I 0xc348
+  (host-written NAL_SEARCH_CTL = mcu vector-base source — log it, do NOT write it).
+  NEGATIVE CRITERION: bits 15:8 all-zero at 5 ms during service ⇒ dispatch head 0x68 not
+  entered ⇒ R13 §4 vector-entry theory wrong.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 23:37 (tick 17) — R13 DEEPENING executed (checklist R0-R12 closed →
+  bounded deepening per loop rule; H13-designated: build the step-code decode table
+  the board tracer needs) → docs/re-r13-stepcodes.md + scripts/mc_r13_stepcodes.py.
+  ISA gate re-passed (top4==0 ×3) before decode. FINDINGS: (1) byte-1 channel = 5
+  staging classes with identical skeleton in all 3 images (cmd-echo ×1 / const ×3 /
+  copy ×4 / computed ×26 / unknown ×1 for blob_12) — H13 expected values now
+  concrete: cmd-echo (byte-1==host cmd), 0x08 done-stamp @0x7eb, 0x20 starve @0x6af,
+  0x00 idle @0x926; dump-cluster (11 computed sites) never fires per R11.
+  (2) SIBLING TRACE SLOTS: dispatch cascade snapshots cmd→SCRATCH_0 b1, VLD
+  SHIFTED_DATA→b2/b3+SCRATCH_1 b3, DMEM→SCRATCH_G/DEBUG_REG1+SCRATCH_1 — persistent
+  (word echo doesn't clear them) ⇒ H13 tracer upgraded to 8 poll addresses; explains
+  parked dinfo=0x7. (3) ENTRY MODEL REFINED: cascade has ZERO static in-degree;
+  preamble 0x0b-0x24 = AMRISC interrupt vector table; mcu re-arms MINT_VEC_BASE
+  from SCRATCH_I (=host NAL_SEARCH_CTL) at 0xf48/49 ⇒ dispatch is vector-driven
+  (corrects R12 "compare chain" scope to phase-1 + static arm 0x699); host
+  indirectly controls vector base = noted hazard, tracer logs 0xc348 read-only.
+  (4) v0.4 vocabulary SAME (dump cluster relocated to overflow 0x1074-0x1092,
+  11 byte-parallel sites — re-confirms R11) ⇒ table ports to H3 roll unchanged.
+  Queue hygiene: no new board hypothesis; H13 + H3 notes updated in place. No board
+  state touched.
 - 2026-12-10 23:04 (tick 16) — R12 DEEPENING executed (R10/R11-designated CFG step:
   model the DEC_STATUS dispatch) → docs/re-r12-dispatch.md + scripts/mc_r12_dispatch.py.
   ISA gate re-passed (top4==0 ×3) before decode. FINDINGS: (1) dispatch = two-phase
