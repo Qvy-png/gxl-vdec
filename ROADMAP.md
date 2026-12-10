@@ -1224,3 +1224,17 @@ from make line only).
   NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9->P11->P12->P10); if watcher
   expired (~13:12) before the cycle, restart it first, then same.
 - 2026-12-10 tick 55 — .104 STILL DOWN (~11h sshd-refused; power cycle still needed, return-watch alive until ~13:22). .136 up but HEVC-dropped (ge2d board) — untouched. Host-side step: fleet clock policy item D — wired .104 cpu-boost derate into post-cycle-check.sh (skill derate-board.sh + new wrap-derate.sh staged to /tmp, applied before live-deploy; idempotent, dtc auto-install guard). All ladder rolls will boot SCP-safe 1200MHz; flagged that the 43/150 record was measured at 1632 so post-derate lottery bands need re-baseline awareness. bash -n clean on both scripts. NEXT: board-gated (P9->P11->P12->P10 ladders auto-chain on return).
+
+- 2026-12-10 tick 56 — .104 STILL DOWN (ping OK, sshd connection-refused ~11h30m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED); .136 alive (just rebooted, ge2d board) but
+  HEVC-DROPPED per tick 50 — untouched. Host-side step DONE: **return watcher re-armed for
+  the evening cycle + full chain-artifact integrity sweep.** The old watcher (pid 2966394)
+  expired ~13:22 but the user's power cycle is likely evening — killed and restarted
+  return-watch.sh with a 24 h ceiling (pid 3368725, persist_on_release, env re-verified
+  via /proc/environ: HEVC_KO=5dd42fea + HEVC_P9=1, no stale .watch-fired marker).
+  Integrity sweep for the zero-touch chain: all 4 ladder ko md5s on disk match the
+  hard-coded gates in p9/p11/p12/p10-ab.sh (5dd42fea/108640b4/372d1a4b/e937c52b), both
+  stream fixtures match (original 320bacb1, idr30 de4be8f2), live-deploy PINNED_MD5 gate
+  intact, all 7 chain scripts bash -n clean. Host-side queue remains EMPTY — everything
+  board-gated. NEXT TICK: .104 answers -> watcher auto-runs derate + P9->P11->P12->P10;
+  if .watch-fired exists -> analyze ab-sequence.log per ladder.
