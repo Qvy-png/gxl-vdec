@@ -40,11 +40,10 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       committed; scripts/p45-ab.sh 4 arms (ctrl/p4only/p5only/p8aonly, same-ko,
       p9=0 throughout); ab-sequence.sh rewritten: bisect-first, clkE-fallback
       (5dd42fea pswd=0 **p8a=0 added** = all parked machinery + P8a off).
-      BLOCKED: (a) .104 physical power cycle; (b) **bisect ko BUILD DEFERRED** —
-      rouge worktree CONTESTED by hevc-re-loop (R0b chewitt work, codec_hevc.c
-      replaced 13:59, .o rebuilt 14:00). Next tick: build when worktree quiet
-      (check mtime + no podman build running), pin as ko/p45-bisect-meson-vdec.ko
-      + .md5 sidecar. ctrl arm healthy => mechanism confirmed; ctrl arm 0 =>
+      BLOCKED: (a) .104 physical power cycle (lost AGAIN tick 62 on roll-2 reboot —
+      zombie-shutdown class); bisect ko (b) **BUILT+PINNED tick 62** in private CoW tree
+      ~/hevc-bisect-wt (md5 76f28e0a, BTF-stripped) — ladder ran ctrl arm only
+      (no-storm, bad-lottery boot) before board loss. Resume = ab-sequence.sh on return. ctrl arm healthy => mechanism confirmed; ctrl arm 0 =>
       build-era difference (bisect kos 9b80a8bc..5dd42fea instead).
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
@@ -1434,10 +1433,20 @@ from make line only).
   aarch64-linux-gnu-objcopy --remove-section=.BTF in container, re-pinned md5
   76f28e0a323f48358acf4fe4d7b5a151 (+ .md5 sidecar).
   (5) **p45-ab.sh 1 104 RUNNING** (4 arms ctrl/p4only/p5only/p8aonly, reboot-per-roll):
-  roll1 ctrl boot 3212bc9f: SURVIVED outputs=0 vdone=6 dpb=6 starve=0 parked=0
-  swait=0 — bad-lottery BUFEMPTY class, NOT the storm => ctrl (full flash-reduction)
-  does not storm: mechanism confirmed as storm cause. Remaining arms decide P4 vs P5
-  vs P8a. NOTE: 1 roll/arm vs boot lottery — a guilty arm must show the 195-storm
-  signature (vdone>=100, dpb=0), not merely outputs=0.
-  NEXT TICK: harvest p45-ab.log arms 2-4; verdict -> fix (gate STARVE on decode-pending
-  only / default p8a=0 / nibble-6 condition) + rebuild + validation rolls vs 43 band.
+      roll1 ctrl boot 3212bc9f: SURVIVED outputs=0 vdone=6 dpb=6 starve=0 parked=0
+      swait=0 — bad-lottery BUFEMPTY class, NOT the storm => ctrl (full flash-reduction)
+      does not storm: mechanism confirmed as storm cause. Remaining arms decide P4 vs P5
+      vs P8a. NOTE: 1 roll/arm vs boot lottery — a guilty arm must show the 195-storm
+      signature (vdone>=100, dpb=0), not merely outputs=0.
+  (6) **BOARD LOST AGAIN ~14:57**: the roll-2 (p4only) reboot after the ctrl KILL-teardown
+      never landed — no route 15+ min, zombie-shutdown class (poisoned meson_vdec teardown
+      hangs shutdown; hevc-wd magic-close on SIGTERM removes the recovery — same pattern
+      as tick 58/60 second-reboot losses). **PHYSICAL POWER CYCLE NEEDED for .104.**
+      No persistent watcher armed (tick-59 lesson: single-shot watchers get reaped with the
+      cron session; the 5-min loop IS the watcher). RESUME PROTOCOL: any tick finding .104
+      up + no ladder running -> `bash ~/hevc-unattended/ab-sequence.sh 3 2 104` (bisect ko
+      now present -> runs full p45-ab 4-arm ladder fresh; ctrl re-sampled = good, first
+      ctrl was bad-lottery).
+  NEXT TICK: harvest p45-ab.log arms (storm signature per arm = guilty); verdict -> fix
+  (gate STARVE on decode-pending only / default p8a=0 / nibble-6 condition) + rebuild in
+  ~/hevc-bisect-wt + validation rolls vs 43 band.
