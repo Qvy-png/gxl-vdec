@@ -57,7 +57,7 @@ echo "VERDICT outputs=$OUT parked=$PARKED rescue=$RESCUE -> $V"
 # gated on the board still answering) so one power cycle yields both verdicts.
 # Ladders re-stage their kos every boot, stop on 150 or board-lost. Only chain
 # if the first run produced a RESULT (board proven alive) and no ladder runs.
-if echo "$RES" | grep -q '^RESULT' && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
+if echo "$RES" | grep -q '^RESULT' && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|p11-ab\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
   nohup setsid /home/qvy/hevc-unattended/ab-sequence.sh 3 2 104 >/dev/null 2>&1 &
   echo "ABSEQ: chained ab-sequence.sh 3 2 (log: ~/hevc-unattended/ab-sequence.log)"
 fi

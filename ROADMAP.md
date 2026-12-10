@@ -309,6 +309,14 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 (all artifacts qvy-owned; image name WITHOUT docker.io/
                 prefix; scripts at ~/.hermes/cache/scratch/
                 hevc-build-p11.sh) — no sudo askpass needed in cron.**
+                **P11 LADDER READY (tick 48): scripts/p11-ab.sh — 3 arms
+                hevc_p11_fetch=1/32768/0 (0=baseline park; P9/P10 params
+                left 0 — isolates P11), ORIGINAL stream (pulse probe needs
+                no IDR fixture), reboot-per-roll, md5-gates ko 108640b4 +
+                stream, `AB roll=N p11=X boot= status= outputs= pulses=`
+                (pulses = dmesg 'hevc-p11: FETCH pulse' count), per-arm mean.
+                bash -n clean, rc=3 lease abort + rc=1 bad-board verified.
+                Run on .104 return: `p11-ab.sh 1 104` (~12 min).**
                 **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
                 (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
                 no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
@@ -1035,3 +1043,23 @@ from make line only).
   NEXT TICK: p11-ab.sh ladder (pattern-copy p10-ab.sh, param hevc_p11_fetch=1/32768/0
   arms, original stream — recovery-at-IDR not needed for a pulse probe); on .104 return
   the ab-sequence chain still runs P9->P10 — consider inserting P11 first (cheapest).
+- 2026-12-10 tick 48 — .104 STILL DOWN (sshd connection-refused ~8h since the 23:47 boot
+  stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 6h27/12h, expires ~13:12,
+  no .watch-fired, no ladder logs); .136 alive (up 38 min) but GE2D lease until 08:30 —
+  untouched (ssh liveness probe only, hostname confirmed aml-rouge-d). Host-side step
+  DONE: **P11 A/B ladder built + wired into the return chain.** New
+  ~/hevc-unattended/p11-ab.sh (also repo scripts/, md5 5fe3e825): 3 arms
+  hevc_p11_fetch=1/32768/0 rotating (0=baseline park; P9/P10 params left 0 — isolates
+  P11), ORIGINAL stream testdata/hevc_1080p30.h265 (md5 320bacb1 — pulse probe needs no
+  IDR fixture), ko 108640b4 (md5 re-verified 108640b428c4...), reboot-per-roll, md5+gate
+  discipline identical to p10-ab.sh, `AB roll=N p11=X boot= status= outputs= pulses=`
+  (pulses = dmesg 'hevc-p11: FETCH pulse' count — string verified present in ko via
+  strings(1); worktree source confirms param default 0 + p11_n one-shot guard).
+  bash -n clean; lease-guard abort rc=3 (before any ssh) + bad-board rc=1 verified.
+  ab-sequence.sh rewired: p9 -> **p11 (1 roll/arm)** -> p10 with board-alive gates
+  between each (P11 cheapest new-mechanism probe, P10 SW_RESET3 last); post-cycle-check
+  pgrep guard extended to cover p11-ab.sh. Repo scripts/ synced (tick-42 drift rule).
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log (p9 fresh=rd, p11 pulses + outputs
+  per arm vs 43-record band, p10 recover=); else after 08:30 -> .136 P9/P11 A/B decision
+  (p9-ab.sh 3 136; p11-ab.sh 1 136 — ko 108640b4 has no BTF, loads there) IF ge2d
+  stands down; P10 stays on .104.

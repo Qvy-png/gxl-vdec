@@ -15,12 +15,28 @@ say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
 if [ "$BOARD" = 136 ]; then SSH="ssh -o ConnectTimeout=6 root@192.168.1.136"; fi
 
-say "=== sequence start: p9-ab($P9ROLLS) -> p10-ab($P10ROLLS) on .$BOARD ==="
+say "=== sequence start: p9-ab($P9ROLLS) -> p11-ab(1) -> p10-ab($P10ROLLS) on .$BOARD ==="
 bash "$D/p9-ab.sh" "$P9ROLLS" "$BOARD" >> "$LOG" 2>&1
 say "p9-ab exit=$?"
 
-# gate: board must still answer ssh before spending rolls on P10.
-# p9-ab ends right after the last roll's reboot, so poll up to 4 min.
+# gate: board must still answer ssh before spending rolls on the next ladder.
+# ladders end right after the last roll's reboot, so poll up to 4 min.
+ALIVE=0; t=0
+while [ $t -lt 240 ]; do
+  if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
+  sleep 15; t=$((t+15))
+done
+if [ $ALIVE = 1 ]; then
+  say "board .$BOARD alive — chaining p11-ab.sh 1 $BOARD"
+  bash "$D/p11-ab.sh" 1 "$BOARD" >> "$LOG" 2>&1
+  say "p11-ab exit=$?"
+else
+  say "board .$BOARD NOT answering after p9 ladder — P11+P10 SKIPPED (needs board)"
+  say "=== sequence done ==="
+  exit 1
+fi
+
+# re-gate before P10 (most invasive: SW_RESET3 pulse) — ladder ends mid-reboot
 ALIVE=0; t=0
 while [ $t -lt 240 ]; do
   if timeout 15 $SSH true 2>/dev/null; then ALIVE=1; break; fi
@@ -31,6 +47,6 @@ if [ $ALIVE = 1 ]; then
   bash "$D/p10-ab.sh" "$P10ROLLS" "$BOARD" >> "$LOG" 2>&1
   say "p10-ab exit=$?"
 else
-  say "board .$BOARD NOT answering after p9 ladder — P10 SKIPPED (needs board)"
+  say "board .$BOARD NOT answering after p11 ladder — P10 SKIPPED (needs board)"
 fi
 say "=== sequence done ==="
