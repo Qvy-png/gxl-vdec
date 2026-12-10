@@ -56,6 +56,11 @@ rmmod meson_vdec 2>/dev/null
 # shellcheck disable=SC2086
 insmod /tmp/meson-vdec-live.ko hevc_vendor_mc=1 hevc_pswd_ms=100 $PARAMS || { echo "LOAD: insmod failed rc=$?"; dmesg | tail -5; exit 1; }
 echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
+# tick-69 FIX: outputs counter greps dev_dbg "Buffer done, ts" (vdec_helpers.c:324) —
+# invisible unless dyndbg armed THIS boot (old controller did it via prep.sh; ladders bypass it).
+mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
+echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
+echo "LOAD: dyndbg $(grep -m1 'Buffer %u done' /sys/kernel/debug/dynamic_debug/control 2>/dev/null | grep -o '+p' || echo MISSING)"
 echo "LOAD: OK h7=$(cat /sys/module/meson_vdec/parameters/hevc_h7_nib4) p4=$(cat /sys/module/meson_vdec/parameters/hevc_p4_starve) p5=$(cat /sys/module/meson_vdec/parameters/hevc_p5_nib6) p8a=$(cat /sys/module/meson_vdec/parameters/hevc_p8a_swait_ms) vendor=$(cat /sys/module/meson_vdec/parameters/hevc_vendor_mc)"
 EOF
 

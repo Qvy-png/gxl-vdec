@@ -64,6 +64,12 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
           'hevc-h8:' lines on STORM/HEALTHY rolls), chained h7-ab -> h8-trace in
           ab-sequence.sh. Verdict space: 0xa/0xe buckets present at the wall => route
           them to vendor_done bookkeeping; only 04/05 => H8 dead for this class.
+      - [x] TICK 69: HARNESS BLINDNESS FOUND — ladders never armed dyndbg, so the
+          dev_dbg `done, ts` outputs counter read 0 on EVERY roll (ctrl arm 3/3 fake
+          BAD-LOTTERY). p45/h7/h8 BOARD_LOAD now arms `file vdec_helpers.c +p` +
+          prints LOAD dyndbg state. ALL pre-tick-69 bisect rolls are VOID. Verdict
+          space after fix: ctrl HEALTHY => P4/P5/P8a machinery guilty as designed;
+          ctrl outputs=0 WITH dyndbg + dpb>0 => build-era diff (ko bisect instead).
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1603,3 +1609,36 @@ from make line only).
   NEXT TICK: harvest p45-ab.log / h7-ab.log / h8-trace.log arm verdicts; if guilty arm
   found -> fix (gate STARVE on decode-pending only / default p8a=0 / nibble-6 condition)
   + rebuild in ~/hevc-bisect-wt + validation rolls vs 43 band.
+
+- TICK 69 (2026-12-10 ~17:05-17:30): **BISECT WAS BLIND — `outputs` COUNTER NEVER FIRED
+  (dev_dbg/dyndbg gap in ladders). HARNESS FIXED. .104 LOST AGAIN ON REBOOT.**
+  (1) Harvested ctrl arm 3/3 BAD-LOTTERY (boots f5599869/632fc6bb/6b98be28,
+  outputs=0 vdone=20/27/2 dpb=20/27/2). Signature BREAKS the known lottery pattern
+  (healthy/lottery rolls always have outputs==dpb==vf; here dpb>0 outputs=0) —
+  investigated before believing it.
+  (2) ROOT CAUSE: `Buffer N done, ts` is **dev_dbg** (vdec_helpers.c:324) — printed
+  only when dyndbg armed THIS boot. Old controller armed it via board-side prep.sh
+  per boot (boot-hygiene rule exists precisely for this); the p45/h7/h8 ladders
+  bypass prep.sh (BOARD_LOAD = insmod+feed_cap only) => outputs=0 on EVERY roll
+  regardless of health => classifier can never reach HEALTHY/STORM => whole bisect
+  pass was burning re-rolls blind. (Confirmed: flash-era pcc1.log has 31 'done, ts'
+  lines, ctrl rolls have 0; no ladder script mentions dynamic_debug.)
+  (3) FIX: BOARD_LOAD heredoc in p45-ab.sh + h7-ab.sh + h8-trace.sh (repo scripts/
+  AND live ~/hevc-unattended/): mount debugfs if needed, `echo "file vdec_helpers.c +p"
+  > /sys/kernel/debug/dynamic_debug/control`, plus a `LOAD: dyndbg +p|MISSING` verify
+  line so a silent arming failure is visible in the log. bash -n clean x6.
+  (4) Killed blind pass (ctrl 3/3 + p4only att1-2 rolls 1-5 all pre-fix, discard),
+  relaunched ab-sequence 17:18 — **board never came back from the pre-roll reboot -f**
+  (no ARP 9 min+, no WiFi migration found in LAN sweep; same class as tick-62 loss;
+  .104 has no serial tap). return-watch.sh armed (fatbird pid 768286, 8 h) — on board
+  return it runs post-cycle-check.sh (hygiene+derate+health run) which chains the
+  FIXED ab-sequence 3 2 automatically. POWER CYCLE OF .104 REQUESTED FROM USER.
+  (5) NOTE: ctrl-arm freeze signatures were still informative (dev_info lines):
+  att1 = 506/fc000000 nibble-6 class at pic~22, att2 = a41f03e0 parser freeze at
+  pic~29, att3 = 84100013 freeze at pic~4 — all known wall classes, pswd parked
+  correctly after 5 silent kicks. No storm on ctrl => first data point toward
+  build-era difference, but MUST re-confirm with working outputs counter.
+  NEXT TICK: check .watch-fired / return-watch log; if board back, harvest ctrl arm
+  verdict WITH dyndbg (ctrl HEALTHY => machinery guilty as designed; ctrl outputs=0
+  + dpb>0 persists => build-era diff, ko-bisect 9b80a8bc..5dd42fea instead).
+  If .104 still down: host-side only (RE-ROADMAP items), do NOT sample .136 decode.
