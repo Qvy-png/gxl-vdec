@@ -2094,3 +2094,45 @@ from make line only).
   (4) codec_hevc.c synced repo<-worktree (diff was exactly the H10 hunks).
   NEXT TICK: harvest h11-ab178.log + h10-ab178.log if .178 was cycled; else host-side
   only. H13 session remains manual-after-H11 (priority ladder > tracer).
+
+- TICK 82 (2026-12-11 ~00:40-00:55): BOARD-BLOCKED TICK — **H10 STATIC REVIEW ROUND 1 —
+  CLEAN, no code change** (pre-power-cycle review protocol: P9 t36 / P10 t39 / P12 t53 /
+  P11 t57 / H11 t77). Boards: .104 aml-1 UP boot 83a68444 (soak lab, untouched), .136
+  aml-2 UP (factory-only), .178 UP but STILL hostile UART boot a688df68 (uptime 1h56 —
+  no user cycle since tick-78 CONT; POWER CYCLE OWED, 9th ask). Watcher pid 1383896
+  healthy 1h11/10h, boot-class gate holding, no .watch-fired, h11-ab178.log unchanged
+  since 22:52.
+  (1) GATE CORRECTNESS: both sites reduce EXACTLY to the current path at sticky=0
+  (A/B-safe). Site 1 parse_next_kick (2577): full skip of the RMW clear. Site 2
+  ff-ladder (3383): gate includes `recheck_n < 20` so the ACTION_DONE rungs
+  (recheck>=20) keep clearing — vendor-faithful as specced.
+  (2) REMAINING-CLEAR-SITES INERTNESS (the load-bearing claim) VERIFIED against the
+  current file (7 sites total, line numbers drifted +18 from tick-81 notes):
+  3515 + 3759 enclosed by explicit `!hevc_vendor_mc` guards; 3833 UNREACHABLE in
+  vendor mode (3827 `vendor_mc && pending -> goto unlock` + block requires
+  pending); 3717 = BUFEMPTY skip rung (intentional keep — vendor clears bit1 on
+  skip paths); 3666 = INTR-bit8 settle generic-done tail — the ONE known leak
+  candidate, empirically caught by the park-wf self-check (tick-81 design, confirmed
+  sound below).
+  (3) SELF-CHECK SOUNDNESS: bit1 IS set per kick (1953 write_dos_bits WAIT_FLAG
+  BIT(1)), so a working sticky arm must park at wf=00000003 vs baseline wf=00000001;
+  SILENT line emits wf=%08x (2429) — matches the ladder grep exactly. A 3666 leak
+  shows as sticky-arm wf=1 -> SELF-CHECK FAIL line names the generic-done tail.
+  (4) LADDER AUDIT h10-ab.sh (md5 ac11fc27, live==repo): insmod config = validated
+  p4off known-best (p4=0 p5=1 p8a=100) + h11=0 FIXED + h10=$arm = one variable per
+  roll; md5 gates both artifacts with awk '{print $1}' (tick-70 format fix); dyndbg
+  armed + verify marker (tick-69/78 lesson); per-roll re-stage scp ko+stream+runner
+  with board-side md5 check; NO-REBOOT rule honored (aged retry = settle+same-boot);
+  board allowlist 104/178 only (.136/.197 refused); WD gate = PID1 RuntimeWatchdog OR
+  hevc-wd. NEW FINDING (fails safe): if the chained h11-ab leaves a zombie ref and the
+  loaded ko is h11-f473d04b (pre-H10, no hevc_h10_sticky param), the sysfs fallback
+  write FAILS -> LOAD-FAIL abort, never a bogus A/B on the wrong module.
+  (5) PROVENANCE: worktree codec_hevc.c == `git show 895bbec` == repo copy (md5
+  967d815c all three); pinned ko md5 145a77f2 == sidecar; vermagic
+  7.2.15-edge-meson64; NO BTF (0 sections); modinfo exports ALL 16 params incl.
+  h10_sticky + h11_skip (superset claim holds); both ladders bash -n clean.
+  VERDICT: h10-145a77f2 + h10-ab.sh CLEARED for the .178 run.
+  NEXT TICK: .178 normal boot -> watcher auto-runs h11-ab then chained h10-ab on the
+  same boot; harvest h11-ab178.log + h10-ab178.log (H11: skip survives normal boot?
+  H10: sticky wf=3 park + outputs vs 70 band). If .178 still hostile: host-side only
+  — H13 v2 stays manual-after-H11; RE-queue items belong to hevc-re-loop.
