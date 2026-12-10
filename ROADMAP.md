@@ -18,6 +18,7 @@ Board doctrine v2 (user order 2026-12-10 ~13:30 — role split by risk, hypothes
 - **HYPOTHESIS PARALLELISM**: each tick, boards run DIFFERENT branches (check RE-ROADMAP.md 'HYPOTHESIS QUEUE' — pick top untested items, one per board). Identical repeated rolls are FORBIDDEN unless a known stochastic wall (boot lottery) demands it — and then cap at 2 rolls before switching branch.
 - **A/B experiments run SPLIT across boards simultaneously** (e.g. clock A/B: 1200 on .178, 1536 on .104-soak-config — same stream, same ko, one wall-time).
 - NEVER touch any board outside aml-1..aml-4.
+- 2026-12-10 22:45 USER ORDER: wifi/enc/ge2d/hdmi loops ALL PAUSED — all four boards dedicated to HEVC. (aml-4 tonight: stuck at u-boot prompt ≠ dead, recovered via UART `run distro_bootcmd`; cpu-derate.service "fail" benign — NO-BOOST-DEV, DTB derate in effect.)
 LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/hevc.log
 (`echo "$(date +%H:%M) <action + key number>" >> ...`) — a forwarder relays to the user live.
 
