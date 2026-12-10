@@ -733,3 +733,19 @@ from make line only).
   full A/B (~25 min) lands in p9-ab.log with no tick needed. bash -n both. NEXT TICK:
   if .watch-fired -> analyze p9-ab.log (fresh=rd acks + outputs per arm vs 43 record);
   else if .104 still down after 08:30 -> P9 A/B decision on .136 (needs ge2d stand-down).
+- 2026-12-10 tick 36 — .104 STILL DOWN (ping OK, sshd connection-refused ~2h30m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 57min/12h, no
+  .watch-fired, no p9-ab.log); .136 lease active until 08:30, untouched. Host-side step
+  DONE: **P9 static review round 1 (correctness + A/B safety) — CLEAN, no code change.**
+  (1) A/B-safe: with hevc_p9_rd=0, by_rd is constant-false so the gate reduces EXACTLY to
+  the old parked_gen!=ev_seq rule (only extra cost: one rd register read + wider log line);
+  (2) the relaxation is freshness-only — nibble {4,6}, st<=0x27, 0x5/0x8 exclusions all
+  unchanged from the P5-validated gate, so worst case is routing a fresh-rd answer the old
+  rule would have dropped, never a new st class; (3) parked_rd==0 init means the FIRST
+  parked ack on a p9=1 session can fire by_rd alone — harmless (fresh session, ev_seq rule
+  would have fired anyway); (4) session-scoped code only (decode_poll parked branch), no
+  module-init path touched → no boot-hang risk; (5) artifact provenance VERIFIED: worktree
+  codec_hevc.c md5 2389f4b5... == `git show 2d41466:codec_hevc.c` byte-identical and ko
+  mtime 00:39 > commit 00:26 — pinned 5dd42fea provably contains the reviewed diff.
+  NEXT TICK: .104 answers -> watcher auto-runs ladder (zero-touch); else host-side idle-hold
+  (queue empty) or post-08:30 .136 decision if .104 still down.
