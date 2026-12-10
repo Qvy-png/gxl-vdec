@@ -17,7 +17,8 @@ LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/h
 ## Goal ("done")
 
 Full 150/150-frame decode of /root/hevc_1080p30.h265 on mainline 7.2 meson-vdec.
-Every cheap register-level lever is EXHAUSTED (best 39/150, boot-lottery). The only
+Every cheap register-level lever is EXHAUSTED (best 70/150 on the p4off build,
+tick 71; old flash-era best 43). The only
 remaining path is the **full vendor vh265.c state-machine port**: chunk-feed discipline +
 DECODE_SIZE/SHIFT_BYTE_COUNT pair + true vendor mc (blob_12) as ONE unit. Multi-day,
 uncertain — that is accepted; make steady bounded steps, no shotgunning.
@@ -87,6 +88,10 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
           VOID blind rolls) — trust per-roll AB lines, not the mean block.
           (c) `sync; reboot -f` (tick-65 fix) survived the whole session — zero
           zombie-shutdown losses this pass.
+          TICK 71: **FIX SHIPPED — default hevc_p4_starve=0, ko p4off-5663e867 pinned,
+          first validation roll on .178 = 70/150 NEW RECORD (starve=0, storm cured).**
+          3 fresh-boot rolls pending (both boards down awaiting power cycles); ladder
+          scripts/p4off-validate.sh (reboot-after-every-roll fixed — aged-session trap).
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1675,7 +1680,43 @@ from make line only).
   hypothesis DEAD (storm is not a stale nibble-4 ack problem). h8-trace leg running at
   report time (storm cfg + hist=64 — 0xa/0xe bucket question still open).
   NEXT TICK: (1) fix = default hevc_p4_starve=0 in repo codec_hevc.c + rebuild in
-  ~/hevc-bisect-wt + BTF-strip + pin; (2) validation: 2-3 rolls p4=0/p5=1/p8a=100 on
-  .104 vs the 43-record band (this ko lineage); (3) harvest h8-trace.log; (4) then
-  re-open the pic-31/43 wall attack with the CLEAN ko base (P11/P12 probes were all
-  poisoned by the P4 storm — they may deserve a re-run on the fixed build).
+      ~/hevc-bisect-wt + BTF-strip + pin; (2) validation: 2-3 rolls p4=0/p5=1/p8a=100 on
+      .104 vs the 43-record band (this ko lineage); (3) harvest h8-trace.log; (4) then
+      re-open the pic-31/43 wall attack with the CLEAN ko base (P11/P12 probes were all
+      poisoned by the P4 storm — they may deserve a re-run on the fixed build).
+- TICK 71 (2026-12-10 ~18:30-18:55): **P4-OFF FIX BUILT + FIRST VALIDATION ROLL = 70/150
+  NEW RECORD (old best 43). .178 LOST on warm reboot — 2x POWER CYCLES NEEDED (.104 +
+  .178/p295).**
+  (1) H8 harvested (roll 1, boot 532e860b, storm cfg): histograms isr=08x30 / park=04x258+
+  / vdone=05x288+ — ONLY 04/05/08 buckets, no 0xa/0xe at any gate => **H8 DEAD for this
+  class** (no new DEC_STATUS echo classes reach our gates). Roll 2 reboot lost .104 again
+  (same zombie/boot-stall class as tick-62/69 — .104 has been down since ~18:21).
+  (2) FIX CODED: default `hevc_p4_starve=0` in repo codec_hevc.c (param + A/B knob stay;
+  P5 nibble-6 + P8a stay — both bisected HEALTHY at 31/32). Built in private CoW tree
+  ~/hevc-bisect-wt (repo vdec dir overlaid, source md5 f7bd27ff verified both sides),
+  rootless podman make modules BUILD-RC=0, BTF-stripped, vermagic 7.2.15-edge-meson64,
+  modinfo shows full P4/P5/P8a/P9-P12+H7+H8 param set. PINNED ko/p4off-5663e867-meson-vdec.ko
+  md5 5663e8675c54129e5f90781bfb871f67 + .md5 sidecar.
+  (3) NEW LADDER scripts/p4off-validate.sh (fix config p4=0/p5=1/p8a=100 explicit,
+  starve= counter greps the real emit 'hevc-pswd: HALT', bad-lottery re-roll x3, forced
+  reboots, dyndbg-armed loader). Validation on .178 (crash-lottery arm; kit + WD confirmed):
+  **roll 1 boot 319eb5e7: outputs=70 vdone=69 dpb=69 starve=0 parked=34 HEALTHY — 70/150,
+  NEW RECORD on this lineage (flash-era best 43), storm fully cured, P4-off fix VALIDATED
+  on first roll.** dmesg showed active RESCUE loop (rescued=100) + PARKED-ACK hygiene
+  working as designed.
+  (4) HARNESS BUG FOUND+FIXED: ladder `break` on a verdict skipped the reboot => roll 2
+  ran on the SAME aged boot as roll 1 and died rc=1/1s SEARCHTIMEOUT (aged-session
+  artifact, NOT boot lottery — same class as tick-26 pcc1-on-aged-boot). p4off-validate.sh
+  now reboots after EVERY roll (incl. conclusive verdicts). NOTE: p45/h7/h8 ladders share
+  this flaw — their same-boot arms were good A/B control but their BAD-LOTTERY re-rolls
+  after a HEALTHY arm could misclassify aged-session deaths as lottery.
+  (5) BOARD LOSS: pre-relaunch `sync; reboot -f` on .178 landed ("Rebooting." printed) but
+  board never returned — 10+ min, .174+.178 ARP incomplete, full /24 port-22 sweep clean
+  (no DHCP migration), no serial tap on p295 (ttyUSB0 is rouge-c). Warm-reboot stall class
+  (PID1 watchdog armed 1min but silent — likely pre-watchdog boot stall or u-boot stop).
+  **PHYSICAL POWER CYCLE NEEDED for .178 (p295) AND .104 (wall panel).**
+  NEXT TICK: on either board return -> `bash ~/hevc-unattended/p4off-validate.sh 3 <104|178>`
+  (fresh-boot x3 rolls vs 70 result; .104 = validated-soak lab, the 70 roll was on .178 —
+  once the fix holds 3 rolls, promote p4off ko as the new known-best for .104 soaks).
+  Then re-open P11/P12 probes on the CLEAN p4off base (tick-70 item 4: their earlier
+  rolls were poisoned by the P4 storm).

@@ -100,12 +100,18 @@ MODULE_PARM_DESC(hevc_p7_rebase, "P7: rebaseline SHIFT_BYTE_COUNT to rd at the p
  * P4's mpc window [0x6e8,0x701] is the VLD shift-refill loop the MCU
  * transits during HEALTHY bit consumption (tick-46 firmware map), so a pswd
  * timeout landing on a transit fires a false STARVE decode-cmd + pending
- * takeover mid-parse. Default 1 = current behavior; 0 disables the mechanism
- * (P4 -> plain 0x4 re-kick, P5 -> nibble-4-only gate, both = flash behavior).
+ * takeover mid-parse (confirmed tick 70: p4only arm storms, ctrl healthy).
  */
-static int hevc_p4_starve = 1;
+/* P4 default OFF (tick 70 bisect verdict): the pswd timeout (100 ms grace <
+ * ~130 ms/frame) lands on the VLD shift-refill transit the MCU makes during
+ * healthy bit consumption -> FALSE STARVE decode-cmd + pending takeover
+ * mid-parse = the outputs=0/vdone=195/dpb=0 storm (p4only arm, boot
+ * 532e860b, starve=278). The halt-window class it was written for (tick 27)
+ * has not recurred since tick 27.
+ */
+static int hevc_p4_starve = 0;
 module_param(hevc_p4_starve, int, 0644);
-MODULE_PARM_DESC(hevc_p4_starve, "P4: STARVE recipe at parked HALT window (0=plain re-kick)");
+MODULE_PARM_DESC(hevc_p4_starve, "P4: STARVE recipe at parked HALT window (0=plain re-kick, default)");
 
 static int hevc_p5_nib6 = 1;
 module_param(hevc_p5_nib6, int, 0644);
