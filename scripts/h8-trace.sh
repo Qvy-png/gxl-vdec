@@ -39,7 +39,7 @@ LOG=$DIR/h8-trace.log
 
 [ -f "$KO" ] || { echo "ABORT: h8 ko not pinned: $KO"; exit 1; }
 [ -f "$KO.md5" ] || { echo "ABORT: missing md5 sidecar $KO.md5"; exit 1; }
-KO_MD5=$(tr -d '[:space:]' < "$KO.md5")
+KO_MD5=$(awk '{print $1}' "$KO.md5")
 EXPECT_MD5=$(md5sum "$KO" | awk '{print $1}')
 [ "$EXPECT_MD5" = "$KO_MD5" ] || { echo "ABORT: host ko md5 $EXPECT_MD5 != sidecar $KO_MD5"; exit 1; }
 

@@ -95,16 +95,30 @@ Sources of truth (offline, on fatbird):
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
-- H11 (from R6 §1/§5, ko-only one-liner): our port NEVER writes SCRATCH_F (0xc33c)
-  which the vendor uses as LMEM_DUMP_ADR (vh265.c:686, written = lmem_phy_addr at
-  config_work_space) while the mcu READS it at 4 sites clustered in the done/ff
-  handler region (fw 0x681/0x699/0x69f/0x6a1, adjacent to the known done-store at
-  0x69d) — testable sentence: on .178 a vendor-mc roll with `amvdec_write_dos(core,
-  HEVC_ASSIST_SCRATCH_F, <workspace LMEM phys addr>)` added to the vendor prot-init
-  replica changes the wall class (outputs>43 or different park signature vs the
-  43/150 blob_12 baseline); reset-0 dump target is a plausible contributor to
-  done-path misbehavior. Observable: RESULT line outputs/vdone + park mpc/intr.
-  Board: .178 (live /tmp ko deploy per doctrine). Cheap; pair with H7/H10 ladder.
+- H11 (REWRITTEN by R7 — original premise REFUTED: our port DOES write SCRATCH_F
+  at codec_hevc_setup_workspace :923 + restore_scratch :573). New form: the
+  v19-era vendor-mode strobe wait+ack (codec_hevc.c:3814) reads back our own
+  LMEM_DUMP_ADR as a fake "strobe" on event 1, then ACKS BY WRITING 0 — and the
+  mcu reads SCRATCH_F x4 in the done/ff region, seeing 0 for the rest of the
+  session (fw scan: mcu NEVER writes SCRATCH_F, 0 write sites both blobs;
+  vendor get_rpm_param is debug-flag-only vh265.c:7805). Every later event burns
+  the full 50000-iter dead spin (logs: f=0 left=0, ~150 ms intervals). Testable
+  sentence: on .178 a ko variant DELETING the :3814 strobe block + the :2028
+  RPM_CMD_REG FIFO drain keeps park-time SCRATCH_F readback nonzero
+  (= wkaddr+LMEM_OFFSET), removes the per-event dead spin, and changes the wall
+  class (outputs>43 or different park signature vs 43/150 baseline). Observable:
+  absence of hevc-strb/hevc-rpmF lines + park SCRATCH_F value + RESULT line.
+  CAVEAT: settle/ladder timings were tuned with the spin present — judge on
+  3-run medians, expect settle re-tune if rolls regress. Board: .178 (live /tmp
+  ko deploy per doctrine). Cheap ko-only deletion; pair with H7/H10 ladder.
+- H5 (from R2-F4, FRAMING CORRECTED by R7 §4): the LMEM_DMA triple is read-only
+  for BOTH host and mcu (vendor host never programs it either — not a
+  host-vs-vendor delta); the mcu's done-region reads interleave SCRATCH_F with
+  ADR/COUNT reads, consistent with HW auto-arming from SCRATCH_F. Testable
+  sentence: reading HEVC_LMEM_DMA_CTRL/ADR/COUNT (0xcd40/44/48) + SCRATCH_F at
+  the park on .178: ADR==wkaddr+LMEM_OFFSET confirms the auto-copy; ADR==0 +
+  SCRATCH_F==0 confirms the H11 ack-corruption path is live. Board: .178.
+  NOTE: reads only — never WRITE these regs (skill hang warning).
 - H10 (from R4, ko-only vendor-mode fix, pair-test with H7; SITES CORRECTED by R6):
   making WAIT_FLAG bit1 sticky in vendor mode — drop the `&= ~BIT(1)` clears in
   codec_hevc_parse_next_kick (codec_hevc.c:2541) and the ff-ladder 4-kick rung
@@ -151,11 +165,6 @@ Sources of truth (offline, on fatbird):
   while mpc parks in the 0x16e poll window). Board: .178 (read-only tracer, safe).
   SUPERSEDED by H9 (R3 §4: INT_EN==0 is vendor-normal, premise refuted; keep the read,
   drop the "gap" expectation).
-- H5 (from R2-F4): the mcu's LMEM_DMA busy polls (9 segments) spin on a transfer the host
-  never programmed — testable sentence: reading HEVC_LMEM_DMA_CTRL/ADR/COUNT (0xcd40/44/48)
-  at the park on .178 shows COUNT==0 or a stuck busy bit; observable: those three values +
-  mpc position inside a poll segment. Board: .178. NOTE: reads only — never WRITE these regs
-  (skill hang warning applies to writes).
 - H6 (from R2-F6, cheap add-on to any .178 tracer run): PARSER_VERSION/MPRED_VERSION writes
   by the mcu are live alias-kicks, not dead stores — observable: 0xc400/0xc800 readback
   differs from reset default after a decode run.
@@ -185,6 +194,20 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 17:55 (tick 10) — R7 DEEPENING executed (resolving the R6-vs-Dec-10
+  SCRATCH_F contradiction) → docs/re-r7-scratchf.md + scripts/mc_r7_scratchf.py.
+  FINDINGS: (1) mcu NEVER writes SCRATCH_F — 0 write sites in blob_12 AND mainline
+  golden (reads x4/x5) → the "vendor mc pulses RPM strobe" model REFUTED; vendor
+  get_rpm_param (SCRATCH_F bit16 spin) is H265_DEBUG_SEND_PARAM_WITH_REG-gated
+  (vh265.c:7805), debug-only. (2) H11 premise REFUTED — our port already writes
+  SCRATCH_F=wkaddr+LMEM_OFFSET at setup_workspace(:923)+restore_scratch(:573).
+  (3) REAL BUG FOUND: our :3814 strobe wait reads back our own LMEM_DUMP_ADR as
+  event-1 "strobe" (log: f=2cea0100 left=50000), ACKS BY WRITING 0, destroying
+  the LMEM dump destination the mcu reads x4 at done/ff; every later event burns
+  the full 50000-iter dead spin (f=0 left=0, ~150 ms intervals). H11 rewritten =
+  DELETE strobe block + :2028 FIFO drain (.178, ko-only, timing-retune caveat).
+  (4) LMEM_DMA triple read-only for both sides (0 mcu writes, vendor host never
+  programs) → H5 reframed as auto-arm confirmation read, not a host delta.
 - 2026-12-10 17:40 (tick 9) — R6 DEEPENING executed (checklist R0–R4 closed; targeted
   the tick-8 candidates: op08/op15 semantics at 0x531 + LMEM triple consumer) →
   docs/re-r6-waitflag-sites.md + scripts/mc_r6_scratch_sites.py. FINDING: R4

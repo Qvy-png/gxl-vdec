@@ -70,6 +70,23 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
           prints LOAD dyndbg state. ALL pre-tick-69 bisect rolls are VOID. Verdict
           space after fix: ctrl HEALTHY => P4/P5/P8a machinery guilty as designed;
           ctrl outputs=0 WITH dyndbg + dpb>0 => build-era diff (ko bisect instead).
+      - [x] TICK 70: **BISECT VERDICT — P4 STARVE GUILTY (prime suspect CONFIRMED).**
+          .104 back (user cycle ~17:37), full pass on ONE boot 532e860b (perfect A/B
+          control), dyndbg fix live: ctrl 9out/9dpb HEALTHY | p4only 1out/0dpb/
+          starve=278 STORM-class | p5only 31out/31dpb HEALTHY (parked=1) | p8aonly
+          32out/32dpb HEALTHY (swait=32). H7 leg: base(h7=0, storm cfg) reproduced
+          the exact broken signature outputs=1 vdone=195 dpb=0; h7=1 arm fired 618
+          re-kicks, STILL storm (1out/103vdone/0dpb) => **H7 DEAD — nibble-4
+          stale-ack rekick does not cure the P4 storm**. FIX (next tick): default
+          hevc_p4_starve=0 (halt-window class never recurred since tick-27; P5/P8a
+          stay), rebuild in ~/hevc-bisect-wt, validation rolls vs 43 band.
+          HARNESS FIXES THIS TICK: (a) md5 sidecars are md5sum-format (hash+path) —
+          `tr -d '[:space:]'` glued the path onto the hash and h7/h8 legs ABORTed;
+          all ladders now `awk '{print $1}'`. (b) per-arm mean aggregates parse the
+          whole appended log (cross-pass pollution: ctrl mean=1.5 n=6 included the
+          VOID blind rolls) — trust per-roll AB lines, not the mean block.
+          (c) `sync; reboot -f` (tick-65 fix) survived the whole session — zero
+          zombie-shutdown losses this pass.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1642,3 +1659,23 @@ from make line only).
   verdict WITH dyndbg (ctrl HEALTHY => machinery guilty as designed; ctrl outputs=0
   + dpb>0 persists => build-era diff, ko-bisect 9b80a8bc..5dd42fea instead).
   If .104 still down: host-side only (RE-ROADMAP items), do NOT sample .136 decode.
+
+- TICK 70 (2026-12-10 ~17:38-18:10): **.104 BACK + REG BISECT VERDICT: P4 STARVE IS
+  THE REGRESSION + H7 DEAD.** Watcher had died with the tick-69 session (board came up
+  ~17:37 unnoticed) — resume protocol executed manually: ab-sequence 3 2 104 at 17:41.
+  Pre-roll forced reboot landed clean (boot 532e860b); all 4 p45 arms + both h7 arms ran
+  on that SAME boot (rmmod worked between rolls — better A/B control than planned).
+  RESULTS (dyndbg-armed, trustworthy): ctrl 9/9dpb HEALTHY; p4only 1out/0dpb/starve=278
+  = storm class; p5only 31 HEALTHY; p8aonly 32 HEALTHY => P4 parked-side STARVE is the
+  sole guilty machinery (tick-61 prime suspect confirmed mechanistically: pswd timeout
+  landing on the VLD shift-refill transit fires FALSE STARVE + pending takeover).
+  H7 leg initially ABORTed on md5-sidecar parsing bug (fixed, see checklist) then ran:
+  base arm reproduced the broken-ladder signature EXACTLY (outputs=1 vdone=195 dpb=0 —
+  harness validated), h7=1 arm: 618 re-kicks fired, still 1out/103vdone/0dpb => H7
+  hypothesis DEAD (storm is not a stale nibble-4 ack problem). h8-trace leg running at
+  report time (storm cfg + hist=64 — 0xa/0xe bucket question still open).
+  NEXT TICK: (1) fix = default hevc_p4_starve=0 in repo codec_hevc.c + rebuild in
+  ~/hevc-bisect-wt + BTF-strip + pin; (2) validation: 2-3 rolls p4=0/p5=1/p8a=100 on
+  .104 vs the 43-record band (this ko lineage); (3) harvest h8-trace.log; (4) then
+  re-open the pic-31/43 wall attack with the CLEAN ko base (P11/P12 probes were all
+  poisoned by the P4 storm — they may deserve a re-run on the fixed build).
