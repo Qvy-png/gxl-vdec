@@ -216,6 +216,30 @@ Sources of truth (offline, on fatbird):
       criterion: byte-1 all-zero at 5 ms poll ⇒ vector-entry theory wrong.
       v0.4: vocabulary SAME (dump cluster relocated to overflow 0x1074-0x1092,
       11 sites byte-parallel) ⇒ table ports to H3 roll unchanged.
+- [x] **R14 — AMRISC vector table + MINT_VEC_BASE (DONE 2026-12-11 tick 18 →
+      docs/re-r14-vectors.md)**: deepening (R13 §4-designated). Vendor
+      `amrisc_regs.h` recovered from scratch → `external/vendor-regs/` NAMES the
+      mcu control block: MINT_VEC_BASE=0xcc08, MCPU_INTR_MSK/REQ=0xcc10/14,
+      CPU_TRACE=0xce00 (corrects R2-F5 "undefined"). ADDRESSING CORRECTION:
+      direction = opcode class (0x18/19/1f/20 read, 0x24-0x2f write), NOT bit15
+      (264 write-class stores have bit15 clear; imm16≈A×8+lane explains the
+      correlation) — R13 byte-1 census UNAFFECTED (29/35/38 both rules) but its
+      SCRATCH census missed mcu's OWN SCRATCH_I writes (blob_12 0x9ed/0xa01,
+      v0.4 0xa58/0xa6c; golden never writes it) ⇒ R13 host-vector-base hazard
+      BOUNDED: vendor mc overwrites SCRATCH_I in VLD service before the re-arm.
+      VECTOR TABLE: identical 5-entry skeleton ×3 images (entry0 bif→parse
+      service guarded by SCRATCH_0 b3 bit7; +0xa re-test loop; +0x15
+      DECODE_SIZE→CPU_TRACE stamp; +0x17 STREAM_RD ack; +0x18/19 PARSER-IRQ
+      LD 0xc484→RTI; v0.4-only +0x1b→idle-head; then WAIT+RTI). BASES:
+      golden/blob_12 0x0b, **v0.4 0x4b — whole preamble shifted +0x40 = 4×0x10 =
+      host auto NAL_SEARCH_CTL value** (block-index theory, suggestive NOT proven
+      — golden works with SCRATCH_I=4 at block 0). MINT_VEC_BASE written exactly
+      ONCE per image (golden 0xf84/blob_12 0xf49/v0.4 0x0fef, identical shape),
+      inside the per-picture decode-done handler ⇒ fires per frame on vendor fw.
+      BONUS: v0.4-ONLY MPSR/MPC_*/CPC_*/CINT_VEC_BASE read cluster 0xb50-0x10b4 =
+      parser-core inspection path blob_12 lacks (H3 delta surface); mcu writes
+      IMEM_DMA_CTRL ×4-5 = fw self-reload path exists. Open: vector formula +
+      mcu's SCRATCH_I value ⇒ H14.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -355,6 +379,14 @@ Sources of truth (offline, on fatbird):
   the dump path NEWLY FIRED = genuine behavior delta (chase the 0xfd1 entry condition).
   (c) events=0 + mpc garbage >0x1000 = count-too-small artifact — verify IMEM_DMA_COUNT
   readback before blaming the fw. (d) overflow region adds no LMEM_DMA write risk (reads only).
+  R14 ADDENDUM (tick 18, docs/re-r14-vectors.md): v0.4's whole boot preamble+vector
+  table is shifted +0x40 (boot @0x40, table @0x4b, 0x00-0x3f = nops) — park/trace
+  expectations from blob_12 must add the block shift; v0.4 gained a UNIQUE
+  MPSR/MPC_*/CPC_*/CINT_VEC_BASE parser-core inspection cluster (0xb50-0x10b4) that
+  blob_12/golden lack — first-suspect delta surface alongside the cc=2 branch @0x73
+  if a v0.4 roll misbehaves; and RUN H14 FIRST — if the vector-base re-arm does not
+  fire on the blob_12 baseline, v0.4's relocated table may never be armed by the host
+  protocol = PREFLIGHT GATE before spending a roll.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -381,11 +413,45 @@ Sources of truth (offline, on fatbird):
   (host-written NAL_SEARCH_CTL = mcu vector-base source — log it, do NOT write it).
   NEGATIVE CRITERION: bits 15:8 all-zero at 5 ms during service ⇒ dispatch head 0x68 not
   entered ⇒ R13 §4 vector-entry theory wrong.
+- H14 (from R14, read-only tracer, gates H3): the vector base is re-armed from
+  SCRATCH_I once per decoded picture (blob_12 0xf49, inside the decode-done
+  handler), and the vendor mc OVERWRITES SCRATCH_I itself at 0x9ed/0xa01 — but the
+  hardware vector formula (word address vs ×0x10 block index) and the stored value
+  are unresolvable offline (v0.4's table at 0x4b = 4×0x10 = host auto value is
+  suggestive; golden working with SCRATCH_I=4 at block 0 is counter-evidence).
+  Testable sentence: extend the h13-session v2 poller set with MINT_VEC_BASE
+  (0xcc08) + MCPU_INTR_MSK (0xcc10) + MCPU_INTR_REQ (0xcc14) during a healthy
+  p4off vendor-mc run on .178: expected observable — SCRATCH_I transitions from
+  host 0x4 to an mcu-computed value AND MINT_VEC_BASE changes from its reset value
+  after the first frame-done ⇒ formula settled (0/4/0x40) BEFORE any v0.4 roll;
+  if both stay constant, the re-arm never fires and v0.4's +0x40 table placement
+  depends on host pre-writing the vector base = H3 PREFLIGHT FAIL, do not roll.
+  Board: .178 (reads only, strictly in-session per the H13 idle-read hang rule).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 00:52 (tick 18) — R14 DEEPENING executed (R13 §4-designated: model the
+  AMRISC interrupt vector table + MINT_VEC_BASE re-arm) → docs/re-r14-vectors.md +
+  scripts/mc_r14_vectors.py + external/vendor-regs/ (vendor amrisc_regs.h et al.
+  rescued from 24h-eroding scratch). ISA gate re-passed (top4==0 ×3) before decode.
+  FINDINGS: (1) control block FULLY NAMED (MINT_VEC_BASE 0xcc08, INTR_MSK/REQ
+  0xcc10/14, CPU_TRACE 0xce00 — corrects R2-F5). (2) ADDRESSING CORRECTION:
+  direction = opcode class not bit15 (264 write-class stores bit15-clear;
+  imm16≈A×8+lane); R13 byte-1 census unaffected (29/35/38 both rules) but its
+  SCRATCH census missed the mcu's OWN SCRATCH_I writes (blob_12 0x9ed/0xa01,
+  v0.4 0xa58/0xa6c, golden none) ⇒ host-controls-vector-base hazard BOUNDED.
+  (3) VECTOR TABLE: identical 5-entry skeleton ×3 (entry0 bif→parse service,
+  re-test loop, DECODE_SIZE→CPU_TRACE stamp, STREAM_RD ack, PARSER-IRQ ack;
+  v0.4-only +0x1b→idle-head; WAIT+RTI park). Bases 0x0b/0x0b/0x4b — v0.4 preamble
+  shifted +0x40 = 4×0x10 = host auto NAL_SEARCH_CTL (block-index theory, unproven:
+  golden works with SCRATCH_I=4 at block 0). (4) MINT_VEC_BASE written exactly once
+  per image (0xf84/0xf49/0x0fef, identical shape) inside the per-picture
+  decode-done handler. (5) v0.4-ONLY MPSR/MPC_*/CPC_*/CINT_VEC_BASE parser-core
+  inspection cluster 0xb50-0x10b4 + mcu IMEM_DMA_CTRL self-write sites. Queue:
+  H14 NEW (vector-base tracer, .178 in-session reads — PREFLIGHT GATE for H3);
+  H3 + H13 notes updated in place. No board state touched.
 - 2026-12-10 23:37 (tick 17) — R13 DEEPENING executed (checklist R0-R12 closed →
   bounded deepening per loop rule; H13-designated: build the step-code decode table
   the board tracer needs) → docs/re-r13-stepcodes.md + scripts/mc_r13_stepcodes.py.
