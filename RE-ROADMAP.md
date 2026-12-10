@@ -77,14 +77,32 @@ Sources of truth (offline, on fatbird):
       which vendor vh265.c:7441-7510 routes to pic_done but our ISR coerces to parse path.
       H4 mechanism REFUTED (vendor never programs MPRED_INT_EN either — CTRL1 bit24 is in
       the dead clk-forced-on knob). Gates published as H7/H8/H9. R4 pre-answered at §6.
-- [ ] **R4 — feed-path diff**: vendor decoder_common.ko mcu feed loop vs our mainline
-      feed (lvl=12B stall on .136, full feed on .104): diff the handshake sequence
-      (WAIT_FLAG/INT_CONTROL usage) — the P6 instrumentation already collected live data
-      on .104; correlate.
+- [x] **R4 — feed-path diff** (DONE 2026-12-10 tick 8 → docs/re-r4-feedpath.md +
+      scripts/mc_r4_waitflag.py): INT_CONTROL + esparser feed provably IDENTICAL
+      (0x69400091; feed has zero handshake content on both sides; .136 lvl=12B was
+      board fault). REAL DIFF FOUND: WAIT_FLAG(SCRATCH_E) bit1 lifecycle — vendor sets
+      it at slice-header and NEVER clears on normal parse-next/5-kick (steady state 0x3;
+      clear+ACTION_DONE = skip-AU signal), while our parse_next_kick (:2541) and ff-ladder
+      4-kick rung (:3345) clear bit1 every parse-next → our mcu samples wf=1 in the parse
+      phase where vendor samples wf=3. MCU reads SCRATCH_E at exactly 2 fw sites
+      (0x531/0x568), both immediately before the LMEM_DMA triple → host→mcu signal at
+      the LMEM/frame-write gate, invisible to P6's park-snapshot methodology. Queued as H10.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
+- H10 (from R4, ko-only vendor-mode fix, pair-test with H7): making WAIT_FLAG bit1
+  sticky in vendor mode — drop the `&= ~BIT(1)` clears in codec_hevc_parse_next_kick
+  (codec_hevc.c:2541) and the ff-ladder 4-kick rung (:3345, recheck<20 branch only;
+  keep clears on ACTION_DONE/skip/recover rungs, vendor-faithful) — matches the vendor
+  steady state wf=0x3 that the mcu's two SCRATCH_E reads (fw 0x531/0x568, each feeding
+  the LMEM_DMA triple) were programmed to sample — testable sentence: on .178 a
+  p9-class vendor-mc roll with sticky bit1 changes the stall class: park-time
+  HEVC_ASSIST_SCRATCH_E readback == 0x3 (vs 0x1 today) and either outputs>43 or a
+  clean stall with vdone==real-decode-count; hollow intr=504 nibble-4 dones drop
+  (interaction with H7: test H7-first, then H7+H10 — one variable per roll).
+  Observable: dmesg wf readback at park (add one print at the existing :2408 trace) +
+  RESULT line outputs/vdone. Board: .178 (live /tmp ko deploy per doctrine).
 - H7 (from R3-G-A, TOP PRIORITY — cheap ko-only host fix): the vendor-done poll arbiter
   (codec_hevc.c:2586, `(inq & 0xff0) == 0x500`) consumes the persistent INTR_REQ=0x504
   parse-ack level as a decode completion whenever decode_pending is set, which is exactly
@@ -150,6 +168,20 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 16:58 (tick 8) — R4 executed → docs/re-r4-feedpath.md + scripts/mc_r4_waitflag.py.
+  Feed handshake diffed vendor-vs-ours site-by-site: INT_CONTROL identical (0x69400091,
+  vh265_init bit15 block = dead FORCE_CLK knob), esparser write_data carries ZERO
+  handshake on both sides (P6/R3 §6 pre-answer confirmed). NEW FINDING: WAIT_FLAG
+  (SCRATCH_E 0xc334) bit1 lifecycle — vendor sticky-0x3 during normal decode
+  (set at slice-header 5174; parse-next 7774 and 5-kick 8025 never touch it;
+  clear+ACTION_DONE = skip-AU only), ours clears bit1 at parse_next_kick + ladder
+  4-kick → mcu samples wf=1 where vendor mc samples wf=3; fw reads SCRATCH_E at
+  exactly 0x531/0x568, both feeding the LMEM_DMA triple (0xd40/44/48) — a real
+  host→mcu signal at the frame-write gate, invisible to park-snapshot checks.
+  H10 (sticky bit1 in vendor mode) queued for .178, pair-tested after H7. All
+  checklist items R0–R4 now CLOSED; R5 ongoing (queue fed). Next offline candidates:
+  deepening (op08/op15 bit-op semantics at 0x531; LMEM_DMA triple consumer trace)
+  or chewitt amvdec ISR comparison vs R3 findings.
 - 2026-12-10 16:32 (tick 7) — R0b-2 RESOLVED with NO DTB work: tick-6 spec was wrong again —
   rouge 7.2 meson-gxl.dtsi:971 already carries chewitt's byte-identical &vdec override
   (clocks dos_parser/dos/vdec_1/vdec_hevc + RESET_PARSER/esparser; mainline meson-vdec needs
