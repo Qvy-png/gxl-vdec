@@ -13,6 +13,7 @@ Sources of truth (offline, on fatbird):
   frames reach decoder, nothing emerges; clock-independent (1536 and 1200 identical).
 
 ## Checklist
+- [ ] **R0 — EVALUATE CHEWITT PATH (new top priority, user lead 2026-12-10 13:45)**: https://github.com/chewitt/linux branch `amlogic-7.3.y` contains a NEW `meson-amvdec` platform driver replacing staging meson/vdec on GXBB/GXL/GXLX/GXM/G12/SM1 with stateless-only V4L2 request API, plus "all codecs" vdec claim; firmware repo https://github.com/LibreELEC/meson-firmware (branch `stateless`) ships **gxl_hevc.bin** (open AMRISC ucode). Steps: (1) shallow-clone both (git clone --depth 1 --filter=blob:none -b amlogic-7.3.y; blob:none pulls only what's needed); (2) locate the GXL HEVC path in drivers/media/platform/amlogic/ — how does it drive the AMRISC/mcu handshake (WAIT_FLAG/INT_CONTROL/feed sequence) vs our vh265.c port? (3) does it claim GXLX2/S905W (check compatible tables vs our meson-gxlx2 dtsi)? (4) verdict in docs/re-chewitt-eval.md: ADOPT (their driver works -> our vendor-MCU RE becomes fallback knowledge), MERGE (their handshake fixes our specific wall), or N/A (their hevc is G12+ only). If ADOPT/MERGE: queue board test on .178 (crash-lottery box) building their module.
 - [ ] **R1 — mcu blob inventory**: catalog every HEVC-relevant mcu blob (size, load addr,
       entry), disassemble with objdump (mips? the GXL vdec mcu is a MIPS little-endian core —
       VERIFY the ISA first, do not assume), map section layout. Output: docs/re-mcu-blobs.md.
@@ -31,7 +32,8 @@ Sources of truth (offline, on fatbird):
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
-## HYPOTHESIS QUEUE (board loop consumes top untested items)
+## HYPOTHESIS QUEUE
+- H0 (from R0, PRIORITY): chewitt meson-amvdec gxl_hevc.bin + their feed handshake may bypass our vendor-MCU wall entirely — test their module on .178 once R0 verdict is ADOPT/MERGE. (board loop consumes top untested items)
 (empty — R3 is the first producer)
 
 ## Worklog
