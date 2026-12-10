@@ -132,7 +132,7 @@ for A in "${ARMS[@]}"; do
     log "   $RES"
   fi
   [ -n "$VERDICT" ] && break
-  timeout 30 $SSH $BOARD "$SUDO reboot" 2>/dev/null
+  timeout 30 $SSH $BOARD "$SUDO sh -c 'sync; reboot -f'" 2>/dev/null
   sleep 50
   ROLL=$((ROLL + 1))
   done

@@ -1,0 +1,27 @@
+#!/bin/bash
+# HEVC unattended test-run worker. Called by controller as: run-one.sh <run_id>
+# Assumes module already loaded with hevc_vendor_mc=1 and dyndbg armed.
+# Prints one RESULT line + writes full dmesg to /root/hevc-runs/<run_id>.log
+RID="$1"
+OUT=/home/qvy/hevc-runs
+mkdir -p $OUT
+BOOTID=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
+dmesg -C
+START=$(date +%s)
+timeout -s KILL 120 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false > $OUT/$RID.gst.log 2>&1
+RC=$?
+ELAPSED=$(( $(date +%s) - START ))
+dmesg > $OUT/$RID.log 2>&1
+OUTPUTS=$(grep -c 'done, ts' $OUT/$RID.log)
+VDONE=$(grep -ci 'vendor done' $OUT/$RID.log)
+DPB=$(grep -c 'DPB: +poc' $OUT/$RID.log)
+VF=$(grep -c 'hevc-vf' $OUT/$RID.log)
+ABORTS=$(grep -c 'Aborting' $OUT/$RID.log)
+NOMATCH=$(grep -c "can't match" $OUT/$RID.log)
+STALL=""
+grep -q 'BUFEMPTY' $OUT/$RID.log && STALL="$STALL,BUFEMPTY"
+grep -q 'search timeout' $OUT/$RID.log && STALL="$STALL,SEARCHTIMEOUT"
+grep -q 'ff reanchor' $OUT/$RID.log && STALL="$STALL,FFREANCHOR"
+grep -q 'Couldn' $OUT/$RID.log && STALL="$STALL,NOREF"
+grep -q 'parking for dst' $OUT/$RID.log && STALL="$STALL,PARK"
+echo "RESULT rid=$RID boot=$BOOTID rc=$RC elapsed=$ELAPSED outputs=$OUTPUTS vdone=$VDONE dpb=$DPB vf=$VF aborts=$ABORTS nomatch=$NOMATCH stall=${STALL:-none}"

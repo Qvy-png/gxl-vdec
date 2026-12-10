@@ -19,10 +19,10 @@ say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 
 SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
 SUDO="echo q | sudo -S -p ''"
-[ "$BOARD" = 104 ] || { say "ABORT: only .104 sanctioned for HEVC bisect (.136 VDEC-fault, .178 encoder)"; exit 1; }
+case "$BOARD" in 104|178) : ;; *) say "ABORT: only .104/.178 sanctioned for HEVC bisect (.136 VDEC-fault)"; exit 1 ;; esac
 
 say "=== sequence start (p45 bisect chain) on .$BOARD ==="
-REB="echo q | sudo -S -p '' reboot"
+REB="echo q | sudo -S -p '' sh -c 'sync; reboot -f'"
 timeout 30 $SSH "$REB" 2>/dev/null
 say "pre-roll1 reboot issued (clean boot + derate takes effect)"
 sleep 50

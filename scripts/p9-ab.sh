@@ -108,7 +108,7 @@ while [ $ROLL -le $TOTAL ]; do
     fi
   fi
   # reboot for next roll (reload-per-roll discipline)
-  timeout 30 $SSH $BOARD "$SUDO reboot" 2>/dev/null
+  timeout 30 $SSH $BOARD "$SUDO sh -c 'sync; reboot -f'" 2>/dev/null
   sleep 50
   ROLL=$((ROLL + 1))
 done

@@ -50,6 +50,8 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       outputs=0+vdone>=100+dpb=0 (STORM); any other outputs=0 = BAD-LOTTERY ->
       same arm re-rolls after reboot; LOAD-FAIL breaks (deterministic); HUNG is
       a conclusive observation. Next board session yields a verdict in one pass.
+      TICK 65: zombie-shutdown ROOT CAUSE = orderly reboot after KILL-poisoned
+      meson_vdec teardown; ALL ladder reboot sites now `sync; reboot -f`.
 - [x] **V — Validate hevc_vendor_mc=1** — DONE 2026-12-09 tick 1. Board already staged
       (ko 4af6f060 v36-v37 + blob_12 7add9348 in place). Stale boot (7h24m): 2/150
       (known bad variant: dst=22 SEARCH_BUFEMPTY despite lvl=0x62d2 after 2 frames).
@@ -1502,3 +1504,26 @@ from make line only).
   dpb=0 = guilty arm; HEALTHY = outputs>0); if .104 answers meanwhile, it stays the
   validated-soak lab — do NOT run ladders on both boards simultaneously (same ko dir
   /tmp paths are per-board, but keep one campaign in flight for attribution clarity).
+
+- TICK 65 (2026-12-10 ~15:55): **BOTH HEVC BOARDS DOWN — 2x PHYSICAL POWER CYCLE NEEDED
+  (.104 since 14:57, p295/.178 since 15:45); zombie-shutdown ROOT CAUSE FIXED in harness.**
+  (1) .104 still no route. .136 alive but HEVC-DROPPED (parse-side factory).
+  (2) p45 ladder on .178: roll1 ctrl att1 boot f3f9e021 SURVIVED outputs=0 vdone=56
+  dpb=55 parked=27 swait=0 = BAD-LOTTERY (NOREF stall class, NOT the 195-storm — ctrl
+  reduction does not storm, consistent with .104 ctrl roll). Ladder issued the re-roll
+  reboot 15:45:17 then died with its cron session (persist not honored — tick-59 lesson
+  again); board never came back: .174+.178 dead, full /24 port-22 sweep clean (no DHCP
+  migration), 15+ min >> boot time => zombie-shutdown class (poisoned meson_vdec
+  teardown after KILL hangs orderly shutdown; watchdog disarmed during shutdown).
+  (3) UART check: ttyUSB0 console at => prompt is **rouge-c** (u-boot banner
+  'q96x-rouge' = rouge image; p295 u-boot builds as aml-gxlx2-box) — NOT p295, left
+  untouched per .197 rule. p295 has no serial tap right now.
+  (4) HARNESS FIX (root cause of today's 4 board losses): every ladder reboot was an
+  ORDERLY `reboot` — exactly the path a poisoned teardown hangs. All 7 reboot sites
+  (p9/p10/p11/p12/p45-ab.sh, ab-sequence.sh REB, hevc-loop.sh) now issue
+  `sync; reboot -f` (direct syscall, skips service teardown; journaled ext4 + sync
+  makes it safe). ab-sequence.sh board gate updated to allow 178 (doctrine v2). All
+  bash -n clean, synced to repo scripts/.
+  NEXT TICK: on EITHER board returning -> `bash ~/hevc-unattended/ab-sequence.sh 3 2 <104|178>`
+  (forced reboots should now survive the KILL-teardown class). .104 AND .178 both await
+  user power cycles.

@@ -4,7 +4,9 @@
 meson-amvdec-objs = esparser.o amvdec.o amvdec_helpers.o amvdec_platform.o
 meson-amvdec-objs += amvdec_1.o amvdec_hevc.o
 meson-amvdec-objs += codec_mpeg12.o
-meson-amvdec-objs += codec_vc1.o codec_av1.o
+meson-amvdec-objs += codec_av1.o
+# COMPAT(7.2): codec_vc1.o dropped (7.3-only VC1 stateless uAPI)
+ccflags-y += -include $(srctree)/$(src)/amvdec_compat.h
 meson-amvdec-objs += codec_h264.o codec_hevc_common.o codec_vp9.o codec_hevc.o
 meson-amvdec-objs += amvdec_tee.o
 
