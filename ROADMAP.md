@@ -1198,3 +1198,17 @@ from make line only).
   NEXT TICK: .104 answers -> watcher auto-runs 4-ladder ab-sequence (P9->P11->P12->P10);
   if watcher expired (~13:12) before the cycle, restart it first. Host-side queue now
   EMPTY — everything is board-gated on the physical power cycle of the wall panel.
+
+- 2026-12-10 tick 54 — .104 STILL DOWN (ping OK, sshd connection-refused ~10h15m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 8h39/12h, expires
+  ~13:12, no .watch-fired, no ladder logs); .136 alive (up 1h) but HEVC-DROPPED per tick 50 —
+  untouched (hostname/uptime probe only). Host-side step DONE: **skill state doc synced to
+  tick-53 reality** — references/gxl-hevc-dec8-state.md (v4l2-vpu-benchmarking skill) ended
+  at the P5 era; appended a Dec-10 ticks 29-53 section: record still 43/150; dead hypotheses
+  P6/P7/P8a with evidence; tick-46 firmware ISA-scan findings (CMD_FETCH = mc's only parser
+  poll, mpc window = VLD shift-refill loop); all four untested pinned kos (5dd42fea/e937c52b/
+  108640b4/372d1a4b) + ladder chain; board state (.104 sole arm awaiting power cycle, .136
+  VDEC fault); harness lessons (zombie-ref reboot-per-roll, BTF strip for .136, rootless
+  podman build path). Host-side queue remains EMPTY — everything board-gated.
+  NEXT TICK: .104 answers -> watcher auto-runs ab-sequence (P9->P11->P12->P10); if watcher
+  expired (~13:12) before the cycle, restart it first, then same.
