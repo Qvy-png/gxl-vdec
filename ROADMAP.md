@@ -1841,3 +1841,25 @@ from make line only).
   rolls-per-boot (no per-roll reboot) to capture the full dmesg + diagnose the early
   fc000000 stall (why idr30 stalls at ~59 before the a41f03e0 wall P10 targets); THEN decide
   P10-alive vs chunk-feed-port. Do NOT sample .136; do NOT run SW_RESET3 on .104.
+
+- TICK 75 (2026-12-10 ~21:35): BOARD-BLOCKED TICK — H12 LADDER v2 ROLLS-PER-BOOT BUILT,
+  DURABLE WATCHER RE-ARMED. .178 DOWN (no route on .174/.178, power cycle STILL NEEDED);
+  .104 ALIVE soak lab untouched (flash ko idle); .136 factory-only. Host-side step = fix
+  the reboot discipline flagged tick-74 CONT (v1 burned 2 power cycles on .178
+  warm-reboot losses): (1) h12-ab.sh v2 — NO per-roll reboot. Per roll: rmmod+insmod
+  fresh session when possible (tick-70 p45 model, proven 4 arms on one boot); if the
+  module ref is held by a KILL-zombie (tick-32 class), flip hevc_p10_recover via sysfs
+  instead — verified 0644 mode + p10_n is a per-context field, so a new gst session gets
+  a fresh one-shot budget under BOTH reload modes (A/B validity holds; AB line now
+  carries reload=ko|sysfs). (2) AGED-SESSION class (tick-71: rc=1 outputs<=2 fast
+  SEARCHTIMEOUT): one forced `sync; reboot -f` + retry same roll, with a 2-streak abort
+  guard so a systematic failure cannot loop. (3) HUNG path unchanged (wait watchdog).
+  Board loader + host script both bash -n clean; synced to scripts/ (md5 1e569a3a).
+  (4) return-watch-h12.sh re-armed DURABLE (pid 1154689, persist_on_release, 10 h
+  ceiling ~07:35) — on .178 return it auto-runs the v2 ladder 2 rolls/arm with zero
+  power-cycle cost beyond the one already owed.
+  NEXT TICK: harvest h12-ab178.log (verdict: 'recovery done' + pcst CHANGES from
+  a41f03e0 + outputs past the ~59 wall => P10 alive -> prevention follow-up; done but
+  same pcst / same outputs => P10 dead -> chunk-feed port decision). If .178 still
+  down: H11 strobe/FIFO-drain A/B param build (dedicated tick, staged tick 74) OR
+  idle-hold. Do NOT sample .136 decode; do NOT run SW_RESET3 on .104.
