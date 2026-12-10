@@ -282,6 +282,15 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 next IDR; original stream has ONE). Answers the terminal question:
                 is the freeze recoverable AT ALL. Test when .104 back: scp idr30
                 stream + live-deploy P10 ko, run p10=1 vs p10=0 on idr30 stream.
+                **P10 LADDER READY (tick 40): scripts/p10-ab.sh — self-contained
+                (stages ko e937c52b + idr30 stream + own runner to /tmp every boot,
+                no run-one.sh dependency), 2 rolls/arm default alternating p10=1/0,
+                reboot-per-roll, md5-gates BOTH ko and stream, watchdog-holder gate,
+                SURVIVED/LOAD-FAIL/HUNG classification, per-roll `recover=N` count
+                (dmesg 'hevc-p10: RECOVER'), early stop at 150, per-arm mean+recover
+                totals. Lease guard + board profiles identical to p9-ab.sh. bash -n
+                clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
+                `p10-ab.sh 2 104` (~20 min).**
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -841,3 +850,22 @@ from make line only).
   then P10 idr30 test (scp testdata/hevc_1080p30_idr30.h265 to /root, live-deploy
   e937c52b, p10=1 vs p10=0). If .104 still down after 08:30 and ge2d stands down:
   consider moving P9 A/B + P10 to .136.
+
+- 2026-12-10 tick 40 — .104 STILL DOWN (ping OK, sshd connection-refused ~4h40m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h05/12h, no
+  .watch-fired, no p9-ab.log); .136 GE2D-leased until 08:30 AND not answering ping at all
+  (ge2d may have left it down — untouched per lease, ping-only). Host-side step DONE:
+  **P10 A/B ladder scripted — p10-ab.sh ready for zero-prep run the moment .104 returns.**
+  Self-contained by design (no host copy of board run-one.sh exists and the board cannot
+  be inspected): stages ko e937c52b + idr30 stream + its own loader/runner to /tmp every
+  boot; insmod hevc_vendor_mc=1 hevc_pswd_ms=100 hevc_p10_recover=$arm (P9 param left 0 —
+  isolates P10); gst on /tmp/hevc_idr30.h265 (45 s KILL budget), RESULT line carries
+  outputs + recover= (dmesg 'hevc-p10: RECOVER' count) + rc + boot_id; md5-gates ko AND
+  stream both ends, watchdog-holder gate, gst-clean gate, SURVIVED/LOAD-FAIL/HUNG
+  classification (empty != hang), reboot-per-roll, early stop at 150, per-arm mean +
+  recover totals. Board profiles + lease guard identical to p9-ab.sh (rc=3 abort verified
+  before any ssh). bash -n clean. Synced to repo scripts/ (md5 a87c44f1). Sequencing on
+  board return: watcher auto-runs P9 ladder first (5dd42fea), then `p10-ab.sh 2 104`.
+  NEXT TICK: .watch-fired -> analyze p9-ab.log verdict; then run p10-ab.sh; if .104 still
+  down after 08:30 and .136 back + ge2d stood down -> P9 A/B can move to .136
+  (p9-ab.sh 3 136), P10 stays on .104 (SW_RESET3 pulse — want the proven board for it).
