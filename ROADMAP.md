@@ -886,3 +886,19 @@ from make line only).
   NEXT TICK: .watch-fired -> analyze ab-sequence.log (p9 fresh=rd counts + outputs per
   arm; p10 recover= counts + whether outputs pass 43 on idr30); else host-side idle-hold
   (queue empty — both ladders scripted, reviewed, pinned, chained).
+
+- 2026-12-10 tick 42 — .104 STILL DOWN (ping OK, sshd connection-refused ~5h25m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 3h54/12h, expires
+  ~13:12, no .watch-fired, log quiet); .136 alive but GE2D lease until 08:30 — untouched
+  (liveness probe only; it rebooted ~05:16, ge2d active there). Host-side step DONE:
+  **end-to-end return-automation chain audit — CLEAN, one repo drift fixed.** Verified
+  link-by-link: (1) watcher /proc environ carries HEVC_KO=5dd42fea + HEVC_P9=1 →
+  post-cycle-check live-deploys the P9 ko and sets hevc_p9_rd AFTER prep (0644 sysfs);
+  (2) VERDICT ladder intact; (3) ab-sequence chain gate (RESULT present + pgrep guard
+  covering all three scripts) + board-alive gate before P10; (4) p9-ab ko md5 gate
+  5dd42fea7c0e... == pinned file on disk, p10-ab ko e937c52b0a30... + idr30 stream
+  de4be8f2... == pinned artifacts — all three match; (5) lease guards refuse .136 before
+  08:30 (rc=3); (6) all six scripts bash -n clean. FOUND+FIXED: repo scripts/post-cycle-check.sh
+  was STALE (tick-41 rewiring landed only in the live copy) — synced live→repo, committed.
+  NEXT TICK: .watch-fired -> analyze ab-sequence.log; else after 08:30 decide .136 P9 A/B
+  (p9-ab.sh 3 136) IF ge2d stands down — P10 stays on .104 (SW_RESET3 pulse, proven board).

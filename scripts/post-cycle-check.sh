@@ -52,11 +52,12 @@ else                                                         V="P3B-GATE-NEVER-F
 fi
 echo "VERDICT outputs=$OUT parked=$PARKED rescue=$RESCUE -> $V"
 
-# --- tick 35: chain the full P9 A/B ladder after a healthy first run ---
-# p9-ab.sh does 6 rolls (3x p9=1, 3x p9=0, alternating), reboot-per-roll,
-# re-stages the ko every boot, stops on 150 or board-lost. Only chain if the
-# first run produced a RESULT (board proven alive) and no ladder is running.
-if echo "$RES" | grep -q '^RESULT' && ! pgrep -f 'p9-ab\.sh' >/dev/null 2>&1; then
-  nohup setsid /home/qvy/hevc-unattended/p9-ab.sh 3 >/dev/null 2>&1 &
-  echo "P9AB: chained p9-ab.sh 3 (log: ~/hevc-unattended/p9-ab.log)"
+# --- tick 35: chain the full A/B ladder suite after a healthy first run ---
+# tick 41: now chains ab-sequence.sh = p9-ab (6 rolls) THEN p10-ab (4 rolls,
+# gated on the board still answering) so one power cycle yields both verdicts.
+# Ladders re-stage their kos every boot, stop on 150 or board-lost. Only chain
+# if the first run produced a RESULT (board proven alive) and no ladder runs.
+if echo "$RES" | grep -q '^RESULT' && ! pgrep -f 'p9-ab\.sh|p10-ab\.sh|ab-sequence\.sh' >/dev/null 2>&1; then
+  nohup setsid /home/qvy/hevc-unattended/ab-sequence.sh 3 2 104 >/dev/null 2>&1 &
+  echo "ABSEQ: chained ab-sequence.sh 3 2 (log: ~/hevc-unattended/ab-sequence.log)"
 fi
