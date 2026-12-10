@@ -15,7 +15,11 @@ Sources of truth (offline, on fatbird):
   shift-refill transit) — fixed by default hevc_p4_starve=0 (p4off ko 5663e867 = known-best,
   70-band sustains on .178, 3/3 validated on .104). H7 (nibble-4 arbiter) and H8 (0xa/0xe
   routing) both DEAD for this class per board loop. Remaining wall = parser-core freeze class
-  (pcst=a41f03e0, rd frozen); H12 (P10 on clean p4off base) is the armed board rung.
+  (pcst=a41f03e0, rd frozen); H12 (P10 on clean p4off base) is the armed board rung —
+  TICK 74 UPDATE: zero-touch fired on returning .178 but INCONCLUSIVE (P10 never fired;
+  early fc000000 stall ~59 frames; h12 outputs-counter harness bug fixed — was grepping
+  gst-log for dev_dbg, always 0, now dmesg per run); .178 lost on per-roll reboot again
+  (power cycle needed).
 
 ## Checklist
 - [x] **R0 — EVALUATE CHEWITT PATH (DONE 2026-12-10 tick 2 → docs/re-chewitt-eval.md)**: verdict MERGE —
