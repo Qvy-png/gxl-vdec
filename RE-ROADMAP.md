@@ -102,9 +102,22 @@ Sources of truth (offline, on fatbird):
       pulse + parser-core off/on + 37-cmd program re-send) is the mechanistically
       correct rung and has NEVER had a clean measurement (P4 storm poisoned its ladder)
       → H12. Vendor watchdog condition parity confirmed (10 ms timer, PARSER_INT_STATUS
-      bit6==0 + LEVEL>0x200 + receiver-inactive = our wall signature). OPEN: imm≥0x1000
-      out-of-window class (~150 sites, pre-WAIT reads 0x1810 x12) — models + discriminator
-      queued in doc §4, do not poke from board side.
+      bit6==0 + LEVEL>0x200 + receiver-inactive = our wall signature). ~~OPEN: imm≥0x1000
+      out-of-window class~~ RESOLVED by R9 below.
+- [x] **R9 — imm≥0x1000 out-of-window class (DONE 2026-12-10 tick 12 → docs/re-r9-immwindow.md)**:
+      deepening, closes R8 §4. LOADS: byte model proven out-of-window — 110 sites/46 distinct,
+      108 name against vendor headers, ALL in VDEC_HEVC engine block (IPP TOP/DBLK/MPP-weight/
+      SAO/IQIT-SCALELUT; global word = 0x3000+imm/4). Pre-WAIT staging = LOAD SAO_INT_STATUS
+      (0x1810→0x3604) → stash → WAIT ⇒ mcu awaits frame-write/SAO-stage event ⇒ H9 updated
+      (tracer must sample 0xd810 + 0xc810 + IPP_TOP_STATUS 0xd004 at park). STORES split into
+      TWO families: ops 0x24/0x25 = LMEM/DMEM staging (VLD coefficient cells, 0x800/0x2000
+      blocks — NOT MMIO; R2's 212-store count inflated ~2x by these) and ops 0x28-0x2f =
+      real MMIO writes: DEC_STATUS echo 0x8300 x44/x45 (ops 0x29/0x2a/0x2b) + mcu PROGRAMMING the engine itself (IPP_TOP_CNTL,
+      WEIGHT/CANVAS tables, SAO_VERSION kick, VLD_STATUS_CTRL, DC_SCALER, DOS_SW_RESET0,
+      APB_ERR_STAT, MCRCC_STALL) — mcu is the engine sequencer, host ownership assumptions
+      incomplete. v0.4 read-set identical (46 distinct) ⇒ H3 skeleton parity. Residue open,
+      non-blocking: unaligned 0x3f80-0x3fff DOS writes (debug/trace area candidate), 4-5
+      bit15-set load anomalies. Do NOT poke either from boards.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -178,12 +191,14 @@ Sources of truth (offline, on fatbird):
   ISR entry + parked gate during a p9-class run on .178 shows 0xa/0xe values present at
   the wall; if confirmed, route 0xa/0xe to codec_hevc_vendor_done bookkeeping instead.
   Observable: histogram lines; no behavior change in step 1 (pure observation). Board: .178.
-- H9 (from R3-G-B, REPLACES H4 premise): with MPRED_INT_EN proven unprogrammed by BOTH
-  vendor host and mcu (R3 §4), the mcu's MPRED/SAO INT_STATUS polls read raw status —
-  testable sentence: read-only tracer on .178 samples MPRED_INT_STATUS (0xc810) +
-  SAO_INT_STATUS every 5 ms during a run; expected observable: done-bits SET while the
-  mcu parks (poll satisfiable ⇒ gate is elsewhere, i.e. H7/H8 class) vs never-set ⇒
-  MPRED never ran ⇒ upstream 5-kick consumption gap (also H7). Board: .178 (reads only).
+- H9 (from R3-G-B, REPLACES H4 premise; ADDRESSES PINNED by R9): with MPRED_INT_EN proven
+  unprogrammed by BOTH vendor host and mcu (R3 §4), the mcu's MPRED/SAO INT_STATUS polls
+  read raw status — and R9 proved the mcu's LAST act before the wall WAIT is staging
+  SAO_INT_STATUS (fw 0x6fe LOAD 0x1810). Testable sentence: a read-only tracer on .178
+  samples MPRED_INT_STATUS (0xc810), SAO_INT_STATUS (0xd810) and IPP_TOP_STATUS (0xd004)
+  every 5 ms during a run; expected observable: SAO done-bit SET while the mcu parks
+  (poll satisfiable ⇒ gate is elsewhere, i.e. H7/H8 class) vs never-set ⇒ engine stage
+  never completed ⇒ parser-starvation upstream (H12 class). Board: .178 (reads only).
 - H4 (from R2-F3/R3-gate2, PRIORITY for the vdone=195/outputs=0 wall): the mcu's decode-done
   poll segment (0x16e: MPRED_INT_STATUS) can never be satisfied because mainline meson-vdec
   never programs HEVC_MPRED_INT_EN (0xc80c) — testable sentence: on .178 at the wall, tracer
@@ -221,6 +236,21 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-10 18:58 (tick 12) — R9 deepening executed (R8 §4 designated next candidate:
+  imm≥0x1000 out-of-window class) → docs/re-r9-immwindow.md + scripts/mc_r9_immwindow.py.
+  cyrozap disasm.py re-fetched = raw bit dumper, no addressing modes; vendor global-word
+  headers were the discriminator. FINDINGS: (1) LOADS byte model holds out-of-window —
+  110 sites/46 distinct, 108 named, ALL VDEC_HEVC engine block (IPP TOP 0x34xx, DBLK
+  0x35xx, MPP weight/canvas, SAO 0x36xx, IQIT-SCALELUT 0x37xx); models (b)/(c) dead.
+  (2) Pre-WAIT staging decoded: LOAD SAO_INT_STATUS(0x1810→0x3604) → stash → WAIT ⇒
+  mcu awaits frame-write/SAO event ⇒ H9 addresses pinned (0xd810/0xc810/0xd004).
+  (3) STORES split: ops 0x24/0x25 = LMEM/DMEM VLD staging (0xf849-class unaligned,
+  0x800/0x2000 blocks) — R2's 212-MMIO-store count inflated ~2x; ops 0x28-0x2f = real
+  MMIO: echo 0x8300 x44/45 + mcu programs engine itself (IPP_TOP_CNTL, WEIGHT/CANVAS,
+  SAO_VERSION kick, VLD_STATUS_CTRL, DC_SCALER, DOS_SW_RESET0/APB_ERR_STAT/MCRCC_STALL)
+  — mcu is the engine sequencer. (4) v0.4 read-set identical (46 distinct) ⇒ H3 skeleton
+  parity confirmed offline. Residue (non-blocking, no board pokes): unaligned DOS
+  0x3f80-0x3fff writes (debug/trace candidate), 4-5 bit15-set load anomalies.
 - 2026-12-10 18:47 (tick 11) — R8 deepening executed (skill-designated next RE step:
   CMD_FETCH/CMD_STATUS refs + the 0x700 halt function) → docs/re-r8-parser-halt.md +
   scripts/mc_r8_fetch_halt.py. FINDINGS: (1) parse-event generator PROVEN = CMD_FETCH
