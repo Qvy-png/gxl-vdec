@@ -4,16 +4,12 @@ Source of truth for the `hevc-work-loop` cron job. Each tick: read this file + t
 `v4l2-vpu-benchmarking` skill (references/gxl-hevc-dec8-state.md has the full failed-approach
 log), do ONE bounded step, update checklist + worklog, commit.
 
-Board: **wall panel aml-q96x-rouge @ 192.168.1.104** (identify by hostname, never IP alone)
-PLUS second sampling arm **aml-rouge-d @ root@192.168.1.136 — DROPPED 2026-12-10 tick 50:
-board-level VDEC fault proven (vendor-mc 7/7 vdone=0 + hard-hang; mainline-mc feed stalls at
-lvl=12B while .104 feeds the full clip) — leave .136 to ge2d, do NOT sample HEVC there (added 2026-12-09: wired,
-key auth, provisioned kernel 7.2.15-Pf800 + vdec fw). Run the boot-lottery protocol on
-BOTH boards in parallel each tick (rolls interleave; identical ko builds, same protocol).
-First tick on .136: provision the stage kit (copy hevc-stage/{prep.sh,run-one.sh},
-deploy ko + blob_12 fw, enable hevc-wd.service — mirror .104's setup; source scripts
-live in /home/qvy/hevc-unattended + /home/qvy/hevc-stage on fatbird).
-NEVER touch .178 (encoder bench), .127 (GE2D), .197 (HDMI box) or any other board.
+Board doctrine (user order 2026-12-10 ~13:00 — GE2D COMPLETE, FULL FLEET on HEVC except .197):
+- **aml-q96x-rouge @ 192.168.1.104** — PRIMARY (identify by hostname, never IP alone). Stage kit lives in /home/qvy/hevc-unattended + /home/qvy/hevc-stage on fatbird.
+- **aml-p295-test @ qvy@192.168.1.178** — NEW sampling arm (deploy key ~/Code/gxl-venc/deploy_key, sudo pw 'q' via echo q|sudo -S). Fresh to HEVC: first tick provisions the stage kit mirroring .104 (hevc-stage/{prep.sh,run-one.sh}, ko + blob_12 fw, hevc-wd.service). WiFi-only; its 8189es boot oops is known-benign; /tmp is tmpfs.
+- **aml-rouge-d @ root@192.168.1.136** — STAGING/PARSE-SIDE helper only. Its board-level VDEC fault is proven (tick50: vendor-mc 7/7 vdone=0 + hard-hang, mainline-mc feed stalls lvl=12B) — do NOT run VDEC sampling there; use it for corpus prep, frame extraction, CPU-reference decodes.
+Run the boot-lottery protocol on .104 + .178 in parallel each tick (rolls interleave; identical ko builds, same protocol).
+NEVER touch .197 (HDMI box — re-tasked to the TMDS/vid-PLL patch) or any other board.
 LIVE JOURNAL: append one line per meaningful action to /home/qvy/work-journals/hevc.log
 (`echo "$(date +%H:%M) <action + key number>" >> ...`) — a forwarder relays to the user live.
 
