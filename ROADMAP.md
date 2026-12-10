@@ -271,6 +271,17 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 no sudo, gate = hevc-wd OR PID1 watchdog0 holder, stage kit
                 auto-detected /root|/home/qvy hevc-stage, GE2D lease guard refuses
                 before 2026-12-10 08:30 unless FORCE=1, log p9-ab136.log).**
+            (j) **[P10 CODED 2026-12-10 tick 38 — UNTESTED, board-blocked]** vendor
+                hevc_recover()-style one-shot parser+MCU reset at parked pswd
+                exhaustion (param `hevc_p10_recover`, 0=old park — A/B-safe). Vendor
+                evidence: vh265.c:7399 ISR decode-timeout (2 s) -> hevc_recover()
+                (7072) = stop WITHOUT loadmc + DOS_SW_RESET3 pulse + parser re-init +
+                stream reseed at live rd + boot + ACTION_DONE. Distinct from T14
+                dead-end (no loadmc, parked context, no in-flight pic to roll back).
+                Needs testdata/hevc_1080p30_idr30.h265 (5 IDRs — recovery resumes at
+                next IDR; original stream has ONE). Answers the terminal question:
+                is the freeze recoverable AT ALL. Test when .104 back: scp idr30
+                stream + live-deploy P10 ko, run p10=1 vs p10=0 on idr30 stream.
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
       UPDATED 2026-12-09 tick 9: eml now carries finding (2) — parked
@@ -314,7 +325,6 @@ STATE note: full `make modules` in podman armbian image, LOCALVERSION=-edge-meso
 from make line only).
 
 ## Worklog (append-only, newest last)
-
 - 2026-12-09 USER CONSTRAINT: power cycle NOT possible until user can reach the panel
   (evening). While .104 is down: do HOST-SIDE work only — review the 9b80a8bc parked-ack
   ISR diff for boot-hang candidates, prepare a corrected build, and keep the tick report
@@ -768,3 +778,36 @@ from make line only).
   smoke-tested). bash -n clean; synced to scripts/ (md5 695bbeb7). NEXT TICK: .104 answers
   -> watcher auto-runs ladder on 104; else after 08:30 -> decide .136 A/B run
   (`p9-ab.sh 3 136`) IF ge2d loop stands down — ladder is now zero-prep for that case.
+
+- 2026-12-10 tick 38 — .104 STILL DOWN (ping OK, sshd connection-refused ~3h20m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 2966394 healthy 1h48/12h);
+  .136 GE2D-leased until 08:30, untouched (ping-only liveness). Host-side step DONE:
+  **wall-content hypothesis tested + DEAD, P10 found + CODED.**
+  (1) CONTENT TRIGGER RULED OUT: hevc_1080p30.h265 has a uniform GOP (I + repeating
+  P-B-B-B, no scene cut, no size anomaly at pics 28-33), exactly ONE IDR (type 20 at
+  stream head), and the wall position VARIES 30→43 with boot luck — the freeze is not
+  content-addressed. P8a tail-wall rd offset (0x89b80≈564KB) matches 38 frames x avg
+  size — rd merely tracks consumed bytes, nothing special there.
+  (2) NEW LEAD P10 from vendor source: vh265.c:7399 — the vendor's OWN answer to a
+  stalled MCU (DEC_STATUS echo unchanged ~2 s, decode_timeout_val=200 polls) is
+  hevc_recover() (vh265.c:7072): amhevc_stop (MPSR=0+CPSR=0, NO uCode reload — the
+  loadmc call is commented out IN the vendor), PARSER_VIDEO_RP=rd, DOS_SW_RESET3 pulse
+  (bits 3,4,8,11,12,14,15,17,18,19), parser-engine re-init, stream-reg reseed at live rd,
+  SBC rebaseline, esparser PFIFO reset + refetch, scratch/workspace restore, INT/SHIFT
+  re-init, NAL_SEARCH auto, WAIT_FLAG+mbox re-arm, MPSR=1 boot, DEC_STATUS=ACTION_DONE+kick.
+  Distinct from the T14 dead-end (that was stop/LOADMC/start in the recheck-storm context
+  with corrupted SW state; the parked-side freeze has NO in-flight pic to roll back —
+  DPB holds N clean frames and the resume point is the next IDR).
+  (3) CODED: codec_hevc_p10_recover() + one-shot hook at pswd exhaustion (param
+  `hevc_p10_recover`, default 0 = old park behavior — A/B-safe). Runs in decode_poll work
+  context (msleep OK, no spinlock there). DECODE_SIZE read-back after reset: reseed only
+  if the pulse cleared it (vendor doesn't reprogram it => assist scratch likely survives).
+  (4) TEST FIXTURE: testdata/hevc_1080p30_idr30.h265 (keyint=30 close-gop, 5 IDRs at
+  pics 0/30/60/90/120, 2.36MB) — REQUIRED because recovery resumes at the next IDR and
+  the original stream has none. Even a perfect P10 costs one GOP per freeze on this
+  stream (150/150 needs prevention, not recovery) — the experiment answers the terminal
+  question: IS the a41f03e0 freeze recoverable at all? If yes -> prevention becomes the
+  follow-up; if no -> the blob is terminal-stuck and only the full chunk-feed port remains.
+  (5) ko building via worktree make modules (build-p10.log). NEXT TICK: ko md5-pin,
+  commit+push; when .104 returns: live-deploy, run idr30 stream p10=1 vs p10=0 (watch
+  hevc-p10 lines + outputs past 43); scp idr30 stream to board /root first.

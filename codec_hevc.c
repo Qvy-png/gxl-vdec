@@ -93,6 +93,20 @@ MODULE_PARM_DESC(hevc_p9_rd, "accept parked level ack when rd advanced since las
 static bool hevc_p7_rebase;
 module_param(hevc_p7_rebase, bool, 0644);
 MODULE_PARM_DESC(hevc_p7_rebase, "P7: rebaseline SHIFT_BYTE_COUNT to rd at the parked STARVE re-arm");
+
+/* P10: one-shot vendor hevc_recover()-style parser+MCU reset at parked
+ * parse-silence exhaustion (vh265.c:7072). The vendor's own answer to a
+ * stuck MCU (DEC_STATUS echo unchanged ~2 s): halt the MCU WITHOUT a
+ * uCode reload (the vendor's loadmc call is commented out inside
+ * hevc_recover), pulse DOS_SW_RESET3, re-init the parser engine, reseed
+ * stream regs at the live rd, boot, re-kick. Distinct from the T12-T14
+ * stop/loadmc/start regressions: no loadmc, and parked-side context
+ * (after re-kicks are proven useless), not the recheck storm.
+ * One-shot per session — the vendor guards repeats too.
+ */
+static int hevc_p10_recover;
+module_param(hevc_p10_recover, int, 0644);
+MODULE_PARM_DESC(hevc_p10_recover, "P10: one-shot vendor-style parser reset at parked pswd exhaustion (0=off)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -373,6 +387,7 @@ struct codec_hevc {
 	u32 parked_rd;		/* P9: STREAM_RD at last consumed parked ack */
 	u32 p9_acks;		/* P9: acks accepted by the rd rule alone */
 	u32 p7_n;		/* P7 SHIFT_BYTE_COUNT rebaselines applied */
+	u32 p10_n;		/* P10 vendor-style recoveries run (max 1) */
 
 	/* P8a search-wait: armed at vendor decode-done instead of the
 	 * host parse-next 4-kick. ev_seq moving before the deadline =
@@ -2050,6 +2065,152 @@ static void codec_hevc_pswd_arm(struct codec_hevc *hevc)
 			      msecs_to_jiffies(hevc_pswd_ms));
 }
 
+/*
+ * P10: vendor hevc_recover() (vh265.c:7072) ported to the parked side.
+ * Faithful order: halt MCU (amhevc_stop equiv, NO uCode reload) ->
+ * PARSER_VIDEO_RP = rd -> DOS_SW_RESET3 pulse (vendor bit set) ->
+ * parser-engine re-init -> stream-reg reseed at the live rd ->
+ * esparser PFIFO reset + refetch (proven rung25 recipe) -> scratch +
+ * workspace restore -> INT/SHIFT re-init -> NAL_SEARCH auto -> WAIT_FLAG
+ * + mbox clear/mask -> MPSR boot -> command re-kick. Runs from the
+ * decode_poll work context (no atomicity; msleep OK).
+ */
+static void codec_hevc_p10_recover(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+	u32 s0 = amvdec_read_dos(core, HEVC_STREAM_START_ADDR);
+	u32 s1 = amvdec_read_dos(core, HEVC_STREAM_END_ADDR);
+	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
+	u32 buf = s1 - s0;
+	u32 sbc = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
+	u32 dsz = amvdec_read_dos(core, HEVC_DECODE_SIZE);
+	u32 rem = buf ? sbc % buf : 0;
+	u32 rdoff = rd - s0;
+	u32 nb = sbc - rem + rdoff;
+	int i;
+
+	if (buf && rem > rdoff)
+		nb += buf;
+	dev_info(core->dev,
+		 "hevc-p10: RECOVER rd=%08x wr=%08x lvl=%08x sbc=%08x->%08x dsz=%08x\n",
+		 rd, wr, amvdec_read_dos(core, HEVC_STREAM_LEVEL),
+		 sbc, nb, dsz);
+
+	/* vendor: amhevc_stop() + msleep(20) — halt the MCU, uCode stays
+	 * resident (hevc_recover's amhevc_loadmc call is commented out).
+	 * Vendor stop = MPSR=0 + CPSR(0xcc84)=0 (amvdec.c).
+	 */
+	amvdec_write_dos(core, HEVC_MPSR, 0);
+	amvdec_write_dos(core, 0xcc84, 0);
+	msleep(20);
+
+	/* vendor: PARSER_VIDEO_RP = rd (parser reg 0x8c) */
+	amvdec_write_parser(core, 0x8c, rd);
+
+	/* vendor DOS_SW_RESET3 pulse (vh265.c:7131) */
+	amvdec_write_dos(core, DOS_SW_RESET3,
+			 BIT(3) | BIT(4) | BIT(8) | BIT(11) | BIT(12) |
+			 BIT(14) | BIT(15) | BIT(17) | BIT(18) | BIT(19));
+	udelay(200);
+	amvdec_write_dos(core, DOS_SW_RESET3, 0);
+
+	/* parser-engine re-init (same block as the proven rung25) */
+	amvdec_write_dos(core, HEVC_SHIFT_CONTROL,
+			 (3 << 6) | BIT(5) | BIT(2) | BIT(0));
+	amvdec_write_dos(core, HEVC_CABAC_CONTROL, 1);
+	amvdec_write_dos(core, HEVC_PARSER_CORE_CONTROL, 1);
+	amvdec_write_dos(core, HEVC_PARSER_VERSION, 0x5a5a55aa);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE, BIT(16));
+	for (i = 0; i < ARRAY_SIZE(vdec_hevc_parser_cmd); ++i)
+		amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE,
+				 vdec_hevc_parser_cmd[i]);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_0, PARSER_CMD_SKIP_CFG_0);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_1, PARSER_CMD_SKIP_CFG_1);
+	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_2, PARSER_CMD_SKIP_CFG_2);
+	amvdec_write_dos(core, HEVC_PARSER_IF_CONTROL,
+			 BIT(5) | BIT(2) | BIT(0));
+
+	/* stream regs reseed at the live position (vendor order) */
+	amvdec_write_dos(core, HEVC_STREAM_START_ADDR, s0);
+	amvdec_write_dos(core, HEVC_STREAM_END_ADDR, s1);
+	amvdec_write_dos(core, HEVC_STREAM_RD_PTR, rd);
+	amvdec_write_dos(core, HEVC_STREAM_WR_PTR, wr);
+	amvdec_write_dos(core, HEVC_STREAM_CONTROL,
+			 amvdec_read_dos(core, HEVC_STREAM_CONTROL) |
+			 BIT(3) | BIT(0));
+	amvdec_write_dos(core, HEVC_STREAM_FIFO_CTL,
+			 amvdec_read_dos(core, HEVC_STREAM_FIFO_CTL) |
+			 BIT(29));
+	amvdec_write_dos(core, HEVC_SHIFT_BYTE_COUNT, nb);
+
+	/* The vendor does NOT reprogram DECODE_SIZE in recover — the
+	 * assist scratch survives the pulse. Read back; only reseed if
+	 * the pulse cleared it, preserving the available-bytes delta.
+	 */
+	if (amvdec_read_dos(core, HEVC_DECODE_SIZE) == 0) {
+		amvdec_write_dos(core, HEVC_DECODE_SIZE, (dsz - sbc) + nb);
+		dev_info(core->dev,
+			 "hevc-p10: dsz cleared by reset -> %08x\n",
+			 (dsz - sbc) + nb);
+	}
+
+	/* esparser PFIFO reset + refetch (proven rung25 recipe) */
+	amvdec_write_parser(core, 0x00,
+			    amvdec_read_parser(core, 0x00) | BIT(15));
+	udelay(50);
+	amvdec_write_parser(core, 0x00, 0);
+	amvdec_write_parser(core, 0x18, 0);
+	amvdec_write_parser(core, 0x1c, 0);
+	amvdec_write_parser(core, 0x30, 0xffff);
+	amvdec_write_parser(core, 0x8c, rd);
+	if (wr > rd)
+		esparser_refetch_region(sess, rd,
+					min_t(u32, wr - rd, 128 * SZ_1K));
+
+	codec_hevc_restore_scratch(hevc);
+	amvdec_write_dos(core, HEVC_AUX_ADR, hevc->aux_paddr);
+	amvdec_write_dos(core, HEVC_AUX_DATA_SIZE,
+			 (((SIZE_AUX) >> 4) << 16) | 0);
+
+	amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL,
+			 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL) &
+			 0x03ffffff);
+	amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL,
+			 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL) |
+			 (3 << 29) | BIT(27) | BIT(24) | BIT(22) |
+			 BIT(7) | BIT(4) | BIT(0));
+	amvdec_write_dos(core, HEVC_SHIFT_STATUS,
+			 amvdec_read_dos(core, HEVC_SHIFT_STATUS) |
+			 BIT(1) | BIT(0));
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, 0);
+
+	/* vendor: NAL_SEARCH_CTL auto mode; our proven auto value is 0x4 */
+	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+
+	/* vendor tail: WAIT_FLAG=1, mbox1 clear+mask, then amhevc_start */
+	amvdec_write_dos(core, HEVC_WAIT_FLAG, 1);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_CLR_REG, 1);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_FIQ_SEL, 0);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_MASK, 1);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_FIQ_SEL, 0);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
+	amvdec_write_dos(core, HEVC_MPSR, 1);
+	udelay(200);
+
+	/* vendor tail: DEC_STATUS=ACTION_DONE + MAIN_REQ — the rebooted
+	 * MCU runs its boot sequence and auto-search resumes. If it stays
+	 * silent, the fresh pswd budget re-kicks 0x4 through the proven
+	 * host-driven path (hook resets psilent_n).
+	 */
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, HEVC_ACTION_DONE);
+	hevc_mcu_kick(core);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	dev_info(core->dev, "hevc-p10: recovery done, ACTION_DONE kicked\n");
+}
+
 static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 {
 	struct amvdec_session *sess = hevc->sess;
@@ -2075,6 +2236,20 @@ static void codec_hevc_parse_silent_wd(struct codec_hevc *hevc)
 		 amvdec_read_dos(core, HEVC_WAIT_FLAG),
 		 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL));
 	if (hevc->psilent_n >= 5) {
+		/* P10: before parking forever, spend the one-shot
+		 * vendor-style recovery (the vendor's own answer to a
+		 * stalled MCU). Keep pswd armed: the re-kick ladder
+		 * drives the post-reset boot handshake.
+		 */
+		if (hevc_p10_recover && !hevc->p10_n) {
+			hevc->p10_n++;
+			codec_hevc_p10_recover(hevc);
+			hevc->psilent_n = 0;
+			hevc->psilent_ev = hevc->ev_seq;
+			schedule_delayed_work(&hevc->decode_poll,
+					      msecs_to_jiffies(hevc_pswd_ms));
+			return;
+		}
 		/* gentle path proven useless on this freeze: disarm
 		 * and stay quiet (ladder handoff regressed before —
 		 * no shotgunning, Dec-8 rule)
