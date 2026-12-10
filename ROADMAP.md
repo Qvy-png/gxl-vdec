@@ -319,6 +319,10 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 (pulses = dmesg 'hevc-p11: FETCH pulse' count), per-arm mean.
                 bash -n clean, rc=3 lease abort + rc=1 bad-board verified.
                 Run on .104 return: `p11-ab.sh 1 104` (~12 min).**
+                **P11 STATIC REVIEW DONE (tick 57): CLEAN — hook order, A/B-safety
+                (p11=0 == validated park path exactly), work-context safety, restore-pre
+                pulse semantics, bounded silicon risk (Dec-7 write proven non-fatal),
+                artifact provenance all verified. Ready to run unattended.**
                 **(k) [P12 BUILT+PINNED+LADDER READY 2026-12-10 tick 52]** rung25
                 esparser PFIFO reset+refetch ISOLATED as standalone one-shot at
                 parked pswd exhaustion (param `hevc_p12_pfifo`, 0=old park —
@@ -1237,4 +1241,32 @@ from make line only).
   stream fixtures match (original 320bacb1, idr30 de4be8f2), live-deploy PINNED_MD5 gate
   intact, all 7 chain scripts bash -n clean. Host-side queue remains EMPTY — everything
   board-gated. NEXT TICK: .104 answers -> watcher auto-runs derate + P9->P11->P12->P10;
+  if .watch-fired exists -> analyze ab-sequence.log per ladder.
+
+- 2026-12-10 tick 57 — .104 STILL DOWN (ping OK, sshd connection-refused ~11h50m since the
+  23:47 boot stall — POWER CYCLE STILL NEEDED; watcher pid 3368725 healthy 13min/24h, no
+  .watch-fired, no ladder logs); .136 alive (up 14 min) but HEVC-DROPPED per tick 50 —
+  untouched (hostname/uptime probe only). Host-side step DONE: **P11 static review round 1
+  (the last un-reviewed pinned ko — P9 t36, P10 t39, P12 t53) — CLEAN, no code change.**
+  (1) HOOK ORDER verified in live source: P11→P12→P10→park at psilent_n>=5, each one-shot
+  (pXX_n guard), each grants fresh pswd budget via the identical reset trio
+  (psilent_n=0, psilent_ev=ev_seq, schedule_delayed_work).
+  (2) A/B-SAFE: hevc_p11_fetch=0 skips the hook; ko 108640b4 predates P12 (no hevc_p12_pfifo
+  param — modinfo confirms only pswd/p9/p10/p11/vendor_mc) and p10 defaults 0, so the
+  p11=0 arm reduces EXACTLY to the validated park path.
+  (3) CONTEXT SAFE: parse_silent_wd runs in decode_poll work under hevc->lock; udelay(200)
+  legal, no sleep, no re-lock.
+  (4) PULSE DESIGN SOUND: read pre -> write pre|val -> udelay(200) -> restore pre (NOT 0 —
+  preserves any MCU-side bits); log-before + post-snapshot per Dec-8 rule; param IS the
+  OR-value so both candidate semantics (1, and 32768 = the 0x8000 the MCU LI's before each
+  fetch read per tick-46 firmware map) A/B without rebuilds.
+  (5) SILICON RISK BOUNDED: Dec-7 CMD_FETCH write landed on the DONE path without hanging
+  the bus — write is proven non-fatal at register level; worst case = still frozen -> park
+  -> watchdog, /tmp live-deploy only.
+  (6) PROVENANCE: ko mtime 07:27:58 > commit 9073473 07:26:45; vermagic
+  7.2.15-edge-meson64; NO BTF section (0 hits); 'hevc-p11: FETCH pulse' string present;
+  p11-ab.sh insmod passes ONLY vendor_mc+pswd+p11 (isolation), pulses= grep matches the
+  emit string, HEVC_PARSER_CMD_FETCH=0xc450 == firmware-map word 0x3114 x4.
+  Host-side queue remains EMPTY — everything board-gated on the .104 physical power cycle.
+  NEXT TICK: .104 answers -> watcher auto-runs derate + ab-sequence (P9->P11->P12->P10);
   if .watch-fired exists -> analyze ab-sequence.log per ladder.
