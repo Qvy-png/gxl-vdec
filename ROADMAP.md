@@ -522,6 +522,37 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       ans=0 on good rolls => untestable on this stream; drop => old dialect
       correct, B2 dead. NOT chained into the watcher — runs only after P13
       selects Branch B (design §6), same healthy .178 boot as b1-ab.
+- [x] **A — Branch A reactive arms PRE-CODED (tick 109, board-ready, awaits P13
+      verdict = Branch A)**: the §6 decision tree pre-staged Branch B (B1/B2) but
+      left Branch A (P13 aut>0) with NO code — closing that gap symmetrically.
+      Params `hevc_a1_nokick` + `hevc_a2_search` (both 0644, default 0 = reduces
+      EXACTLY to current). **A1**: at the P8a FALLBACK deadline, grant up to N
+      extra search-wait windows (each = p8a_swait_ms) before falling through to
+      the old 4-kick — bounded "strip the kick" with behavior floor; budget
+      resets per swait window (vendor_done). **A2**: isr_body intercept BEFORE
+      the vendor-NAL dialect remap (which today swallows 0x9 <=0x27 into the
+      slice parse-done tail and answers a SEARCH_DONE with a DECODE command on
+      a stale RPM — the misroute A2 exists to fix): on dec_status==0x9 read
+      CUR_NAL_UNIT_TYPE (=SCRATCH_J &0x3f, same source as the parse-done tail)
+      and answer with the vendor parse_type map (vh265.c:7604-7778: VPS 32->1,
+      SPS 33->2, PPS 34->3, slice 0..21->4, else f0 DISCARD) + MAIN_REQ +
+      pswd_arm + ev_seq++ (keeps the swait AUTONOMOUS discriminator alive);
+      second hook absorbs param-set parse answers (st 1/2/3): ev_seq++ only,
+      NO slice decode tail on a param-set RPM — the MCU auto-searches and
+      raises 0x9 again. Vendor have_vps/sps/pps gating deliberately NOT ported
+      (error recovery; direct map equivalent on well-formed stream — documented
+      deviation). ISR-path only: if the armed blob delivers 0x9 as a level with
+      no mbox1 pulse, no a2 lines appear and the ladder verdict says so.
+      ko a12-c8bf5704 pinned (BTF-stripped, vermagic OK, full param superset
+      incl. p13/b1/b2 verified via modinfo, hevc-a strings x3). Ladder
+      scripts/a12-ab.sh (live+repo md5 99e51769, bash -n clean, bad-board gate
+      rc=1 verified): arms A=1 (a1=15 a2=1) / A=0, FIXED cfg p4=0 p5=1 p8a=100
+      h10=0 h11=0 **p13=7** (Branch A premise = engine vendor-armed; A=0 arm is
+      exactly the P13-7 control), rolls-per-boot + sysfs flip on zombie-ref,
+      RESULT carries aut/a1ext/s9/hdr, self-checks: baseline-silent + fb>0&
+      a1ext=0 warn + s9>0 headline marker. Verdict space in ladder header.
+      NOT chained into the watcher — runs only after P13 selects Branch A,
+      same healthy .178 boot as the p13 leg.
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2998,3 +3029,43 @@ h11-ab178.log (watcher auto-chain; dyndbg marker now trustworthy), decide Branch
 from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot; then H13 v3
 session. If still hostile: idle-hold + watcher health-check. If the watcher expires
 (~16:43) without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 109 (2026-12-11 ~06:23-06:50): HOST-SIDE TICK — **BRANCH A GAP FOUND+CLOSED:
+  A1+A2 reactive arms PRE-CODED, BUILT, PINNED, LADDER READY** (the §6 decision tree
+  pre-staged Branch B at ticks 92-95 but left Branch A with zero code — if the P13
+  verdict lands aut>0, healthy board time would have been burned on host-side coding).
+  (.104 aml-1 UP boot 83a68444 up6h18 untouched; .136 aml-2 UP factory-only; .178
+  aml-4 STILL poisoned — boot bcbff6f8 up ~2h at check, NO user cycle yet; POWER
+  CYCLE OWED, ask #16 stands, normal unplug suffices. Watcher pid 2318945 healthy
+  1h41/12h (~16:43), no .watch-fired, chain logs not created.)
+  (1) VENDOR SOURCE RE-READ: full 0x9 NAL_SEARCH_DONE handler vh265.c:7604-7778
+  mapped (CUR_NAL_UNIT_TYPE = HEVC_ASSIST_SCRATCH_J — already our parse-done NAL
+  source at codec_hevc.c:4073; parse_type map VPS32->1 SPS33->2 PPS34->3 slice
+  0..21->4 else f0; f0+MAIN_REQ on EOS nal; CTL=0x2 disarm when all headers seen
+  — already covered by P13b). MISROUTE CONFIRMED in our hybrid: 0x9 currently
+  falls into the vendor-NAL dialect remap (<=0x27 branch) and gets answered with
+  a DECODE command on a stale RPM — exactly what design §6 A2 says to fix.
+  (2) CODED (commit this tick): params hevc_a1_nokick (bounded no-kick search-wait
+  extensions at the P8a FALLBACK point, budget resets per window in vendor_done,
+  falls through to old kick = behavior floor) + hevc_a2_search (isr_body intercept
+  BEFORE the dialect remap: 0x9 -> naltype->parse_type write + MAIN_REQ + pswd_arm
+  + ev_seq++; param-set answers st 1/2/3 absorbed with ev_seq++ only, no slice
+  tail). Both 0644, default 0 reduces EXACTLY to current (A/B-safe). Deviations
+  documented in-code: vendor have_vps/sps/pps gating not ported (error recovery);
+  ISR-path only (level-delivered 0x9 would show as s9=0 + a1ext>0 — the ladder
+  verdict space distinguishes). Parked-branch isr_body route cannot reach the A2
+  hooks (parked gate accepts nibble {4,6} only — 0x9 nibble never routed there).
+  (3) BUILT+PINNED: worktree pre-check = repo HEAD byte-identical (no hevc-re
+  drift); podman bisect-worktree build rc=0; BTF-stripped md5 c8bf5704, vermagic
+  7.2.15-edge-meson64, modinfo shows a1/a2 params + full superset (b2/p13 intact),
+  hevc-a strings x3. Pinned ~/hevc-unattended/ko/a12-c8bf5704-meson-vdec.ko +
+  sidecar. (4) LADDER scripts/a12-ab.sh (live+repo md5 99e51769): arms A=1(a1=15
+  a2=1)/A=0, fixed cfg p13=7 (Branch A premise), RESULT aut/a1ext/s9/hdr,
+  self-checks incl. baseline-silent + s9>0 headline; bash -n clean, bad-board
+  gate rc=1 verified. NOT chained into the watcher (Branch-selective, like b1/b2).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain; dyndbg marker now trustworthy), decide Branch
+from P13 aut= counts; Branch A -> a12-ab.sh 2 178 same healthy boot; Branch B ->
+b1-ab then b2-ab; then H13 v3 session. If still hostile: idle-hold + watcher
+health-check. If the watcher expires (~16:43) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).

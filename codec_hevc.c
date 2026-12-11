@@ -124,6 +124,30 @@ static int hevc_b2_getdata;
 module_param(hevc_b2_getdata, int, 0644);
 MODULE_PARM_DESC(hevc_b2_getdata, "B2: answer BUFEMPTY with vendor DECODE_SIZE top-up + ff/fd instead of decode re-command (0=off=current)");
 
+/*
+ * Branch A (design doc chunk-feed-port-design.md §6): reactive-model arms,
+ * pre-coded while the P13 verdict is board-gated. Both default 0 and reduce
+ * EXACTLY to the current behavior when off.
+ *  hevc_a1_nokick: at the P8a FALLBACK deadline, grant up to N extra
+ *      search-wait windows before falling back to the old host 4-kick
+ *      (bounded version of "strip the kick entirely", behavior floor kept).
+ *  hevc_a2_search: answer the vendor 0x9 NAL_SEARCH_DONE event with the
+ *      parse_type selected from CUR_NAL_UNIT_TYPE = SCRATCH_J per
+ *      vh265.c:7604-7778 (VPS->1 SPS->2 PPS->3 slice 0..21->4 else f0),
+ *      and absorb param-set parse answers instead of running them through
+ *      the slice decode tail. Without this, 0x9 falls into the vendor-NAL
+ *      dialect remap and gets answered with a DECODE command on a stale
+ *      RPM — the exact misroute A2 exists to fix.
+ * ISR-path only: if the armed blob delivers 0x9 as a level without an
+ * mbox1 pulse, no a2 line appears and the P13/A-ladder verdict says so.
+ */
+static int hevc_a1_nokick;
+module_param(hevc_a1_nokick, int, 0644);
+MODULE_PARM_DESC(hevc_a1_nokick, "A1: bounded no-kick search-wait extensions at P8a FALLBACK (0=off=current)");
+static int hevc_a2_search;
+module_param(hevc_a2_search, int, 0644);
+MODULE_PARM_DESC(hevc_a2_search, "A2: vendor-style 0x9 SEARCH_DONE parse response via CUR_NAL_UNIT_TYPE (0=off=current)");
+
 /* P9: parked-ack freshness via rd-advance. A level answer (no mbox pulse)
  * leaves ev_seq frozen, so parked_gen cannot tell a NEW answer to the
  * latest parse-next kick from the SAME stuck level still sitting there.
@@ -377,6 +401,7 @@ static void hevc_mcu_kick(struct amvdec_core *core)
 #define HEVC_NAL_UNIT_SEI                    0x7
 #define HEVC_SLICE_SEGMENT_DONE              0x8
 #define HEVC_NAL_SEARCH_DONE                 0x9
+#define HEVC_DISCARD_NAL                     0xf0	/* vendor vh265.c:603 */
 #define HEVC_DECPIC_DATA_DONE                0xa
 #define HEVC_DECPIC_DATA_ERROR               0xb
 #define HEVC_SEI_DAT                         0xc
@@ -600,6 +625,12 @@ struct codec_hevc {
 	u32 b2_ff;			/* 0xff ACTION_DONE answers (st==0x24) */
 	u32 b2_fd;			/* 0xfd DEC_CONT answers (st==0x20) */
 	u32 b2_below;			/* lvl < 0x200: fell through to old recipe */
+
+	/* Branch A reactive arms (session-scoped) */
+	u32 a1_extends;			/* A1: no-kick extensions this swait window */
+	u32 a2_search9;			/* A2: 0x9 SEARCH_DONE parse responses */
+	u32 a2_hdr;			/* A2: param-set parse answers absorbed */
+	u32 a2_discard;			/* A2: f0 DISCARD responses (EOS/other) */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -2709,6 +2740,7 @@ static void codec_hevc_vendor_done(struct codec_hevc *hevc)
 	 * this window TIMEOUT instantly — reset the deadline at arm.
 	 */
 	hevc->b1_deadline = 0;
+	hevc->a1_extends = 0;	/* A1: fresh no-kick budget per window */
 	hevc->swait_deadline = jiffies + msecs_to_jiffies(hevc_p8a_swait_ms);
 	dev_info(core->dev, "hevc-pol: P8a SWAIT arm ev=%u (%d ms)\n",
 		 hevc->ev_seq, hevc_p8a_swait_ms);
@@ -2807,6 +2839,26 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			goto unlock;
 		}
 		if (time_after(jiffies, hevc->swait_deadline)) {
+			/* A1: reactive mode — the vendor never commands
+			 * the next parse after decode-done; extend the
+			 * search-wait instead of kicking. Bounded: after
+			 * hevc_a1_nokick extensions fall through to the
+			 * old FALLBACK kick (behavior floor).
+			 */
+			if (hevc_a1_nokick &&
+			    hevc->a1_extends < hevc_a1_nokick) {
+				hevc->a1_extends++;
+				hevc->swait_deadline = jiffies +
+					msecs_to_jiffies(hevc_p8a_swait_ms);
+				dev_info(core->dev,
+					 "hevc-a1: no-kick extend %u/%u ev=%u aut=%u fb=%u\n",
+					 hevc->a1_extends, hevc_a1_nokick,
+					 hevc->ev_seq, hevc->swait_autonomous,
+					 hevc->swait_fallback);
+				schedule_delayed_work(&hevc->decode_poll,
+						      msecs_to_jiffies(20));
+				goto unlock;
+			}
 			if (hevc_b1_mpcgate) {
 				u32 mpc = amvdec_read_dos(core, 0xcc18);
 
@@ -3968,6 +4020,64 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		 * solely by the poll arbiter: st + INTR bit8 + settle).
 		 * Ignore the echo; keep decode_pending alive.
 		 */
+		goto unlock;
+	}
+	/* A2: reactive SEARCH_DONE answer (vendor vh265.c:7604-7778).
+	 * The MCU finished searching to the next AU and awaits the
+	 * parse command for THAT nal type. The vendor's have_vps/sps/
+	 * pps gating around 1/2/3 is error recovery — on a well-formed
+	 * stream the direct naltype->parse_type map is equivalent.
+	 * nal types: 0..21 coded slices (incl. IRAP 16..21), 32/33/34
+	 * VPS/SPS/PPS, 36 EOS, 39/40 SEI (kept off: P13 review — SEI
+	 * bits orthogonal, our CTL writes stay bare) -> f0 DISCARD.
+	 * Must sit BEFORE the vendor-NAL dialect remap, which today
+	 * swallows 0x9 (<=0x27) into the slice parse-done tail and
+	 * answers it with a DECODE command on a stale RPM.
+	 */
+	if (hevc_a2_search && hevc_vendor_mc &&
+	    dec_status == HEVC_NAL_SEARCH_DONE) {
+		u32 nal = amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_J) & 0x3f;
+		u32 parse_type;
+
+		if (nal == 32)
+			parse_type = HEVC_NAL_UNIT_VPS;
+		else if (nal == 33)
+			parse_type = HEVC_NAL_UNIT_SPS;
+		else if (nal == 34)
+			parse_type = HEVC_NAL_UNIT_PPS;
+		else if (nal <= 21)
+			parse_type = HEVC_NAL_UNIT_CODED_SLICE_SEGMENT;
+		else
+			parse_type = HEVC_DISCARD_NAL;
+		if (parse_type == HEVC_DISCARD_NAL)
+			hevc->a2_discard++;
+		else
+			hevc->a2_search9++;
+		/* real MCU event: keep the swait AUTONOMOUS
+		 * discriminator (ev_seq) alive
+		 */
+		hevc->ev_seq++;
+		dev_info(core->dev,
+			 "hevc-a2: SEARCH_DONE nal=%u -> parse %02x s9=%u hdr=%u disc=%u\n",
+			 nal, parse_type, hevc->a2_search9, hevc->a2_hdr,
+			 hevc->a2_discard);
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG, parse_type);
+		hevc_mcu_kick(core);
+		codec_hevc_pswd_arm(hevc);
+		goto unlock;
+	}
+	/* A2: param-set parse answer — the MCU parsed VPS/SPS/PPS and
+	 * auto-searches to the next AU (raises 0x9 again). Do NOT run
+	 * the slice decode tail on a param-set RPM.
+	 */
+	if (hevc_a2_search && hevc_vendor_mc &&
+	    (dec_status == HEVC_NAL_UNIT_VPS ||
+	     dec_status == HEVC_NAL_UNIT_SPS ||
+	     dec_status == HEVC_NAL_UNIT_PPS)) {
+		hevc->ev_seq++;
+		hevc->a2_hdr++;
+		dev_info(core->dev, "hevc-a2: header st=%02x absorbed hdr=%u\n",
+			 dec_status, hevc->a2_hdr);
 		goto unlock;
 	}
 	if (hevc_vendor_mc && dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT &&
