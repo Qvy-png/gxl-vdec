@@ -4039,3 +4039,49 @@ If still hostile: idle-hold + watcher health-check + check whether RE loop lande
 (-> h13poll v9 fold-in if it carries a new discriminator); do NOT retry filesink/dump
 pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).
+
+- TICK 141 (2026-12-11 ~12:43-13:05): HOST-SIDE STEP — **h13poll v9 BUILT+PINNED
+  (R34 fold-in, tick-134/137/139 precedent)**. (.104 aml-1 UP boot 68f1ba73 soak-lab
+  CLEAN (hevc-wd active, meson_vdec loaded refcnt 0); .136 aml-2 factory-only boot
+  ef76ef34 untouched; .178 aml-4 STILL poisoned — boot bcbff6f8 up 8h17 at check,
+  fake-RPM class, NO user cycle; POWER CYCLE OWED, ask #36, normal unplug suffices.
+  Watcher pid 2546615 healthy single instance (~4h05 into 12 h ceiling ~20:39),
+  armed-unfired, no .watch-fired, chain logs absent. RE loop landed tick 38
+  (abb0d24, docs/re-r34-cmdstatus.md) — its H15 amend (§5: 2 readback arbiters +
+  0xc478 gate read) is the fold-in source; R33 correction (§1) folded as context.)
+  KO v8->v9 (h13poll/h13poll.c): pw[] += CABAC_LEFT_INFO 0xc478 (APPENDED last,
+  idx 22 — no renumbering, v8 precedent; §1/§5d: bit0 gates the mcu inject/shuttle
+  branch immediately after the wall-cmd inject, park value = exact gate input the mcu
+  saw; read-safety proven — same word already read under cband since v4). New counters:
+  ARBITER-1 n_mcst_eq/n_mcst_ne — MANUAL_CMD[20:16] vs CMD_STATUS[4:0] per-sample
+  equality (§2/§5b: readback value is a side-effecting drain, so the equality itself
+  is the arbiter: any mismatch => independent encodings, pcst decode stays empirical);
+  ARBITER-2 gated on the pcst-wall substate (fn31+st0, programmatic from v8):
+  decodeBin[31] set + cabac_ready[21] clear => n_wall_db_starved (CABAC-context
+  starvation CONFIRMED = R34 §3 sharpened wall story); ready set at wall =>
+  n_wall_db_ready (completion lost upstream, H9 class); else n_wall_db_idle.
+  n_wall_left0/1 = LEFT-gate bit0 at wall samples. New separate `h13: R34-VERDICT
+  mcst_eq= mcst_ne= db_starved= db_ready= db_idle= left_last= left_w1= left_w0=
+  => MCST-SAMEPORT|MCST-INDEPENDENT, CABAC-STARVED|CABAC-READY-LOST|CABAC-IDLE|
+  CABAC-NO-WALL, LEFTGATE-0|LEFTGATE-1|LEFTGATE-NOWALL` line; PW/R31/R32/R33
+  anchors untouched.
+  Build: podman module-only, zero warnings; BTF stripped (.BTF.base layout matches
+  validated); vermagic 7.2.15-edge-meson64 OK; R34 strings x7. PINNED
+  ~/hevc-unattended/ko/h13poll-v9.ko md5 2c0585ba769021027632e965488d445e + sidecar;
+  REPRODUCIBILITY verified (clean rebuild -> identical md5).
+  SESSION h13-session.sh v9: all three md5 sites (header, POLLER_MD5, scp path,
+  remote gate) moved v8->v9 in one pass (tick-139 stale-gate class pre-empted);
+  RESULT line += mcst_eq/mcst_ne/db_starved/db_ready/left_last/r34_verdict;
+  evidence grep += R34-VERDICT. Offline parse test on synthetic verdict line: all
+  six fields extract correctly, negative control (v8-era log without R34 line)
+  yields empty fields as designed; left_last captures bare hex per cmdst_last
+  precedent. bash -n clean; deployed == repo (md5 ddfe039e both sides).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v9, carries R31+R32+R33+R34
+discriminators); THEN r0b3-h1.sh 178 (H1 probe); THEN p10-ab.sh 2 178 (H12);
+THEN px-check.sh (md5 aebb2332). If still hostile: idle-hold + watcher health-check +
+check whether RE loop landed R35 (-> h13poll v10 fold-in if it carries a new
+discriminator); do NOT retry filesink/dump pipelines on .104. If the watcher expires
+(~20:39) without a cycle, re-arm it (background+persist discipline, tick-97 lesson).

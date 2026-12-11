@@ -109,6 +109,21 @@ MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
  * marker bits [7]/[15]/[23]=1: set => RO output (mcu lane writes are
  * no-ops), clear-but-nonzero => GXL drifted, R32 command-port wins).
  * New separate R33-VERDICT line; PW/R31/R32 anchors unchanged.
+ * v9 (R34, docs/re-r34-cmdstatus.md): H15 amended in place —
+ * R33 CORRECTION (§1): the MANUAL_CMD injection arms are op30-CONDITIONAL
+ * on CABAC_LEFT_INFO (0xc478) bit0 — the mcu branches on it immediately
+ * after injecting the wall cmd; its park-time value = the exact gate input
+ * the mcu saw (§5d: += CABAC_LEFT_INFO full word in the pw set; already
+ * read under cband, same in-session-safe class).
+ * §2: the 0xc4ac readback VALUE is discarded by the mcu (side-effecting
+ * drain), so H15's naive pending model is reworded into two readback
+ * arbiters: ARBITER-1 cmd_status[20:16] of MANUAL_CMD vs pcst[4:0] of
+ * CMD_STATUS (equal => same status register on both ports; any mismatch
+ * => independent encodings, pcst decode stays empirical);
+ * ARBITER-2 at the pcst-wall substate: decodeBin bit[31] set +
+ * cabac_context_ready bit[21] clear => CABAC-context starvation CONFIRMED;
+ * ready set + still at wall => completion lost upstream (H9 class).
+ * New separate R34-VERDICT line; PW/R31/R32/R33 anchors unchanged.
  */
 static uint parserwin;
 module_param(parserwin, uint, 0444);
@@ -175,6 +190,7 @@ static struct cb_reg pw[] = {
 	{ 0x4b4, "MEM_WR_ADDR" },		/* v7/R32 §2: shuttle phase */
 	{ 0x4b8, "MEM_RW_DATA" },
 	{ 0x454, "CMD_STATUS" },			/* v8/R33 §1: fn[9:5]+status[4:0] wall decode */
+	{ 0x478, "CABAC_LEFT_INFO" },		/* v9/R34 §1/§5d: bit0 gates the mcu inject/shuttle branch */
 };
 #define NPW ARRAY_SIZE(pw)
 #define IDX_WRPTR   0
@@ -192,6 +208,7 @@ static struct cb_reg pw[] = {
 #define IDX_MEMRD   18
 #define IDX_MEMWR   19
 #define IDX_CMDST   21		/* v8/R33 (appended last: no renumbering) */
+#define IDX_LEFT    22		/* v9/R34 (appended last: no renumbering) */
 
 static void __iomem *cbio[NCB];
 static void __iomem *pwio[NPW];
@@ -212,6 +229,13 @@ static u64 n_pcst_fn31, n_pcst_wall;
 static u64 n_manual_cmd29, n_cabac_ready;
 static u64 n_lcu_nz;
 static u64 n_quant_ro, n_quant_nomark;
+/* v9/R34: ARBITER-1 MANUAL_CMD[20:16] vs CMD_STATUS[4:0] equality (§2/§5b),
+ * ARBITER-2 decodeBin[31]+cabac_ready[21] at the pcst-wall substate (§5c),
+ * CABAC_LEFT_INFO bit0 gate value at the wall (§1/§5d).
+ */
+static u64 n_mcst_eq, n_mcst_ne;
+static u64 n_wall_db_starved, n_wall_db_ready, n_wall_db_idle;
+static u64 n_wall_left0, n_wall_left1;
 
 /* one sample into a histogram slot (shared by cb/pw tables) */
 static void cb_one(struct cb_reg *c, u32 v)
@@ -350,6 +374,39 @@ static void pw_sample(void)
 			n_quant_ro++;
 		else if (q)
 			n_quant_nomark++;
+	}
+	/* v9/R34 §5: ARBITER-1 — MANUAL_CMD cmd_status[20:16] vs CMD_STATUS
+	 * cmd_status[4:0]: equal at every sample => the same status register
+	 * is exposed on both ports; any mismatch => independent encodings
+	 * (pcst decode stays empirical). ARBITER-2 gated on the pcst-wall
+	 * substate (fn31 + st0, §1 wall signature): decodeBin[31] set +
+	 * cabac_context_ready[21] clear => CABAC-context starvation
+	 * CONFIRMED; ready set yet still at wall => completion lost
+	 * upstream (H9 class). §1/§5d: CABAC_LEFT_INFO bit0 is the gate the
+	 * mcu branched on right after the inject — record its value at wall
+	 * samples (the exact gate input the mcu saw).
+	 */
+	{
+		u32 cs = pw[IDX_CMDST].last;
+		u32 mc = pw[IDX_MANUAL].last;
+		bool wall = (((cs >> 5) & 0x1f) == 31) && ((cs & 0x1f) == 0);
+
+		if (((mc >> 16) & 0x1f) == (cs & 0x1f))
+			n_mcst_eq++;
+		else
+			n_mcst_ne++;
+		if (wall) {
+			if ((mc & BIT(31)) && !(mc & BIT(21)))
+				n_wall_db_starved++;
+			else if (mc & BIT(31))
+				n_wall_db_ready++;
+			else
+				n_wall_db_idle++;
+			if (pw[IDX_LEFT].last & 1)
+				n_wall_left1++;
+			else
+				n_wall_left0++;
+		}
 	}
 }
 
@@ -567,6 +624,29 @@ static void __exit h13exit(void)
 				(n_quant_ro && !n_quant_nomark) ? "QUANT-RO" :
 				n_quant_nomark ? "QUANT-CMDPORT" : "QUANT-ZERO");
 		}
+		/* v9/R34 arbiter line (separate: PW/R31/R32/R33 anchors
+		 * unchanged). MCST-SAMEPORT = the two cmd_status fields
+		 * never disagree (one status reg on both ports);
+		 * MCST-INDEPENDENT = any mismatch. CABAC-STARVED =
+		 * decodeBin accepted with context never ready at the wall
+		 * (R34 §3 sharpened wall story); CABAC-READY-LOST = ready
+		 * set yet still at wall (completion lost upstream, H9
+		 * class); CABAC-IDLE = decodeBin not set at wall samples;
+		 * CABAC-NO-WALL = wall substate not reached this session.
+		 * LEFTGATE-0/1 = CABAC_LEFT_INFO bit0 at the wall (which
+		 * mcu arm: 1 = MEM-shuttle taken, 0 = CABAC RMW arm);
+		 * LEFTGATE-NOWALL = no wall samples.
+		 */
+		pr_info("h13: R34-VERDICT mcst_eq=%llu mcst_ne=%llu db_starved=%llu db_ready=%llu db_idle=%llu left_last=0x%08x left_w1=%llu left_w0=%llu => %s, %s, %s\n",
+			n_mcst_eq, n_mcst_ne,
+			n_wall_db_starved, n_wall_db_ready, n_wall_db_idle,
+			pw[IDX_LEFT].last, n_wall_left1, n_wall_left0,
+			n_mcst_ne ? "MCST-INDEPENDENT" : "MCST-SAMEPORT",
+			n_wall_db_starved ? "CABAC-STARVED" :
+			n_wall_db_ready ? "CABAC-READY-LOST" :
+			n_wall_db_idle ? "CABAC-IDLE" : "CABAC-NO-WALL",
+			n_wall_left1 ? "LEFTGATE-1" :
+			n_wall_left0 ? "LEFTGATE-0" : "LEFTGATE-NOWALL");
 	}
 	iounmap(vbase);
 }
@@ -574,4 +654,4 @@ static void __exit h13exit(void)
 module_init(h13init);
 module_exit(h13exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6) + R32 core-disable/shuttle/fetch/staging verdicts (v7) + R33 pcst/MANUAL-readmap/LCU-pos/QUANT-marker verdicts (v8)");
+MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6) + R32 core-disable/shuttle/fetch/staging verdicts (v7) + R33 pcst/MANUAL-readmap/LCU-pos/QUANT-marker verdicts (v8) + R34 mcst-eq/CABAC-starvation/LEFT-gate readback arbiters (v9)");
