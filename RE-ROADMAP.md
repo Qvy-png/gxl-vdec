@@ -559,6 +559,35 @@ Sources of truth (offline, on fatbird):
       census-only residue). Residues: op1e/op10 B-lane encoding (moot for bit 20),
       r13/r12 live-in provenance (byte-lane scale, no risk), op32/op1c-1d/op1f@MSP (carried).
       No new board hypothesis (R5 hygiene); no board state touched.
+- [x] **R30 — ISA micro-residue sweep #2 (DONE 2026-12-11 tick 34 → docs/re-r30-residues.md)**:
+      deepening (checklist R0-R29 closed; carried residues R28 §7/R18 §7/R22 §6/R26 §6/
+      R29 §6). ISA gate re-passed ×3. METHOD FIX: first-pass WAIT predicate was broken
+      (opcode bits inside the zero-mask ⇒ 0 matches); corrected op33-zero re-census
+      65/64/70 = exact R1' cross-validation. VERDICTS: (1) **op1c=MASK / op1d=UNMASK**
+      — 4 discriminators: boot op1d(id=1) one-way global enable BEFORE first WAIT
+      (flipped polarity = provably dead fw); bracket direction 1c→1d 23-24 pairs;
+      DECISIVE: 30/30+40/41 (golden) IRQ-op sites live INSIDE backward-op31 spin bodies
+      = per-iteration IRQ-protected RMW (matches R16 spin-exit); DEC_STATUS writes
+      inside brackets. Unpaired 1c ×7-9 = mask-to-RTI (RTI restores mask, R25 contract).
+      Boot stub @0x5-0x9: LI 0xfff9 → test[MSP]b0 → **ST MCPU_INTR_MSK(0xcc10 host-view)
+      =0xfff9** → RTI ⇒ H14/H13 free witness: 0xcc10==0xfff9 after fw load = boot stub
+      ran (reset-default ⇒ poisoned load). v0.4 +op38 id8/op3c {b,f} sites (cold).
+      (2) op29@blob_12 0x63 = LD-fed snapshot: dispatch head STs DEC_STATUS→private
+      latch 0xc530 before routing; op30@0x64 lands on dump sub-entry 0x699 (first
+      direct proof arm 0x64 = dump entry, gated on RTI-restored flag). (3) op32
+      singleton: NOT branch (disp +0xE00 → out-of-IMEM target), not WAIT/RTI/NOP;
+      identical word ×3 at DMEM staging-commit point after the 0x1231e/0x1211e op25
+      pair; class narrowed, semantics RTL-only (parks≠execution — no falsification).
+      (4) op1f@MSP boot: MSP identity pinned (amrisc 0x0300 = host 0xcc00/HEVC_MSP —
+      dual-window at word 0), probe inside IRQ-init stub, consumer = RTI flag state.
+      (5) v0.4 op12@0x71 = ST of NEVER-DEFINED r21 (reset-zero) → preamble CLEARS
+      MMIN_REG while arming vector base; op12=ST confirmed. (6) op24/25 bit15: both
+      R22 candidates REFUTED — strobe (0/157.. readback-in-6w) and window-select
+      (8-11 overlapping cells incl hot 0x13849); bit15-set concentrates on B=2 lane-1
+      staging writes = per-store mode qualifier, RTL-only, no board observable.
+      (7) **op1e/op10 B-lane encoding: B = (cell&3)<<1 + optional bit3 mode** (~94%
+      sites ×3 images, both ops) — R29 residue closed at primary level. No new board
+      hypothesis (R5 hygiene; H14 amended in place); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -859,6 +888,12 @@ Sources of truth (offline, on fatbird):
   ONLY by v0.4's boot preamble 0x72 from SCRATCH_I (golden/blob_12 real base stays at
   reset 0 → table 0x0b ✓; v0.4 4→0x40 → table 0x4b ✓ exact fit) — the word-vs-block
   formula no longer needs board discrimination; H3 gains the SCRATCH_I-at-boot gate.
+  R30 AMENDMENT (tick 34, docs/re-r30-residues.md §1): the boot stub writes
+  MCPU_INTR_MSK (host 0xcc10) = **0xfff9** via host view right after the global
+  IRQ enable ⇒ expected value concrete: 0xcc10 == 0xfff9 after fw load = boot
+  preamble executed (reset-default there = poisoned/truncated load — cross-check
+  with H3 IMEM readback); op1c/op1d = mask/unmask polarity now proven, so any
+  0xcc10 transitions during a run = live per-spin IRQ brackets, not noise.
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -916,6 +951,33 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 10:35 (tick 34) — R30 DEEPENING executed (checklist R0-R29 closed →
+  bounded deepening per loop rule; carried ISA micro-residues bundle: R28 §7 +
+  R18 §7 + R22 §6 + R26 §6 + R29 §6) → docs/re-r30-residues.md +
+  scripts/mc_r30_residues.py + scripts/mc_r30b_followups.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3, md5s match pins) before census. METHOD FIX caught
+  in-tick: first-pass WAIT predicate masked opcode bits 23/22 into the zero-check
+  ⇒ 0 matches; corrected op33-zero census 65/64/70 = exact R1' cross-validation.
+  VERDICTS: (1) op1c=MASK/op1d=UNMASK proven by 4 discriminators — boot op1d(id=1)
+  one-way global enable BEFORE first WAIT (flip = dead fw), bracket direction,
+  DECISIVE spin-body membership 30/30+40/41 golden (per-iteration IRQ-protected
+  RMW, matches R16 spin-exit), DEC_STATUS writes inside brackets; unpaired 1c =
+  mask-to-RTI. Boot stub corollary: mcu writes MCPU_INTR_MSK 0xcc10=0xfff9 via
+  host view ⇒ H14 amended with concrete expected value (reset-default = poisoned
+  load; transitions = live IRQ brackets). (2) op29@0x63 = LD-fed DEC_STATUS
+  snapshot → private latch 0xc530; op30@0x64 lands on dump sub-entry 0x699 =
+  first direct proof arm 0x64 is a dump entry. (3) op32 singleton: branch reading
+  DEAD (disp +0xE00 out-of-IMEM), class narrowed to DMEM staging-commit candidate,
+  RTL-only; corpus 0 parks noted as non-falsifying (parks≠execution). (4) op1f@MSP
+  boot: MSP identity pinned at word 0 (0xc000=host 0xcc00=HEVC_MSP, dual-window
+  re-confirmed), probe inside IRQ-init stub. (5) v0.4 op12@0x71 = ST of never-
+  defined r21 ⇒ preamble clears MMIN_REG while arming vector base; op12=ST.
+  (6) op24/25 bit15: strobe REFUTED (0 readbacks/6w, 6 splits), window-select
+  REFUTED (8-11 overlapping cells incl 0x13849); bit15-set = B=2 lane-1 staging
+  concentration ⇒ per-store mode qualifier, RTL-only, no board observable.
+  (7) op1e/op10 B-lane encoding RESOLVED: B = (cell&3)<<1 + optional bit3 mode
+  (~94% sites ×3 images) — R29 residue closed. No new board hypothesis (R5
+  hygiene; H14 amended in place); no board state touched.
 - 2026-12-11 09:47 (tick 33) — R29 DEEPENING executed (checklist R0-R28 closed →
   bounded deepening per loop rule; R28 §7 designated residue: LD-fed SHIFT_COMMAND
   stores bit-20 audit) → docs/re-r29-shiftcmd.md + scripts/mc_r29_shiftcmd.py +
