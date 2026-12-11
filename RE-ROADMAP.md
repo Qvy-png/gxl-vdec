@@ -466,6 +466,29 @@ Sources of truth (offline, on fatbird):
       nops = dead on first IRQ). Residues: op15/16 variant widths, op12/13 class, 0xc1cc
       unnamed ACC-adjacent cell (17 op15 sites), v0.4 (B,r)=(10,14) outlier. No new board
       hypothesis (R5 hygiene; H13/H14/H16/H3 notes updated in place); no board state touched.
+- [x] **R26 — op10-0x16 lane-op family census (DONE 2026-12-11 tick 30 →
+      docs/re-r26-laneops.md)**: deepening (R25 §6 residue bundle). ISA gate re-passed ×3.
+      FAMILY MAP: op10=LD, op11=ST spill/replay (lane↔r8+lane idiom), op12/13=rare ST
+      variants (≤6 sites, same pc ×3 = ancient), **op14/17/21/22/23 unused ×3** (coherent
+      usage map: lane 0x10-16 | read 0x18-1f+bit-test 20 | write 0x24-2f); B bit0 =
+      address don't-care. NAMING COUP: hevc_regs.h 0x3300-0x3353 names the WHOLE mirror
+      band — "latch bank" = MMIN/MMAX/MBREAK0 debug regs (host 0xcc48-0xcc53), MINDEX0-7,
+      MDB/MSFTINT + full C-core mirror ⇒ R20 "MAC block mcu-private" CORRECTED (host
+      bytes 0xcd80-0xcdcc named; vendor host never touches). 0xc1cc DOSSIER: word 0x373
+      unnamed ×3 headers, op15-ONLY (17/17/12), EVERY site immediately after an op30,
+      feeders = op1e/op1f LDs of MPSR+1/MPC_D/MBREAK_TYPE+3 ⇒ conditional core-status
+      FLIGHT RECORDER in MAC block; zero fw reads, zero corpus parks; v0.4 gains 3 sites
+      in the overflow region. op16@0xc3c8: write-only snapshot sink, 7/8 fed by op19 LD
+      [0xcd40 LMEM_DMA_CTRL] = HOST-VIEW byte ⇒ dual-view mcu DM window CONFIRMED at
+      instruction level; fw also READS+WRITES C-block (CINT_VEC_BASE ×21 sites) =
+      cross-core traffic, C-core identity open. bit15@0x72: masked-address CONFIRMED
+      (0x14008 no-man's land + v0.4 0x00-0x3f = 64/64 nops ⇒ un-armed vectors = dead
+      shipping fw + arm runs before the cc=2 gate = unconditional) ⇒ H3 preflight #2 on
+      proven grounds. (B,r)=(10,14) outlier: computed-value store (ALU-fed r14→MMAX+1),
+      convention is idiom not rule — CLOSED. H13 poll set += 0xcdcc + 0xcc88. Residues:
+      ST-variant microarch (RTL), 0xc1cc/0xc3c8 consumers, C-core identity, op1a/1c/1d/1e
+      read variants, op12@0x71 r21 direction. No new board hypothesis (R5 hygiene); no
+      board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -652,6 +675,12 @@ Sources of truth (offline, on fatbird):
   must have NAL_SEARCH_CTL=4 written BEFORE mcu release), v0.4 vectors into its nop
   field 0x00-0x3f = dead on first IRQ — check host 0xc348/SCRATCH_I ordering in the
   roll recipe, not just the IMEM count. Guard dump-head 0x1004 re-confirmed.
+  R26 ADDENDUM (tick 30, docs/re-r26-laneops.md §5): preflight #2 STRENGTHENED — the
+  0x6f-0x72 arm runs BEFORE the cc=2 gate @0x73 (unconditional at boot) and the
+  masked-address reading is now proven (unmasked 0x14008 = no-man's land; un-armed
+  base = vectors into v0.4's 64/64-nop field = dead fw). Overflow region also carries
+  3 op15@0xc1cc debug-sample sites (0x10b2/0x10c5/0x10d5) — park/trace expectations
+  there unchanged, but 0xcdcc movement = overflow code executing = extra H3 witness.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -700,6 +729,12 @@ Sources of truth (offline, on fatbird):
   R25 ADDENDUM (tick 29, docs/re-r25-op11.md §3): += 0xcc48 (mcu latch 0xc048 mirror)
   — the main dump guard stores the bit-20 sample there once per frame; secondary
   free witness for H16. 0xcc08 transitions = shadow re-arm telemetry (see H14 R25).
+  R26 ADDENDUM (tick 30, docs/re-r26-laneops.md §3/§4): += **0xcdcc** — the mcu stores
+  conditional core-status samples (MPSR+1/MPC_D/MBREAK_TYPE+3, all post-op30, op15-only
+  sink 0xc1cc) there; nonzero/moving 0xcdcc in-session = the service-band debug path is
+  LIVE (never yet witnessed). += **0xcc88** (CINT_VEC_BASE) — fw writes the C-core vector
+  base ×9 sites (op11) + reads CMIN/CINT bytes; cross-core traffic our host never touches
+  today. Latch-bank note: 0xcc48-0xcc53 = MMIN/MMAX/MBREAK0 debug regs (named, §2).
 - H14 (from R14, read-only tracer, gates H3): the vector base is re-armed from
   SCRATCH_I once per decoded picture (blob_12 0xf49, inside the decode-done
   handler), and the vendor mc OVERWRITES SCRATCH_I itself at 0x9ed/0xa01 — but the
@@ -773,6 +808,31 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 08:07 (tick 30) — R26 DEEPENING executed (checklist R0-R25 closed →
+  bounded deepening per loop rule; R25 §6 residue bundle: op10-0x16 lane-op family) →
+  docs/re-r26-laneops.md + scripts/mc_r26_laneops.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before census. FAMILY MAP: op10=LD / op11=ST spill
+  (lane↔r8+lane idiom) / op12/13=rare ST variants / op14,17,21,22,23 unused ×3
+  (coherent usage map) / op15=ST conditional core-status sample / op16=ST post-LD
+  snapshot; B bit0 = address don't-care (odd-B on both LD and ST). NAMING COUP:
+  hevc_regs.h 0x3300-0x3353 names the whole mirror band — latch bank = MMIN/MMAX/
+  MBREAK0 debug regs + MINDEX0-7 + MDB/MSFTINT + full C-core mirror ⇒ R25 "unnamed"
+  corrected; R20 "MAC block mcu-private" CORRECTED (host 0xcd80-0xcdcc named in
+  hevc_regs.h + TXHD; vendor host never touches). 0xc1cc DOSSIER: op15-only 17/17/12
+  sites, EVERY one immediately post-op30, feeders = op1e/op1f LDs of MPSR+1/MPC_D/
+  MBREAK_TYPE+3 ⇒ conditional core-status FLIGHT RECORDER in MAC block (consumer =
+  RTL residue); zero fw reads, zero corpus parks; v0.4 overflow carries 3 sites.
+  op16@0xc3c8: write-only snapshot sink, 7/8 fed by op19 LD [0xcd40 LMEM_DMA_CTRL
+  HOST-VIEW] ⇒ mcu DM dual-view CONFIRMED at instruction level; fw reads+writes the
+  C-block (CINT_VEC_BASE ×21 sites) = cross-core traffic, C-core identity open.
+  bit15@0x72: masked-address CONFIRMED (0x14008 no-man's land + v0.4 0x00-0x3f =
+  64/64 nops ⇒ un-armed = dead shipping fw + arm pre-dates cc=2 gate ⇒ unconditional)
+  — H3 preflight #2 on proven grounds. (B,r)=(10,14) outlier CLOSED: computed-value
+  store (ALU-fed r14→MMAX+1), convention is idiom not ISA rule. H13 poll set +=
+  0xcdcc + 0xcc88 (in-session rule unchanged); H3 += R26 addendum. Residues:
+  ST-variant microarch, 0xc1cc/0xc3c8 consumers, C-core identity, op1a/1c/1d/1e read
+  variants, op12@0x71 r21 direction. No new board hypothesis (queue hygiene R5); no
+  board state touched.
 - 2026-12-11 07:55 (tick 29) — R25 DEEPENING executed (checklist R0-R24 closed →
   bounded deepening per loop rule; R18/R23/R24 carried residue: op11 A=9 predicate
   semantics) → docs/re-r25-op11.md + scripts/mc_r25_op11.py. ISA gate re-passed
