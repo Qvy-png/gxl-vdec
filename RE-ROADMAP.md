@@ -539,6 +539,26 @@ Sources of truth (offline, on fatbird):
       byte-lane (feeds ST ×126), op1f = bit-test byte-lane (branch-next 44/287,
       R20 ✓). Residues: op32 singleton, op1f@MSP boot, op1c-vs-1d polarity, 5 LD-fed
       SHIFT_COMMAND values. No new board hypothesis (R5 hygiene); no board state touched.
+- [x] **R29 — SHIFT_COMMAND LD-fed audit (DONE 2026-12-11 tick 33 → docs/re-r29-shiftcmd.md)**:
+      deepening (R28 §7 designated residue). All 20 op18 ST sites/image on 0xc438-3b fully
+      classified, byte-parallel ×3. **THE DECISIVE CHECK: the fw NEVER reads SHIFT_COMMAND
+      as a value** — 133/133/135 read-class sites are ALL op20/op1f bit-tests (flag only),
+      ZERO op19/op1e/op10 LDs ×3 ⇒ bit 20 (element_read_data[24]) cannot enter any mcu
+      register ⇒ cannot be staged into any latch ⇒ no ST site can carry it ⇒ **H16 "bit 20
+      purely parser-hardware-driven" now proven for ALL sites, not just LI-composable**.
+      The 5 LD-fed sites = latch-replay tail of the NAL_DECODE_DONE handler (blob_12
+      0x0dbe-0x0e2e): sources named via vendor hevc_regs.h mirror band — 0xc054=MBREAK1_REG,
+      0xc067=MBREAK_CTRL b3 (both ZERO fw writers, reset-static), 0xc109=IMEM_DMA_COUNT b1,
+      0xc048=MMIN_REG (R25's "latch 0xc048" — named); ZERO mpc corpus hits in the cluster
+      = cold under our protocol (same class as the dump handler it guards). CORRECTION:
+      R25/H16 "0xcc48 = per-frame bit-20 sample" DEAD — the guard's op11@0xf2a stores
+      done-service r8 live-in, not a 0xc438 read (impossible per above); 0xcc48 stays in
+      H13 set as r8 telemetry only. Whole MMIN/MMAX/MBREAK/MINDEX debug band = mcu scratch
+      file (explains R26 latch bank). Also closed: op26/27 direction = ST CONFIRMED
+      (live-in 28/51 vs redef 6/50), DECODE_SIZE op18 = ZERO ×3 exhaustive (R28 §7
+      census-only residue). Residues: op1e/op10 B-lane encoding (moot for bit 20),
+      r13/r12 live-in provenance (byte-lane scale, no risk), op32/op1c-1d/op1f@MSP (carried).
+      No new board hypothesis (R5 hygiene); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -795,8 +815,10 @@ Sources of truth (offline, on fatbird):
   fw with the watermark discipline: golden's same site stores it into IMEM_DMA_CTRL
   (bit15 = DMA start) = fw self-corruption (docs/re-r24-decodesize.md §4).
   R25 ADDENDUM (tick 29, docs/re-r25-op11.md §3): += 0xcc48 (mcu latch 0xc048 mirror)
-  — the main dump guard stores the bit-20 sample there once per frame; secondary
-  free witness for H16. 0xcc08 transitions = shadow re-arm telemetry (see H14 R25).
+  — ~~the main dump guard stores the bit-20 sample there once per frame; secondary
+  free witness for H16~~ CORRECTED by R29: 0xcc48 = MMIN_REG scratch, guard site stores
+  done-service r8 (NOT bit-20 — fw never LDs 0xc438); keep polling as r8 telemetry.
+  0xcc08 transitions = shadow re-arm telemetry (see H14 R25).
   R26 ADDENDUM (tick 30, docs/re-r26-laneops.md §3/§4): += **0xcdcc** — the mcu stores
   conditional core-status samples (MPSR+1/MPC_D/MBREAK_TYPE+3, all post-op30, op15-only
   sink 0xc1cc) there; nonzero/moving 0xcdcc in-session = the service-band debug path is
@@ -874,8 +896,14 @@ Sources of truth (offline, on fatbird):
   bit-20 test flag DIRECTLY (op11@0xf2a is a side-effect sample store to latch 0xc048,
   not a CMP — the "field==9" alternative is dead), and the main guard's op30 lands
   exactly on the R11 dump heads in all 3 images (0x5e2/0x5ef/0x1004). Observable
-  unchanged; += secondary witness: host 0xcc48 byte 0 = last per-frame bit-20 sample
-  (in-session read only, same hazard rule).
+  unchanged; ~~+= secondary witness: host 0xcc48 byte 0 = last per-frame bit-20 sample~~
+  CORRECTED by R29: 0xcc48 = MMIN_REG holds done-service r8, NOT a bit-20 sample (fw
+  never LDs 0xc438 — zero value-read sites ×3 images).
+  R29 FULL PROOF (tick 33, docs/re-r29-shiftcmd.md §3): the fw NEVER reads SHIFT_COMMAND
+  as a value (133/133/135 read-class sites all bit-tests, zero LDs ×3) ⇒ bit 20 cannot
+  enter any mcu register or latch ⇒ ALL 20 ST sites/image provably bit-20-clean (incl.
+  the 5 LD-fed latch replays, sources = MBREAK1/MBREAK_CTRL/IMEM_DMA_COUNT/MMIN scratch
+  cells, cluster cold per corpus) ⇒ H16 premise holds with no open provenance.
   R28 RE-CONFIRMATION + NEW FACT (tick 32, docs/re-r28-readops.md §5): R23's "zero fw
   writes to 0xc438" was a census artifact — the mcu STs SHIFT_COMMAND ×20/image via
   op18, but ALL LI-composable values are low-byte commands (0x90/0x88 SEI shuttle ×3
@@ -888,6 +916,28 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 09:47 (tick 33) — R29 DEEPENING executed (checklist R0-R28 closed →
+  bounded deepening per loop rule; R28 §7 designated residue: LD-fed SHIFT_COMMAND
+  stores bit-20 audit) → docs/re-r29-shiftcmd.md + scripts/mc_r29_shiftcmd.py +
+  mc_r29b_shiftctx.py. ISA gate re-passed (file(1)=data, top4==0 ×3, md5s match pins)
+  before census. VERDICTS: (1) THE DECISIVE CHECK — fw NEVER reads SHIFT_COMMAND as a
+  value: 133/133/135 read-class sites on 0xc438-3b are ALL op20/op1f bit-tests, ZERO
+  op19/op1e/op10 LDs ×3 ⇒ bit 20 cannot enter any register/latch ⇒ ALL 20 ST sites/
+  image provably bit-20-clean ⇒ H16 premise fully proven (was LI-only before). (2) The
+  5 LD-fed sites = latch-replay tail of the NAL_DECODE_DONE handler (blob_12
+  0x0dbe-0x0e2e, byte-parallel ×3, shape LD[latch]→op26 stage[SCRATCH_H]→ST[0xc438]);
+  sources named via hevc_regs.h mirror: 0xc054=MBREAK1_REG, 0xc067=MBREAK_CTRL b3
+  (zero fw writers, reset-static), 0xc109=IMEM_DMA_COUNT b1, 0xc048=MMIN_REG (R25's
+  "latch 0xc048"); ZERO mpc hits in cluster+guard windows (1271-sample corpus) = cold
+  under our protocol. (3) CORRECTION: R25/H16 "0xcc48 = per-frame bit-20 sample" DEAD
+  — op11@0xf2a stores done-service r8 live-in; 0xcc48 stays in H13 set as r8 telemetry
+  only (both queue entries amended in place). Debug band MMIN/MMAX/MBREAK/MINDEX =
+  mcu scratch file (explains R26 latch bank). (4) op26/27 direction = ST CONFIRMED
+  (r live-in 28/51 vs redef-after 6/50 — R22 claim now tested). (5) DECODE_SIZE op18
+  ZERO ×3 exhaustive (R28 §7 census-only residue CLOSED). Residues: op1e/op10 B-lane
+  encoding (moot for bit 20), r13/r12 live-in provenance (byte-lane scale), op32
+  singleton, op1c-vs-op1d polarity, op1f@MSP boot (carried). No new board hypothesis
+  (queue hygiene R5); no board state touched.
 - 2026-12-11 09:16 (tick 32) — R28 DEEPENING executed (checklist R0-R27 closed →
   bounded deepening per loop rule; R26 §6 designated residue: read-class opcode
   family 0x18-0x20) → docs/re-r28-readops.md + scripts/mc_r28_readops.py +
