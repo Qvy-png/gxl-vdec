@@ -3838,3 +3838,27 @@ THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watc
 health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
 If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+
+- TICK 135 (2026-12-11 ~11:30-11:40): IDLE-HOLD + skill fold-in (host queue EMPTY).
+  (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN: hevc-wd active, meson_vdec loaded,
+  1200MHz cap holding; .136 aml-2 factory-only boot ef76ef34 untouched; .178 aml-4
+  STILL poisoned — boot bcbff6f8 up 7h04 at check, fake-RPM signature still in dmesg,
+  NO user cycle; POWER CYCLE OWED, ask #30, normal unplug suffices. Watcher pid
+  2546615 healthy single instance (2h52 into 12 h ceiling ~20:39), armed-unfired,
+  no .watch-fired, chain logs absent. RE loop: tick 35 (564c419) latest commit;
+  untracked scripts/mc_r32_parserwindow.py = R32 in progress (shared-repo discipline:
+  untouched). Forgejo HEAD==master 76501d6.)
+  STEP: folded the tick-128 lease-guard pitfall into the v4l2-vpu-benchmarking skill
+  (hardware-loop discipline): testing a time-expiring lease guard by running the
+  ladder against a live board profile executes a REAL roll once the lease expired —
+  gate tests must use an unknown board id (rc=1 path) or a future-dated lease.
+  Hypothesis queue unchanged: H17/H12/H11/H5/H10/H1 + PX + branch ladders ALL
+  .178-gated; host-side queue EMPTY.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v6); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watcher
+health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
+If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).
