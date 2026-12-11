@@ -3347,3 +3347,24 @@ THEN r0b3-h1.sh 178 (H1 probe, review-cleared) on the same healthy boot. If stil
 hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
 expires (~20:39) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 121 (2026-12-11 ~08:47-08:52): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY, per tick-120). (.104 aml-1 UP boot 83a68444 up8h44 — soak-lab probe CLEAN:
+  hevc-wd active, meson_vdec loaded refcnt 0, scaling_cur 1200000 (fleet cap holding);
+  .136 aml-2 UP factory-only ~11h untouched; .178 aml-4 STILL poisoned — boot bcbff6f8
+  up 4h21 at check = same tick-96 AO-toggle boot, NO user cycle yet; POWER CYCLE OWED,
+  ask #16 stands, normal unplug suffices.) Watcher pid 2546615 healthy single instance
+  (re-armed tick 120 at 08:39), 12 h ceiling -> ~20:39, log shows clean start, no
+  .watch-fired marker, chain logs not created — armed-unfired as expected. RE-HANDOFF
+  RE-CHECK: RE loop still tick 30 (R26 census); mc_r27_ccore.py untracked = RE loop WIP
+  (shared-repo discipline: untouched). Hypothesis queue H12 (top) + H11 + H10 + H5 +
+  H1/H2/H3 ALL .178-board-gated — nothing consumable host-side or on .104/.136.
+  Forgejo hygiene: HEAD 2cfb413 == forgejo/master, worktree clean (except RE WIP file).
+  No board touched beyond read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session;
+THEN r0b3-h1.sh 178 (H1 probe, review-cleared) on the same healthy boot. If still
+hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
+expires (~20:39) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).
