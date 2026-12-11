@@ -1,0 +1,1 @@
+savedcmd_h13poll.ko := aarch64-linux-gnu-ld -r -EL  -maarch64elf -z noexecstack --no-warn-rwx-segments --build-id=sha1  -T /kernel/scripts/module.lds -o h13poll.ko h13poll.o h13poll.mod.o .module-common.o

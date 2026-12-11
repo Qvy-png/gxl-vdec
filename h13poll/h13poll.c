@@ -89,8 +89,17 @@ static int poll_fn(void *d)
 				rec(ts, v, "CHG ");
 			prev = v;
 		}
-		if (ts >= end)
+		if (ts >= end) {
+			/* Sampling window done. Do NOT return: kthread_stop()
+			 * in the exit path on a self-exited thread is a UAF
+			 * (contract: thread lives until stopped). Idle here
+			 * with no device reads. */
+			pr_info("h13: WINDOW-DONE samples=%llu (idle until rmmod)\n",
+				samples);
+			while (!kthread_should_stop())
+				msleep(200);
 			break;
+		}
 	}
 	return 0;
 }

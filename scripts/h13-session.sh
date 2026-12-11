@@ -9,19 +9,25 @@
 set -u
 SSH_BASE=${1:?"ssh target e.g. qvy@192.168.1.178"}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -i /home/qvy/Code/gxl-venc/deploy_key $SSH_BASE"
-POLLER_MD5=83f866be94aae67881ceb30ae5edadb3
+POLLER_MD5=c413954109bf7bb44744cb50425376f1
 ROLL_S=50; POLL_DELAY=3; POLL_DUR_MS=40000
 
 timeout 12 $SSH true || { echo "H13: board unreachable"; exit 1; }
+# BOARD ALLOWLIST (doctrine): aml-4 only — never .104 production, never others.
+HN=$(timeout 10 $SSH 'hostname' 2>/dev/null)
+case "$HN" in
+  aml-4|aml-p295-test) ;;
+  *) echo "H13: board hostname '$HN' NOT ALLOWED (aml-4/.178 only) — refusing"; exit 1 ;;
+esac
 BID=$(timeout 10 $SSH 'cut -c1-8 /proc/sys/kernel/random/boot_id')
 echo "H13: boot=$BID"
-timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v2.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
+timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v3.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
 timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko "$SSH_BASE:/tmp/meson-vdec-live.ko" || { echo "H13: scp ko failed"; exit 1; }
 
 timeout 15 $SSH 'cat > /tmp/h13-run.sh' <<'REMOTE'
 #!/bin/bash
 set -u
-md5sum /tmp/h13poll.ko | grep -q 83f866be94aae67881ceb30ae5edadb3 || { echo "H13: poller md5 mismatch"; exit 1; }
+md5sum /tmp/h13poll.ko | grep -q c413954109bf7bb44744cb50425376f1 || { echo "H13: poller md5 mismatch"; exit 1; }
 md5sum /tmp/meson-vdec-live.ko | grep -q 5663e8675c54129e5f90781bfb871f67 || { echo "H13: p4off md5 mismatch"; exit 1; }
 pgrep -x gst-launch-1.0 >/dev/null && { echo "H13: gst already running — refuse"; exit 1; }
 rmmod meson_vdec 2>/dev/null
@@ -32,6 +38,19 @@ dmesg -C
 timeout -s KILL 50 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false >/tmp/h13.gst.log 2>&1 &
 GPID=$!
 sleep 3
+# SESSION-POWER GATE (tick-80 hang class): the assist block is read-safe ONLY
+# while a live decode session holds it powered. Wait up to 10 s for proof of
+# vdec activity in dmesg; no proof => kill roll, SKIP the poller entirely.
+GATED=0
+for i in $(seq 1 20); do
+  if dmesg | grep -qE 'done, ts|vendor done'; then GATED=1; break; fi
+  sleep 0.5
+done
+if [ "$GATED" != 1 ]; then
+  echo "H13: RESULT rc=skip-no-session outputs=0 vdone=0 dpb=0 samples=0 step_samples=0 changes=0 histbuckets=0 (poller NOT insmodded — block may be unpowered)"
+  kill $GPID 2>/dev/null; wait $GPID 2>/dev/null
+  exit 0
+fi
 insmod /tmp/h13poll.ko duration_ms=40000 interval_us=2000 delay_ms=0 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
 wait $GPID; RC=$?
 rmmod h13poll 2>/dev/null

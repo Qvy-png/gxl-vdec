@@ -2136,3 +2136,36 @@ from make line only).
   same boot; harvest h11-ab178.log + h10-ab178.log (H11: skip survives normal boot?
   H10: sticky wf=3 park + outputs vs 70 band). If .178 still hostile: host-side only
   — H13 v2 stays manual-after-H11; RE-queue items belong to hevc-re-loop.
+
+- TICK 83 (2026-12-11 ~00:55-01:15): BOARD-BLOCKED TICK (H13 v2 STATIC REVIEW + FIXES) —
+  .178 STILL hostile UART boot a688df68 (uptime 2h09 at check; POWER CYCLE OWED, 10th ask;
+  watcher pid 1383896 healthy, h11-ab178.log unchanged since 22:52). .104 aml-1 UP boot
+  83a68444 (untouched), .136 aml-2 UP factory-only.
+  H13 v2 pre-flight review (tick-80 hung .104 — v2 must be proven before .178 touches it):
+  (1) DEFECT FOUND+FIXED — kthread UAF on rmmod: poll_fn broke out of the loop at
+      duration expiry (self-exit) while h13exit unconditionally kthread_stop(th); session
+      flow rmmods ~7 s AFTER the thread self-exited (40 s window vs 50 s roll) -> stop on
+      a dead task = UAF/oops in h13exit, SUMMARY never printed. Fix: window end now idles
+      the thread (no reads) until kthread_should_stop; emits 'h13: WINDOW-DONE' marker.
+  (2) DEFECT FOUND+FIXED — no session-power gate: script slept 3 s after gst-launch then
+      insmodded with delay_ms=0; if the roll never powered the block (device busy,
+      negotiation fail, dead-session boot) the poller reads an idle/clock-gated assist
+      block = EXACT tick-80 hang class. Fix: remote script now waits up to 10 s for proof
+      of vdec activity in dmesg (grep -E 'done, ts|vendor done' — 'vendor done' is
+      unconditional dev_info codec_hevc.c:2721, works even if dyndbg arming fails);
+      no proof => kill roll, RESULT rc=skip-no-session, poller NEVER insmodded.
+  (3) GAP FIXED — board allowlist was comment-only; now enforced: remote hostname must be
+      aml-4|aml-p295-test else refuse (never .104 production).
+  (4) OFFSET VERIFIED: 0xc882c300 = video-codec node base 0xc8820000 (confirmed live via
+      /proc/iomem 'c8820000-c882ffff : video-codec dos' on .104) + HEVC_ASSIST_SCRATCH_0
+      0xc300 (hevc_regs.h, matches vendor header). Pure-reads claim holds: only readl().
+  PINNED: h13poll-v3.ko md5 c413954109bf7bb44744cb50425376f1 (BTF-stripped, vermagic
+  7.2.15-edge-meson64). BUILD RECIPE (re-found): podman run --rm -u root
+  -v ~/hevc-bisect-wt:/kernel:z -v <moddir>:/mod:z armbian-build:59dc208d
+  'make -C /kernel ARCH=arm64 M=/mod modules KBUILD_MODPOST_WARN=1
+  CROSS_COMPILE=aarch64-linux-gnu-' — ARCH=arm64 MANDATORY (host make defaults to x86
+  flags -> instant fail), :z MANDATORY (SELinux enforcing refuses container writes
+  otherwise). h13-session.sh updated (v3 name + md5 in both gates), bash -n clean.
+  NEXT TICK: .178 normal boot -> watcher auto-runs h11-ab then chained h10-ab; H13 v3
+  session stays manual-after-H11 (h13-session.sh qvy@192.168.1.178). If still hostile:
+  host-side only (chunk-feed reading / RE-queue items belong to hevc-re-loop).
