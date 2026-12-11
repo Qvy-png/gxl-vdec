@@ -610,6 +610,37 @@ Sources of truth (offline, on fatbird):
       survives at 133/135 ⇒ H15 += PARSER_INT_STATUS 0xc484 full-word read (bit 0 vs bit 8
       toggling = runtime arbiter) + ELEMENT_RESULT 0xc43c read. No new board hypothesis
       (queue hygiene R5; H15/H16 amended in place); no board state touched.
+- [x] **R32 — parser-core window full census (DONE 2026-12-11 tick 36 →
+      docs/re-r32-parserwindow.md)**: deepening (checklist R0-R31 closed); converts
+      H15 from "read the window" into a per-register expectation table (41 words
+      touched ×3 images, TXHD-named, ISA gate re-passed ×3). KEY VERDICTS:
+      (1) **CMD_FETCH 0xc450 is a WRITE-ONLY strobe** — LI 0x8000 (TXHD bit15
+      start_cmd_fetch/fetch_busy W/R alias) ×2 + LCU_START 0xc490 staged immediately
+      before each strobe; ZERO LDs ⇒ R8's "polled at 2 sites (LI 0x1000 mask)"
+      CORRECTED (pre-M1 artifact; the LI 0x1000 is unrelated LMEM staging) ⇒ H15
+      reads of 0xc450 (busy/ready[14]/status[11:8]/addr[7:0]) + 0xc490 (last
+      commanded LCU) = direct fetch-engine + wall-position probes.
+      (2) RESULT_0/1 + QUANT_READ + STREAM_LEVEL byte lanes = **mcu→parser COMMAND
+      ports** (op2d cmd bytes 0x19/0x5/0x63 inside op1c/1d IRQ brackets, spin
+      `LD[0xc049];b-4` exited by cmd_done squash, then LMEM_DMA_ADR fed from DMEM
+      0x13c90) — NOT parser outputs; spin sites 0x4c7/0x4e2/0x4f9 never in corpus.
+      (3) MEM shuttle cells 0x100↔0x240 CONFIRMED inside the live STREAM_RD-ack
+      service (adjacent HOT 0x3f1) ⇒ park expects 0xc4b0/4b4 ∈ {0x100,0x240}.
+      (4) PARSER_CORE_CONTROL: mcu writes enable=0 ONLY (error arms, step codes
+      1-3 → echo arm 0x26a) — mcu can kill but not start the parser core (H12/P10
+      note). (5) **v0.4 preamble REPROGRAMS the parser front-end** (SHIFT_STARTCODE
+      =0x100, EMULATECODE=0x300, SHIFT_CONTROL=0xe5, CABAC_CONTROL=1, INT_CONTROL
+      |=0x69400091, IF_CONTROL=0x25) ⇒ R21 §4 "observation-only" CORRECTED; H3
+      gains boot-completion witness reads 0xc420/24/28/40/88 + self-reinit risk
+      note; v0.4 also redirects CABAC_LEFT_INFO export 0xcc80→0xd180 (live delta).
+      (6) R22 §6 residue CLOSED: 0x13c90 producer = preamble SCRATCH_3 copy
+      (blob_12 0x29/v0.4 0x92, golden none); 0x13cbc zero fw writers ×3 ⇒
+      hardware-filled DMEM cell = parser→mcu-DMEM write path proven.
+      (7) op24/25 window hits split: STREAM_START_ADDR lane0 all-bit15-set =
+      replay class; paired 0xc409/0xc424 = flight recorder — runtime arbiter
+      queued into H15 (read 0xc424 at park). STREAM_WR_PTR read by blob_12/v0.4
+      done-tail, never golden. No new board hypothesis (R5 hygiene); no board
+      state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -820,6 +851,17 @@ Sources of truth (offline, on fatbird):
   base = vectors into v0.4's 64/64-nop field = dead fw). Overflow region also carries
   3 op15@0xc1cc debug-sample sites (0x10b2/0x10c5/0x10d5) — park/trace expectations
   there unchanged, but 0xcdcc movement = overflow code executing = extra H3 witness.
+  R32 ADDENDUM (tick 36, docs/re-r32-parserwindow.md §5) — RISK RE-UPGRADE +
+  BOOT WITNESS: v0.4's preamble REPROGRAMS the parser front-end with word
+  writes golden/blob_12 never issue (SHIFT_STARTCODE=0x100, SHIFT_EMULATECODE
+  =0x300, SHIFT_CONTROL=0xe5, CABAC_CONTROL=1, PARSER_INT_CONTROL |= 0x69400091,
+  PARSER_IF_CONTROL=0x25) — R21 §4 "observation-only" was wrong. After a v0.4
+  load, host reads of 0xc420/0xc424/0xc428/0xc440/0xc488 showing those constants
+  = preamble executed (boot-completion witness, same class as R30's 0xcc10=0xfff9);
+  INT_CONTROL/IF_CONTROL values are idempotent with our host prot_init, but
+  STARTCODE/EMULATECODE/SHIFT_CONTROL/CABAC_CONTROL are NEW writes on our path.
+  Also: v0.4 redirects the live CABAC_LEFT_INFO export 0xcc80→0xd180 (engine) —
+  H17 CSP expectation is blob_12-only; on a v0.4 roll CSP may stay stale.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -938,6 +980,22 @@ Sources of truth (offline, on fatbird):
   wrap residual: if bit 0 (startcode_found) toggles with parser feed state ⇒
   invert model confirmed; if bit 8 moves ⇒ GXL drifted from TXHD and the
   word-address model reopens (guard would then be bit 8, not 20).
+  R32 AMENDMENT (tick 36, docs/re-r32-parserwindow.md) — per-register semantics
+  now concrete: += **CMD_FETCH 0xc450 full word** (mcu only STROBES it —
+  readback at park = fetch-engine state: bit15 fetch_busy, bit14 cmd_ready,
+  [11:8] cmd_fetch_status, [7:0] addr; nonzero busy at the wall = parser fetch
+  stalled mid-command) += **PARSER_LCU_START 0xc490** (last commanded LCU idx
+  [23:0] — wall position witness, written immediately before every fetch strobe)
+  += **STREAM_WR_PTR 0xc410** (parser-side feed watermark; compare vs esparser
+  WP: frozen-low ⇒ bits never reached parser core) += **MEM_RD_ADDR/MEM_WR_ADDR
+  0xc4b0/0xc4b4 + MEM_RW_DATA 0xc4b8** (shuttle phase: expect ∈ {0x100,0x240} +
+  last shuttled word) += **PARSER_CORE_CONTROL 0xc44c** (if bit0 reads 0 at the
+  wall, the mcu's own error arm disabled the core — step codes 1-3 precede it).
+  RECLASSIFY: RESULT_0/1 0xc460-464 + QUANT_READ 0xc498 are mcu→parser COMMAND
+  inputs (last commanded byte), not outputs — still read them (progress witness).
+  ARBITER for R30 §6/op24 staging question: read SHIFT_STARTCODE 0xc424 at park
+  — value ≈ SHIFT_BYTE_COUNT-like ⇒ op24 staging hits the register window;
+  startcode-like ⇒ DMEM-only cells.
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
@@ -988,6 +1046,39 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 11:25 (tick 36) — R32 DEEPENING executed (checklist R0-R31 closed →
+  bounded deepening per loop rule; target = the parser-core window H15 samples but
+  nobody had fully mapped) → docs/re-r32-parserwindow.md +
+  scripts/mc_r32_parserwindow.py + scripts/mc_r32b_fetch.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3, md5s match pins) before census; census restricted to
+  true MMIO ops (first pass counted branch/ALU/LI imms as addresses — false
+  positives like "CMD_STATUS other30" removed; CMD_STATUS 0xc454 confirmed ZERO
+  mcu accesses). 41 words touched ×3 images, TXHD-named. VERDICTS: (1) CMD_FETCH
+  0xc450 = WRITE-ONLY strobe (LI 0x8000 start_cmd_fetch ×2 + LCU_START 0xc490
+  staged immediately before; zero LDs) ⇒ R8 "polled at 2 sites / LI 0x1000 mask"
+  CORRECTED (pre-M1 artifact; LI 0x1000 consumer traced = unrelated LMEM staging
+  op2b) ⇒ H15 += 0xc450 full word (busy/ready/status/addr = direct fetch-engine
+  probe) + 0xc490 (last commanded LCU = wall position). (2) RESULT_0/1 +
+  QUANT_READ + STREAM_LEVEL byte lanes = mcu→parser COMMAND ports (op2d bytes
+  0x19/0x5/0x63 in op1c/1d IRQ brackets + cmd_done-squash spin LD[0xc049];
+  spin sites 0x4c7/0x4e2/0x4f9 never in corpus) — RECLASSIFIED for H15 (inputs,
+  not outputs). (3) MEM shuttle 0x100↔0x240 confirmed inside the live
+  STREAM_RD-ack service (adjacent HOT 0x3f1); H15 += 0xc4b0/4b4/4b8 phase
+  expectation. (4) PARSER_CORE_CONTROL: mcu writes enable=0 ONLY (error arms,
+  step codes 1-3 → echo arm 0x26a) — mcu can kill but not start the parser core
+  (H12/P10 note); H15 += 0xc44c. (5) v0.4 preamble REPROGRAMS the parser
+  front-end (SHIFT_STARTCODE=0x100/EMULATECODE=0x300/SHIFT_CONTROL=0xe5/
+  CABAC_CONTROL=1/INT_CONTROL|=0x69400091/IF_CONTROL=0x25) ⇒ R21 §4
+  "observation-only" CORRECTED; H3 += boot-completion witness reads
+  0xc420/24/28/40/88 + self-reinit risk re-upgrade; v0.4 redirects live
+  CABAC_LEFT_INFO export 0xcc80→0xd180 (H17 CSP expectation blob_12-only).
+  (6) R22 §6 residue CLOSED: 0x13c90 producer = preamble SCRATCH_3 copy (blob_12
+  0x29/v0.4 0x92, golden none); 0x13cbc zero fw writers ×3 ⇒ hardware-filled
+  DMEM cell = parser→mcu-DMEM write path proven. (7) op24/25 window split:
+  STREAM_START_ADDR lane0 all-bit15-set = replay class, paired 0xc409/0xc424 =
+  flight recorder ⇒ runtime arbiter queued into H15 (read 0xc424 at park).
+  STREAM_WR_PTR read by blob_12/v0.4 done-tail, never golden. H15 + H3 amended
+  in place; no new board hypothesis (R5 hygiene); no board state touched.
 - 2026-12-11 10:41 (tick 35) — R31 DEEPENING executed (checklist R0-R30 closed →
   bounded deepening per loop rule; R19/R23 carried residues: TXHD→GXL field
   transfer + op20 bit-order assumption) → docs/re-r31-fieldmap.md +
