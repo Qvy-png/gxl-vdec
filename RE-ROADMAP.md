@@ -240,6 +240,23 @@ Sources of truth (offline, on fatbird):
       parser-core inspection path blob_12 lacks (H3 delta surface); mcu writes
       IMEM_DMA_CTRL ×4-5 = fw self-reload path exists. Open: vector formula +
       mcu's SCRATCH_I value ⇒ H14.
+- [x] **R15 — parser-cmd program ISA (DONE 2026-12-11 tick 19 → docs/re-r15-parsercmd.md)**:
+      deepening (checklist closed; attacks the wall class directly). Field model
+      **cmd16 = op[15:12] | svc=bit12 | sm[11:10] | arg[9:0]** proven by mcu LI-0x1000
+      mask + 341 pcst samples mapping 3/4 classes onto table words EXACTLY (idx 1/26/35);
+      wall = idx 34 0xA40E opA-sm1 with LIVE arg 0x0E→0x1F (only long-running command
+      in the program — counter-saturation candidate). 9 svc call points {op1×4, op9×3,
+      opF, op7}; SKIP_CFG = LE resume-index byte lists {11,9}/{15,20,20,27}/{16,25,27,0}.
+      R8 REFINED: CMD_FETCH site-2 decode = bit14 extract → ST?2a DEC_STATUS BYTE-1
+      (H13 step channel), NOT the st=4/8 echo (those come from LI r9,{4,5,6,b} dispatch
+      arms 0xb31-b4e→0x26a). BIGGEST FIND: mcu↔parser-core interface includes
+      **PARSER_MANUAL_CMD 0xc4ac (×4 sites, LI 0x1483 = well-formed injected cmd16)** +
+      **MEM_RD/WR_ADDR+MEM_RW_DATA 0xc4b0-4b8 cluster (parser internal-memory shuttle,
+      cells 0x20/0x48 = the RPM data path)** — vendor host never touches them, chewitt
+      AV1 proves the MEM window live. Program is host-provided ⇒ ports to H3 unchanged.
+      Queued H15 (parser-window read-only tracer at park, settles op-0x18 direction +
+      names the resource idx-34 waits on). Residue: op0/op8/opA exact semantics = parser
+      RTL, offline-unreachable; substate lo-16 unmodeled.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -427,11 +444,45 @@ Sources of truth (offline, on fatbird):
   if both stay constant, the re-arm never fires and v0.4's +0x40 table placement
   depends on host pre-writing the vector base = H3 PREFLIGHT FAIL, do not roll.
   Board: .178 (reads only, strictly in-session per the H13 idle-read hang rule).
+- H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
+  window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
+  0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
+  MEM_RW_DATA 0xc4b8) that our tracer has NEVER sampled — the wall command (idx 34
+  opA-sm1, live arg 0x1F = 5-bit max) waits on one of these internal resources.
+  Testable sentence: extend the h13-session v2 in-session poller with READS ONLY of
+  that parser window during a p9-class park on .178: expected observable — the
+  frozen-vs-live pattern names what idx 34 awaits (RESULT/QUANT static ⇒ CABAC-data
+  stall; SHIFTED_DATA/LEVEL live ⇒ bit-supply stall), AND CMD_FETCH readback ==
+  0x1000 would prove the mcu write-strobe model (R15 §2 direction question).
+  DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
+  Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 01:25 (tick 19) — R15 DEEPENING executed (checklist R0-R14 closed →
+  bounded deepening per loop rule; chose the wall-class attack: decode the 16-bit
+  parser-command ISA) → docs/re-r15-parsercmd.md + scripts/mc_r15_parsercmd.py.
+  ISA gate re-passed (top4==0 ×3) before disasm. No public prior art exists (web
+  search negative). FINDINGS: (1) field model cmd16 = op[15:12]|svc=bit12|sm[11:10]|
+  arg[9:0] — proven via mcu LI-0x1000 fetch mask + 341 pcst samples: 3/4 observed
+  classes map onto table words EXACTLY (idx 1 healthy, idx 26 transient class, idx 35
+  END); wall = idx 34 0xA40E opA-sm1 with LIVE arg 0x0E→0x1F (only long-running cmd
+  in the program; 5-bit saturation = counter-stuck candidate). (2) 9 svc call points
+  {op1×4, op9×3, opF, op7}; SKIP_CFG regs = LE resume-index byte lists. (3) R8
+  REFINED: CMD_FETCH site-2 decode extracts bit14 → ST?2a DEC_STATUS BYTE-1 = H13
+  step channel (END-vs-mid-program marker), NOT the st=4/8 echo — those come from
+  LI r9,{4,5,6,0xb} dispatch arms 0xb31-b4e→0x26a full-word ST?29. (4) BIGGEST:
+  mcu↔parser-core interface includes PARSER_MANUAL_CMD 0xc4ac (×4 sites, adjacent
+  LI 0x1483 = well-formed cmd16 injection candidate) + MEM_RD/WR_ADDR/RW_DATA
+  0xc4b0-4b8 shuttle cluster (cells 0x20/0x48 = parser internal memory = RPM data
+  path); vendor host never touches them; chewitt AV1 codec is live public proof the
+  MEM window works. (5) Program is host-provided ⇒ identical under H3/v0.4 rolls.
+  Queue: H15 NEW (parser-window read-only tracer at park on .178 — names the
+  resource idx 34 waits on, settles op-0x18 direction question, informs H12/P10).
+  Residue: op0/op8/opA exact semantics = parser RTL (offline-unreachable); substate
+  lo-16 unmodeled. No board state touched.
 - 2026-12-11 00:52 (tick 18) — R14 DEEPENING executed (R13 §4-designated: model the
   AMRISC interrupt vector table + MINT_VEC_BASE re-arm) → docs/re-r14-vectors.md +
   scripts/mc_r14_vectors.py + external/vendor-regs/ (vendor amrisc_regs.h et al.
