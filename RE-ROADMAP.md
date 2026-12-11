@@ -297,6 +297,26 @@ Sources of truth (offline, on fatbird):
       pcst=84100013, rd/lvl frozen) ⇒ mcu faithfully re-serves dead upstream resources;
       H12/P10 stands. H14 expected-values SHARPENED (base must arm 0x67/0x111 family —
       else model reopens); H3 v0.4 heads noted. No new board hypothesis (R5 hygiene).
+- [x] **R18 — dump-handler entry condition + op30 polarity audit (DONE 2026-12-11 tick 22
+      → docs/re-r18-dumpgate.md)**: deepening (R11 §7 + R16-designated). Entry-arm census
+      corrected: golden/blob_12 have FOUR arms into the dump window (main + 3 secondary
+      sub-entries), v0.4 only TWO — secondary arms folded into its reorganized preamble
+      (which adds op28 r=21 + LI 0x1620 staging and redirects cond-exits to DMA-poll
+      0x971 vs blob_12 idle 0x906). MAIN GUARD BYTE-PARALLEL ×3 images: spin-park resumes
+      at `op20 test LMEM[0x87] b4 → r8; op11 A=9 B=0 r=8; op30 → dump` — evaluated every
+      frame on the live done path, never fires (0/2249). **Gate = LMEM[0x87] bit4, which
+      has NO bit-op writer anywhere** (only bit0→bit8 latch copies in idle/DEC_IDLE
+      regions) ⇒ written via block staging or DMEM image ⇒ R11 §4 "vendor host arms via
+      discipline we don't replicate" CORRECTED: no host DEC_STATUS command reaches the
+      guard — dump is an mcu-internal staging/anomaly latch; its own arming signal is
+      [0x67] bit8 (WAIT_FLAG cache, set by the preamble at 0x681/0x68e/0x10a6, self-tested
+      at sub-entry 0x699/0x6a7). op30 polarity: NOT statically decidable (entry0 guard
+      cell [0x60] proven multi-bit status, not raw cmd — both st=05 and st=ff runtime in
+      the svc) — and IRRELEVANT for H3: a v0.4 park at 0x10ac/0x10d6 = dump executed under
+      either polarity; if it fires, chase v0.4's new staging ops, not our command writes.
+      Residue (low priority): op29 operand class @arm 0x64, op24/25 staging encoding,
+      op11 A=9 family semantics. No new board hypothesis (guard cell is LMEM =
+      host-unreadable; mpc park remains the only observable).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -444,6 +464,11 @@ Sources of truth (offline, on fatbird):
   if a v0.4 roll misbehaves; and RUN H14 FIRST — if the vector-base re-arm does not
   fire on the blob_12 baseline, v0.4's relocated table may never be armed by the host
   protocol = PREFLIGHT GATE before spending a roll.
+  R18 ADDENDUM (tick 22, docs/re-r18-dumpgate.md): park at 0x10ac/0x10d6 = dump path
+  executed under EITHER op30 polarity (park is inside the handler) — signal stands;
+  but the dump guard is LMEM[0x87] b4 = mcu-internal staging (no host command reaches
+  it), so if it fires, chase v0.4's NEW preamble staging (op28 r=21 @0x10a1, LI 0x1620
+  @0x10a3), not our DEC_STATUS discipline.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -515,6 +540,24 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 03:22 (tick 22) — R18 DEEPENING executed (checklist R0-R17 closed →
+  bounded deepening per loop rule; R11 §7/R16-designated: dump-handler entry condition
+  + op30 polarity) → docs/re-r18-dumpgate.md + scripts/mc_r18_dumpgate.py. ISA gate
+  re-passed (top4==0 ×3) before disasm. FINDINGS: (1) entry-arm census corrected —
+  golden/blob_12 FOUR arms (main 0xf62/0xf2b + secondaries 0x64/0x2cc/0xe48 + golden
+  parallels), v0.4 TWO (secondary arms folded into reorganized preamble: +op28 r=21
+  +LI 0x1620 staging, cond-exits redirect idle-0x906→DMA-poll-0x971). (2) MAIN GUARD
+  BYTE-PARALLEL ×3: op20 test LMEM[0x87] b4 → op11 A9B0 → op30 → dump; per-frame
+  evaluation, zero fires in 2249 samples. (3) [0x87] bit4 has NO bit-op writer (only
+  bit0→bit8 latch copies ×3 sites) ⇒ mcu-internal staging/DMEM-image armed ⇒ R11 §4
+  "vendor host arms via discipline we don't replicate" CORRECTED — no host command
+  reaches the guard; dump's own arming latch = [0x67] bit8 (WAIT_FLAG cache) set by
+  the preamble, self-tested at sub-entry 0x699/0x6a7. (4) op30 polarity NOT statically
+  decidable (entry0 guard cell [0x60] = multi-bit status, both st=05/ff runtime in svc
+  0x738) and PROVEN IRRELEVANT for H3 — park at 0x10ac/0x10d6 = dump executed under
+  either polarity; chase v0.4 staging ops if it fires. (5) runtime (st,mpc) corpus
+  re-mined: 1667 pairs/42 distinct. No new board hypothesis (guard cell host-unreadable);
+  no board state touched.
 - 2026-12-11 02:24 (tick 21) — R17 DEEPENING executed (checklist R0-R16 closed →
   bounded deepening per loop rule; R16-designated residue: the "call/return via MSP
   emulation" hypothesis) → docs/re-r17-callreturn.md + scripts/mc_r17_callreturn.py.
