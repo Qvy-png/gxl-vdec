@@ -452,7 +452,10 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             vermagic OK, superset params intact), scripts/p13-ab.sh ladder
             (arms 1/3/0, rolls-per-boot h10 model, aut/fb/ffarm/dis counters +
             self-checks) CHAINED after h10-ab in h11-ab.sh watcher path.
-            Board run gated on .178 power cycle (behind H11/H10 in queue).
+            Board run gated on .178 power cycle (behind H11/H10 in queue). **TICK 87 UPDATE:
+            the 22:34 cycle already landed (boot a688df68) and fake-RPM PERSISTS on
+            it — gate is now 'true brown-out unplug 60 s' or board decision (see
+            worklog tick 87).**
       - [x] P13 STATIC REVIEW ROUND 1 (tick 86): gates A/B-safe (all 3 sites
             `hevc_vendor_mc &&` gated, p13=0 reduces exactly to validated
             path); vendor cross-check CONFIRMED 0xc init (vh265.c:7182, default
@@ -2323,3 +2326,34 @@ A/B-safety + provenance, per t36/t39/t53/t57/t77/t82 protocol).
 NEXT TICK: .178 normal boot -> watcher auto-runs H11 -> H10 -> P13(v2 ko) on one
 boot; harvest h11-ab178.log + h10-ab178.log + p13-ab178.log, then H13 v3 session
 manual. If still hostile: host-side only (RE-queue items belong to hevc-re-loop).
+
+- TICK 87 (2026-12-11 ~02:07-02:30): HOST-SIDE TICK — **CRITICAL BOARD FINDING: the
+  .178 power cycle ALREADY HAPPENED and did NOT cure the hostile MCU.** (.104 aml-1
+  UP boot 83a68444 untouched; .136 aml-2 UP factory-only; watcher pid 1383896
+  healthy 2h39/10h, gate holding.)
+  (1) TIMELINE PROOF: .178 uptime 3h24m at 02:08 => boot ~22:44 = the user's 22:34
+      power cycle (memory roster 'BACK 22:34'). That boot IS a688df68 — the same
+      boot_id the ticks 82-86 called 'UART boot' and waited a cycle for.
+  (2) STILL HOSTILE ON THE FRESH BOOT: ladder rolls 22:52 + RE-loop trace roll
+      (dmesg t+2828 s, read-only check this tick) both show rawA1/rawB1 8000x8 +
+      hevc-rpm w0=80008000 FAKE-RPM — the .136/.197 dead-MCU class. => tick-84's
+      'power cycle is the only path' is FALSIFIED as stated. Two live hypotheses:
+      (A) .178 VDEC joined the dead-silicon class (3rd board — fleet pattern), or
+      (B) the 22:34 cycle was soft/short (power button or <few s) and did not
+      fully brown-out the SoC standby rails the MCU sits on.
+  (3) WATCHER STATUS: return-watch-h11.sh BADBOOT gate = a688df68; a warm reboot
+      yields a new boot_id and the watcher WOULD fire H11->H10->P13 on a possibly
+      poisoned board — acceptable (first roll outputs<=2 exposes it, ladder is
+      bounded), watcher kept armed; expires ~09:30.
+  (4) HOST-SIDE STEP DONE: **RFC finding (4) rewritten as CORRECTION** (checklist
+      R): the AUTONOMOUS=0/FALLBACK=38 claim now explicitly stated as confounded
+      (mc never armed vendor-style: 0xff session-arm vh265.c:9555 + CTL 0xc init
+      :7182 + 0x2 disarm :7741 all absent in our hybrid), P13 session-start test
+      announced as in-flight, question narrowed to the 0xff/0xc/0x2 discipline.
+      Date refreshed. Intro 43/150 KEPT — mainline-path figure; the 70 band is a
+      hybrid-internal P4-off result, not a mainline claim.
+  NEXT ASK (user, 14th): .178 **unplug from wall 60 s** (not the power button).
+  If the boot after a true brown-out STILL shows fake-RPM => .178 is factory-only
+  like .136/.197 and the H11/H10/P13/H13 queue needs a board decision (only .104
+  has a living decoder, safe-config-only per doctrine). If .178 boots healthy the
+  watcher auto-runs the full chain.

@@ -3,7 +3,7 @@ To: Neil Armstrong <neil.armstrong@linaro.org>
 Cc: Maxime Jourdan <mjourdan@baylibre.com>,
     linux-media@vger.kernel.org, linux-amlogic@lists.infradead.org
 Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery, INTR_REQ level acks, parser-core freeze
-Date: Thu, 10 Dec 2026 09:20:00 +0100
+Date: Fri, 11 Dec 2026 02:15:00 +0100
 
 Hi Neil, Maxime,
 
@@ -143,32 +143,38 @@ b) Is the frozen PARSER_CORE_STATUS=0xa41f03e0 state known? What is the
 c) Is the GXL vdec TRM chapter or the AMRISC uCode source available
    anywhere I could read?
 
-4) NEW: with the vendor mc, decode-done does NOT chain into the next
-   search autonomously - the vendor reactive loop needs something we
-   do not program.
+4) CORRECTION to an earlier finding: my "the vendor mc does not chain
+   decode->search autonomously" measurement was CONFOUNDED - the mc was
+   never armed vendor-style in the first place.
 
 vh265.c's per-picture loop is purely reactive: after the host commands
 decode (DEC_STATUS=5), the MCU decodes AND searches ahead for the next
 picture on its own, raising NAL_SEARCH_DONE (0x9) without any further
-host command. To test whether the vendor mc keeps that behaviour, I
-replaced the mainline host-driven "4-kick after decode-done" with a
-search-wait: after each decode-done the driver simply watches for the
-next event for 100 ms before falling back to the old kick. Result on a
-fresh boot: 38 pictures decoded, AUTONOMOUS=0, FALLBACK=38 - the mc
-never chained decode->search once; every decode-done sat silent until
-the host commanded the next parse. No regression in frame count (38 is
-inside the boot lottery band), so the host-driven skeleton is currently
-load-bearing.
+host command. I first tested that with a search-wait replacing the
+mainline "4-kick after decode-done": 38 pictures decoded,
+AUTONOMOUS=0, FALLBACK=38 - the mc appeared never to chain.
 
-Question: is the mc's autonomous search-ahead gated on something the
-mainline driver does not program? Candidates I could not evaluate: the
-continuous PARSER_CONTROL arm in vh265_prot_init (I omitted it because
-it stalls the esparser write pointer in the mainline fetch model), or
-some PARSER_INT_CONTROL / watermark bit that arms the search engine to
-run past the current AU. If the vendor mc only searches when explicitly
-commanded in this configuration, then the "4 after decode-done" is
-correct for it too and the reactive-loop difference is purely a
-host-side design choice.
+That verdict was wrong. Re-reading the vendor session start, the search
+engine is armed ONCE per session in three places my hybrid does none
+of: DEC_STATUS=ACTION_DONE (0xff) at run() entry (vh265.c:9555),
+NAL_SEARCH_CTL=0xc at prot init (:7182, auto-parse + skip-until-first-
+IRAP policy), and NAL_SEARCH_CTL=0x2 once vps+sps+pps+first slice are
+seen (:7741, "change to auto search after get IDR", :379). My driver
+keeps CTL at the mainline 0x4 forever and commands decode(5) directly
+at preroll - so AUTONOMOUS=0 proved my session-start, not the blob.
+
+I am now testing session-start alignment (the three vendor writes above,
+parameter-gated so the old path stays A/B-comparable) with the reactive
+search-wait re-armed on top; the AUTONOMOUS counter is the
+discriminator. Will report results.
+
+Question stands in the narrowed form: is the autonomous search-ahead
+gated on the 0xff session-arm + 0xc/0x2 NAL_SEARCH_CTL discipline, or
+on something else the mainline driver does not program? Candidates I
+could not evaluate: the continuous PARSER_CONTROL arm in
+vh265_prot_init (I omitted it because it stalls the esparser write
+pointer in the mainline fetch model), or a PARSER_INT_CONTROL /
+watermark bit that arms the search engine to run past the current AU.
 
 Happy to test patches or provide the full trace corpus (I also have the
 uCode disassembly for the 0x700 wait loop and the halt self-loop at
