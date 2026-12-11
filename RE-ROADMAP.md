@@ -316,7 +316,8 @@ Sources of truth (offline, on fatbird):
       either polarity; if it fires, chase v0.4's new staging ops, not our command writes.
       Residue (low priority): op29 operand class @arm 0x64, op24/25 staging encoding,
       op11 A=9 family semantics. No new board hypothesis (guard cell is LMEM =
-      host-unreadable; mpc park remains the only observable).
+      host-unreadable; mpc park remains the only observable). ~~guard cell LMEM~~
+      CORRECTED by R23: guard = 0xc438 SHIFT_COMMAND bit 20 = HOST-READABLE.
 - [x] **R19 — full AMRISC control-block census + cluster semantics (DONE 2026-12-11 tick 23
   → docs/re-r19-ctrlblock.md)**: deepening (R14 §6-designated "v0.4-only inspection
   cluster = H3 delta surface"). ISA gate re-passed ×3. **R14 §6 CORRECTED: the cluster
@@ -344,7 +345,8 @@ Sources of truth (offline, on fatbird):
       dual-view name priority (amrisc wins imm≤0x214 + mirror 0xc00-0xe14), all
       3 images write ACC1REG1/2 lanes (golden 14/blob_12 13/v0.4 21 MMIO sites).
       VERDICTS: (a) op20/op1f B = BIT INDEX (B spans 0-15; guard family A=0x87
-      B=4 ×132/133 sites ×3) → H16 bit-4 premise CONFIRMED. (b) op1e↔MAC
+      B=4 ×132/133 sites ×3) → ~~H16 bit-4 premise CONFIRMED~~ RETRACTED by R23
+      (lane bits are address: B=4 at byte 0xc43a = SHIFT_COMMAND word bit 20). (b) op1e↔MAC
       REFUTED as stated (blob_12: 418 op1e sites, zero ACC reads; adjacency
       only 3/9) — true v0.4 delta = 8 NEW reads (ACC0REG1 ×7 + MAC_CTRL1 ×1),
       3 feeding branch gates with no blob_12 counterpart; MAC block is
@@ -399,6 +401,29 @@ Sources of truth (offline, on fatbird):
       hypothesis (R5); H13 poll set stands**. Residues: bit15 mode semantics
       (window-select vs strobe, op24/25 only), who populates 0x13c90/cbc, op2c-e
       lane encoding.
+- [x] **R23 — dump-guard cell identity adjudication (DONE 2026-12-11 tick 27 →
+  docs/re-r23-guardcell.md)**: deepening (checklist closed; R18/R19/R20 live
+  identity collision: "LMEM[0x87] b4" vs "0xc438 bit 4" — same instruction under
+  two field conventions, ×8 apart). ISA gate re-passed ×3. **M1 (masked-byte,
+  lane IN address) CONFIRMED for the read/test family** by the runtime-named
+  PARSER_INT_STATUS double anchor (golden 0x3fc final-state + 0x23 vector ack:
+  M1→0xc484 ✓, M2(×8)→0xc480 ✗) + H13 byte-1 stores (0x301) inexpressible under
+  M2. GUARD = **HEVC_SHIFT_COMMAND word bit 20** (byte 0xc43a B=4; family 132/
+  132/134 sites uniform lane-2 + 1 lane-0 status arm/image), field-named via NEW
+  TXHD `secure_apb.h` recovery (carved to external/vendor-regs/
+  secure_apb-hevc-txhd.h, 722 HEVC_* regs w/ bitfields, same IP word index):
+  bit 20 = **element_read_data[24]** — parser element-read result bit, ZERO fw
+  writes ×3, vendor host writes only low-byte commands (h265ko.dis @0x116ec
+  SEI shuttle = 0x90) ⇒ purely hardware-driven ⇒ R18 "anomaly latch"
+  concretized AND now HOST-READABLE at 0xc438. Guard block re-read: op30 @0xf2b
+  target = 0x5e2 = R11 dump window head (first DIRECT proof the guard arms the
+  dump). CORRECTIONS: R18 identity wrong (bit-op-writer claim survives), R19
+  register-right/bit-wrong, R20 "H16 bit-4 CONFIRMED" RETRACTED; BONUS FLAG:
+  golden 0x3ee reads DECODE_SIZE 0xc35c (old-convention "never reads" claim
+  dead; T3 verdict likely stands — snapshot not gate; re-audit queued). H16
+  REWRITTEN (bit 20 observable); H3 dump-park trigger now named. Residues:
+  op11 A=9 predicate semantics, op20 bit-order assumption, TXHD→GXL field
+  transfer, DECODE_SIZE re-audit. No board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -556,7 +581,8 @@ Sources of truth (offline, on fatbird):
   MAC/ACC usage (ACC0REG1 ×7, branch gates 0x2cc/0x321/0x884, exports SCRATCH_1+
   CPU_TRACE; op1e↔MAC hypothesis) and its parser-init preamble block (0x6f-0x7f:
   SHIFT_STARTCODE/PARSER_INT_CONTROL reads + cc=2 branch @0x73). Guard cell [0x87]
-  re-reads as 0xc438 SHIFT_COMMAND under the dual-window model (see H16).
+  re-reads as 0xc438 SHIFT_COMMAND under the dual-window model (see H16;
+  R23: register RIGHT, bit WRONG — guard tests word bit 20, not bit 4).
   R20 CORRECTION (tick 24, docs/re-r20-residues.md §3): op1e↔MAC REFUTED (blob_12
   runs 418 op1e sites with zero ACC reads; adjacency only 3/9) — the delta is 8 NEW
   ACC/MAC READS (ACC0REG1 ×7 + MAC_CTRL1 ×1), 3 feeding branch gates (@0x2c8/0x31d/
@@ -652,26 +678,51 @@ Sources of truth (offline, on fatbird):
   0x1000 would prove the mcu write-strobe model (R15 §2 direction question).
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
-- H16 (from R19 §5, read-only tracer add-on to H15, cheap): our port never issues the
-  vendor SEI shuttle — DEC_STATUS 0xc/0xd SEI_DAT commands are defined (codec_hevc.c:369)
-  but never sent, and SHIFT_COMMAND 0xc438 has ZERO writes in our tree, while the vendor
-  host pops SEI payloads with (1<<7)|16/|8 writes (vh265.c process_nal_sei) and the wall
-  clip carries 1 SEI prefix NAL at stream head — testable sentence: extend the
-  h13-session v2 in-session poller with READS ONLY of HEVC_SHIFT_COMMAND (0xc438) +
-  SHIFT_BYTE_COUNT (0xc434) and log every RPM nal_type==39 event during a p9-class run
-  on .178: expected observable — 0xc438 bit4 set at/after the SEI parse = the mcu itself
-  shuttles SEI (guard cell live, R18 identity settled) vs bit4 never set + SEI consumed
-  silently = SEI delta is inert for the wall class (dump guard stays HW-shift-state armed).
-  DO NOT write 0xc438 from the host on this step (shift-engine strobe; vendor-only).
+- H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
+  field-convention artifact, RETRACTED: the guard tests HEVC_SHIFT_COMMAND word
+  bit 20 = element_read_data[24] per the TXHD secure_apb field map; zero fw
+  writes ×3 images, vendor host writes only low-byte commands (0x90/0x88 SEI
+  shuttle), so bit 20 is purely parser-hardware-driven and NOW HOST-READABLE):
+  testable sentence: extend the h13-session v2 in-session poller with READS ONLY
+  of HEVC_SHIFT_COMMAND (0xc438) full word + SHIFT_BYTE_COUNT (0xc434) during a
+  p9-class park on .178: expected observable — 0xc438 bit 20 (0x100000) SET at
+  the wall = the parser element-read result armed the dump guard (R18 anomaly
+  latch = element-read data, concretized); bit 20 CLEAR = dump arming lives
+  elsewhere (op11 A=9 predicate residue). Additionally log whether bits 7/4 ever
+  read back nonzero (SEI strobe residue — our port never issues the shuttle).
+  DO NOT write 0xc438 from the host (shift-engine strobe; vendor-only).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
-  R20 CONFIRMATION (tick 24, docs/re-r20-residues.md §2): B-field = bit index proven
-  (guard family op20 A=0x87 carries B=4 at 132/132/134 of sites ×3 images) — the
-  "bit4" expected observable is the right one; no change to the probe needed.
+  ~~R20 CONFIRMATION (tick 24): bit-4 observable is the right one~~ CANCELLED by
+  R23 (lane bits are address; B=4 at byte 0xc43a = word bit 20).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 06:35 (tick 27) — R23 DEEPENING executed (checklist R0-R22 closed →
+  bounded deepening per loop rule; adjudicated the live R18/R19/R20 dump-guard
+  identity collision: "LMEM[0x87] b4" vs "0xc438 bit 4" = same instruction under
+  A=bits21:9 vs imm=bits21:6 conventions) → docs/re-r23-guardcell.md +
+  scripts/mc_r23_guardcell.py + external/vendor-regs/secure_apb-hevc-txhd.h
+  (NEW: 722 HEVC_* regs with bitfield docs, recovered from TXHD u-boot
+  secure_apb.h via googlesource — first public field map of this IP; same word
+  index 0x310e as GXL). ISA gate re-passed (file(1)=data, top4==0 ×3) first.
+  VERDICT: M1 masked-byte model CONFIRMED for read/test family (PARSER_INT_STATUS
+  double anchor golden 0x3fc + vector 0x23: M1→0xc484 ✓ vs M2(×8)→0xc480 ✗; H13
+  byte-1 stores inexpressible under M2; dump-preamble SCRATCH_F coherence).
+  GUARD = HEVC_SHIFT_COMMAND word bit 20 = element_read_data[24] (family 132/
+  132/134 sites uniform lane-2 + 1 lane-0 status arm/image; ZERO fw writes to
+  0xc438-3b ×3; vendor host writes only 0x90/0x88 low-byte SEI commands per
+  h265ko.dis @0x116ec) ⇒ purely parser-hardware-driven AND host-readable —
+  R18 "anomaly latch" concretized. Guard block re-read: op30@0xf2b → 0x5e2 =
+  R11 dump window head (first DIRECT arm-the-dump proof). Corrections applied
+  in-place: R18/R19/R20 markers, H16 REWRITTEN (observable = 0xc438 bit 20
+  0x100000 at park, .178 in-session reads only), H3 dump-park trigger named.
+  BONUS FLAG: golden 0x3ee reads DECODE_SIZE 0xc35c (Dec-10 "never reads" claim
+  was an old-convention artifact; snapshot-to-latch, T3 verdict likely stands —
+  re-audit queued). Residues: op11 A=9 predicate, op20 bit-order, TXHD→GXL
+  transfer. No new board hypothesis beyond the H16 rewrite (queue hygiene R5);
+  no board state touched.
 - 2026-12-11 05:25 (tick 26) — R22 DEEPENING executed (checklist R0-R21 closed →
   bounded deepening per loop rule; R18 §7 + R9 §2 designated residue: op24/25
   staging encoding) → docs/re-r22-staging.md + scripts/mc_r22_staging.py. ISA gate
