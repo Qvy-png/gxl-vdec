@@ -588,6 +588,28 @@ Sources of truth (offline, on fatbird):
       (7) **op1e/op10 B-lane encoding: B = (cell&3)<<1 + optional bit3 mode** (~94%
       sites ×3 images, both ops) — R29 residue closed at primary level. No new board
       hypothesis (R5 hygiene; H14 amended in place); no board state touched.
+- [x] **R31 — TXHD→GXL field-transfer audit + op20 bit-order pinning (DONE 2026-12-11 tick 35 →
+      docs/re-r31-fieldmap.md)**: deepening (R19/R23 carried residues). ISA gate re-passed ×3.
+      (1) TXHD "map contradiction" = two ADJACENT registers (0x310e SHIFT_COMMAND vs 0x310f
+      ELEMENT_RESULT) — R23 naming stands; 32-bit element result split [27:20] high byte /
+      ELEMENT_RESULT[31:8] low 24. (2) **TXHD→GXL transfer CONFIRMED behaviorally**: mcu
+      issues element-read commands (ST 0x180/0x380/0x480 = start_element_read ±
+      signed_element/bytealign ±strobe) with ELEMENT_RESULT (0xc43c) LD at the ADJACENT pc —
+      3 command/result pairs ×3 images byte-parallel; vendor host vh265.c process_nal_sei
+      writes (1<<7)|16 / (1<<7)|8 = the mcu's own 0x90/0x88 values ⇒ bit7=strobe,[6:0]=
+      shift_bits on GXL too. (3) **BIT-ORDER PINNED: bit = 8*lane + (B&7), B bit3 = INVERT
+      modifier** — per-lane B set is exactly {2L,2L+1,2L+8,2L+9}; MSB-first dead (PARSER B=8
+      lane0 → bit −1), naive LSB 4-bit dead (lane3 B=14/15 → bits 38/39); M-D scores
+      135/135,135/135,138/138 defined TXHD fields (only model at 100%), alternatives die on
+      the 2 PARSER_INT_STATUS B=8 sites → bit 0 startcode_found_int INVERTED, coherent with
+      the adjacent vector entry masking IRQ 0 (LI 0xfffe→0xcc10) and b.cond→idle-WAIT =
+      "if !startcode_found → wait". **Guard = SHIFT_COMMAND bit 20 = element_read_data[24]
+      UNCHANGED ⇒ H16 observable stands (0xc438 & 0x100000)**; new mechanism: dump guard
+      tests the mcu's OWN element-read result bit (parsed-value condition, not anomaly latch;
+      TEST sites flank the element-read cluster at 0xaaa/0xab3/0xabb). Residual: mod-32 wrap
+      survives at 133/135 ⇒ H15 += PARSER_INT_STATUS 0xc484 full-word read (bit 0 vs bit 8
+      toggling = runtime arbiter) + ELEMENT_RESULT 0xc43c read. No new board hypothesis
+      (queue hygiene R5; H15/H16 amended in place); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -909,6 +931,13 @@ Sources of truth (offline, on fatbird):
   (byte-parallel ×3 images) ⇒ at a p9-class park expect **0xc4ac readback == 0xa41f**
   (injection pending = parser frozen on the manual cmd) vs 0x0000/consumed (freeze
   downstream); this is now the primary H15 discriminator.
+  R31 ADDENDUM (tick 35, docs/re-r31-fieldmap.md): += **ELEMENT_RESULT 0xc43c**
+  (read-only) — the mcu reads it right after each start_element_read command
+  (3 pairs ×3 images) so it is live parser-hardware output; and += **full-word
+  PARSER_INT_STATUS 0xc484** — runtime arbiter for the B-bit3=invert vs mod-32
+  wrap residual: if bit 0 (startcode_found) toggles with parser feed state ⇒
+  invert model confirmed; if bit 8 moves ⇒ GXL drifted from TXHD and the
+  word-address model reopens (guard would then be bit 8, not 20).
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
@@ -946,11 +975,52 @@ Sources of truth (offline, on fatbird):
   the mcu itself issues the SEI shuttle (not only the vendor host) ⇒ on vendor-mc runs
   the element-read path is firmware-driven — raises the odds of a POSITIVE bit-20
   capture at the wall clip's head SEI; log 0xc438 full word regardless.
+  R31 CONFIRMATION + MECHANISM (tick 35, docs/re-r31-fieldmap.md): bit-order model
+  PINNED byte-lane LSB-first (bit = 8*lane + B&7, B bit3 = invert) at 135/135
+  defined-field coverage ×3 images — guard = **word bit 20 = element_read_data[24]
+  STANDS (0xc438 & 0x100000)**; and the guard tests the mcu's OWN element-read
+  result (fw issues start_element_read 0x180/0x380/0x480 + LDs ELEMENT_RESULT at
+  adjacent pcs, ×3 images) ⇒ bit 20 = parsed-value condition live in-session,
+  dump fires on it. Full-word log of 0xc438 REQUIRED (not just bit 20) — also
+  discriminates the minority word-address reading (bit 8 = start_element_read).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 10:41 (tick 35) — R31 DEEPENING executed (checklist R0-R30 closed →
+  bounded deepening per loop rule; R19/R23 carried residues: TXHD→GXL field
+  transfer + op20 bit-order assumption) → docs/re-r31-fieldmap.md +
+  scripts/mc_r31_fieldmap.py + scripts/mc_r31b_ctx.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3, md5s match pins) before census. VERDICTS: (1) The
+  apparent TXHD map contradiction (R23 header comment vs line-1077) = two
+  ADJACENT registers — 0x310e SHIFT_COMMAND keeps R23's [27:20]=element_read_data
+  [31:24] map, the 31:8/7:2/1:0 map belongs to 0x310f ELEMENT_RESULT; the 32-bit
+  element result is split across the pair. (2) TRANSFER CONFIRMED behaviorally:
+  mcu issues element-read commands ST 0x180/0x380/0x480 (start_element_read ±
+  signed_element/bytealign, all with bit7 strobe) with ELEMENT_RESULT LD at the
+  ADJACENT pc — 3 command/result pairs per image, byte-parallel ×3 (golden
+  0x278/79,0x27f/80,0xae2/3; blob_12 0x26b/c,0x272/3,0xaac/ad; v0.4
+  0x2ab/ac,0x2b2/b3,0xb17/8); ELEMENT_RESULT read ×3/image, NEVER written;
+  vendor host vh265.c process_nal_sei writes (1<<7)|16 / (1<<7)|8 = the mcu's
+  own 0x90/0x88 values ⇒ bit7=strobe, [6:0]=shift_bits on GXL (h265ko.dis
+  @0x116ec same shuttle compiled). (3) BIT-ORDER PINNED: per-lane B set is
+  exactly {2L,2L+1,2L+8,2L+9} ⇒ MSB-first dead (PARSER B=8 lane0 → bit −1),
+  naive 4-bit LSB dead (lane3 B=14/15 → bits 38/39); M-D (bit = 8*lane + B&7,
+  bit3 = invert modifier) is the ONLY model at 100% defined-TXHD-field coverage
+  (135/135, 135/135, 138/138); alternatives die exactly on the 2 PARSER_INT_STATUS
+  B=8 sites → bit 0 startcode_found_int INVERTED, coherent with the adjacent
+  vector entry masking IRQ 0 (LI 0xfffe → ST 0xcc10 → RTI) and b.cond→0x3fe idle
+  WAIT = "if !startcode_found → wait"; 0/226 (byte,bit) pairs tested both
+  polarities (each check has one direction). GUARD = SHIFT_COMMAND bit 20
+  UNCHANGED ⇒ H16 observable stands; new mechanism: dump guard tests the mcu's
+  own element-read result bit (TEST sites flank the read cluster 0xaaa/0xab3/
+  0xabb) = parsed-value condition, not anomaly latch. Residual (honest): mod-32
+  wrap survives at 133/135 ⇒ runtime arbiter queued into H15 (full-word 0xc484 +
+  0xc43c reads at park); INTR_MSK bit-30 test vs max IRQ id 0x18 noted benign.
+  H15 += ELEMENT_RESULT 0xc43c + full-word PARSER_INT_STATUS; H16 += R31
+  confirmation + full-word requirement. No new board hypothesis (R5 hygiene);
+  no board state touched.
 - 2026-12-11 10:35 (tick 34) — R30 DEEPENING executed (checklist R0-R29 closed →
   bounded deepening per loop rule; carried ISA micro-residues bundle: R28 §7 +
   R18 §7 + R22 §6 + R26 §6 + R29 §6) → docs/re-r30-residues.md +
