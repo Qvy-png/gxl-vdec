@@ -455,7 +455,11 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             Board run gated on .178 power cycle (behind H11/H10 in queue). **TICK 87 UPDATE:
             the 22:34 cycle already landed (boot a688df68) and fake-RPM PERSISTS on
             it — gate is now 'true brown-out unplug 60 s' or board decision (see
-            worklog tick 87).**
+            worklog tick 87).** **TICK 88 CORRECTION: tick-87 timeline was WRONG —
+            the 22:34 cycle DID cure the board (boot 2c712ed4: h11=0 baseline roll
+            70/150 HEALTHY); a688df68 is the post-forced-reboot UART-recovery boot
+            that RE-ACQUIRED the poison. Brown-out ask is MOOT; any normal power
+            cycle suffices (ask #15).**
       - [x] P13 STATIC REVIEW ROUND 1 (tick 86): gates A/B-safe (all 3 sites
             `hevc_vendor_mc &&` gated, p13=0 reduces exactly to validated
             path); vendor cross-check CONFIRMED 0xc init (vh265.c:7182, default
@@ -2357,3 +2361,43 @@ manual. If still hostile: host-side only (RE-queue items belong to hevc-re-loop)
   like .136/.197 and the H11/H10/P13/H13 queue needs a board decision (only .104
   has a living decoder, safe-config-only per doctrine). If .178 boots healthy the
   watcher auto-runs the full chain.
+
+- TICK 88 (2026-12-11 ~02:20-02:40): HOST-SIDE TICK — **TICK-87 TIMELINE CORRECTED
+  (re-read h11-ab178.log roll-by-roll); .178 is NOT dead silicon and the brown-out
+  ask is MOOT; H11 skip-arm has a same-boot A/B kill signal; watcher chain REORDERED.**
+  (.104 aml-1 UP boot 83a68444, hevc-wd active, meson_vdec refcnt 0 — untouched;
+  .136 aml-2 UP factory-only; .178 UP boot a688df68 up 3h38 (deploy key; note:
+  plain ssh to .178 needs -i ~/Code/gxl-venc/deploy_key); watcher pid 1383896
+  healthy, gate holding, h11-ab178.log unchanged since 22:52.)
+  (1) TRUE TIMELINE (from h11-ab178.log + journal): 22:33 ladder start on boot
+      929b6b17 (tick-77-poisoned) roll1 h11=1 died outputs=2 (expected there);
+      forced reboot + user's 22:34 cycle -> **boot 2c712ed4 was HEALTHY: roll1
+      h11=0 = 70/150 vdone=68 dpb=69 strb=68 (known-best band)**. Then roll2
+      h11=1 on the SAME boot died outputs=2 vdone=0 dpb=2 strb=0 -> old-script
+      forced reboot -> board lost 22:44 -> UART recovery 22:48 -> boot a688df68
+      = the RE-POISONED boot (fake-RPM both arms since). Tick-87's 'cycle landed
+      as a688df68 and failed' was a misattribution (a688df68 uptime 3h24 at 02:08
+      = boot ~22:44, the UART-recovery boot, not the 22:34 cycle boot).
+  (2) CONSEQUENCES: (A) dead-silicon hypothesis REFUTED — .178 decoded 70/150 at
+      22:36; (B) the poison is re-acquirable by a forced warm reboot right after
+      an aged-session death (consistent with tick-84 warm-boot inheritance);
+      (C) **H11 PRELIM VERDICT SIGNAL: same-boot A/B on healthy 2c712ed4:
+      h11=0 -> 70, h11=1 -> 2 (aged signature). n=1 but gold-standard pairing;
+      skip arm has NEVER produced a healthy roll (3 deaths: 929b6b17, 2c712ed4,
+      a688df68). Ladder will confirm with 2/arm on the next healthy boot.**
+  (3) CHAIN REORDER (h11-ab.sh, live+repo md5 23e24b88, bash -n clean): h10-ab +
+      p13-ab moved from the tail to a PRE-CHAIN (run before any H11 roll, .178
+      only) — on a fresh healthy boot the safe-config ladders (H10 sticky-wf,
+      P13 session-start = the P-core reopening) bank their results FIRST; the
+      hazardous H11 skip arm runs LAST. Watcher untouched (still fires
+      h11-ab.sh on any boot != a688df68). Current script has NO forced-reboot
+      path on death (tick-78 same-boot retry), so a skip-arm death no longer
+      risks the board.
+  (4) ROADMAP: P13 checklist gate note corrected (see above).
+  NEXT ASK (user, 15th, REFRAMED): .178 **normal power cycle is enough** (the
+  22:34 one worked — no 60 s brown-out needed). On the next healthy boot the
+  watcher auto-runs H10 -> P13 -> H11(confirms skip verdict) unattended.
+  NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+  h11-ab178.log; else host-side only (queue: nothing pending — all kos pinned +
+  reviewed; RE-queue items belong to hevc-re-loop).
+

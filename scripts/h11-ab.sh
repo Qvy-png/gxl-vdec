@@ -96,6 +96,23 @@ wait_board() { local t=0 lim=${1:-300}; while [ $t -lt $lim ]; do timeout 15 $SS
 force_reboot() { timeout 15 $SSH $BOARD "$SUDO sh -c 'sync; reboot -f'" >/dev/null 2>&1; sleep 60; }
 
 N_ARM=${1:-2}
+
+# TICK 88 REORDER: H10 + P13 ladders run BEFORE the H11 rolls. Evidence from
+# h11-ab178.log: same-boot A/B on healthy boot 2c712ed4 (22:36) — h11=0 baseline
+# gave 70/150, h11=1 skip arm died outputs=2; the forced reboot that ladder then
+# did (old script version) LOST the board -> hostile fake-RPM boot a688df68.
+# The skip arm is the most board-hazardous roll in the queue, so bank the safe
+# results (H10 sticky wf, P13 session-start) on a fresh boot first, H11 last.
+if [ "$BOARD_ID" = "178" ]; then
+  if [ -x /home/qvy/hevc-unattended/h10-ab.sh ]; then
+    bash /home/qvy/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
+    log "=== pre-chained h10-ab rc=$? ==="
+  fi
+  if [ -x /home/qvy/hevc-unattended/p13-ab.sh ]; then
+    bash /home/qvy/hevc-unattended/p13-ab.sh 2 178 >> "$LOG" 2>&1
+    log "=== pre-chained p13-ab rc=$? ==="
+  fi
+fi
 AGED_STREAK=0
 log "=== h11-ab (rolls-per-boot) start board=$BOARD_ID rolls_per_arm=$N_ARM ko=$KO md5=$KO_MD5 stream=orig ==="
 ROLL=0
@@ -155,17 +172,5 @@ for i in $(seq 1 "$N_ARM"); do
 done
 rm -f "$BOARD_RUN"
 log "=== h11-ab done: $ROLL rolls (no per-roll reboots unless AGED/HUNG) ==="
-
-# tick 81: chain H10 ladder after H11 on the SAME boot (each ladder re-stages its
-# own ko per roll; runs only on normal completion / LOAD-FAIL fallthrough — early
-# exits (150/150 success, board-lost) correctly skip it).
-if [ -x /home/qvy/hevc-unattended/h10-ab.sh ]; then
-  bash /home/qvy/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
-  log "=== chained h10-ab rc=$? ==="
-fi
-
-# tick 85: chain P13 session-start ladder after H10 on the SAME boot.
-if [ -x /home/qvy/hevc-unattended/p13-ab.sh ]; then
-  bash /home/qvy/hevc-unattended/p13-ab.sh 2 178 >> "$LOG" 2>&1
-  log "=== chained p13-ab rc=$? ==="
-fi
+# TICK 88: h10-ab/p13-ab chain MOVED to the top (pre-chain) — H11 skip arm now
+# runs LAST on a fresh boot (see reorder rationale at the pre-chain block).
