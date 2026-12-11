@@ -3895,3 +3895,46 @@ THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (NOW md5 3023c72e, PSNR-parse fixed
 If still hostile: idle-hold + watcher health-check (host-side queue EMPTY; do NOT
 retry filesink/dump pipelines on .104). If the watcher expires (~20:39) without a
 cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 137 (2026-12-11 ~11:50-12:10): HOST-SIDE STEP — **h13poll v7 BUILT+PINNED
+  (R32 fold-in, tick-134 precedent)**. (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN;
+  .136 aml-2 factory-only boot ef76ef34 untouched; .178 aml-4 STILL poisoned — boot
+  bcbff6f8 up 7h27 at check, fake-RPM class, NO user cycle; POWER CYCLE OWED,
+  ask #32, normal unplug suffices. Watcher pid 2546615 healthy single instance
+  (~3h14 into 12 h ceiling ~20:39), armed-unfired, chain logs absent. RE loop
+  landed tick 36 (b3515b0, docs/re-r32-parserwindow.md) — its H15 amend is the
+  fold-in source.)
+  KO v6->v7 (h13poll/h13poll.c): pw[] 14->21 regs — += STREAM_WR_PTR 0xc410,
+  SHIFT_STARTCODE 0xc424 (§7 staging arbiter), PARSER_CORE_CONTROL 0xc44c (§4:
+  mcu owns a parser-core DISABLE path — bit0==0 sample = give-up arm killed the
+  core; direct H12/P10 discriminator), LCU_START 0xc490 (§2 last commanded LCU),
+  MEM_RD_ADDR/MEM_WR_ADDR 0xc4b0/0xc4b4 (§2 shuttle phase ∈ {0x100,0x240});
+  IDX_* renumbered, verified against table order. New counters
+  core_dis/shuttle_phase/fetch_busy/fetch_ready; CMD_FETCH 0xc450 now decoded per
+  TXHD 0x3114 fields (bit15 busy/bit14 ready — R32: mcu write-only strobe but
+  HOST-READABLE = direct fetch-engine probe). New separate line
+  `h13: R32-VERDICT ... => CORE-DISABLED|CORE-ENABLED, SHUTTLE-LIVE|SHUTTLE-STATIC,
+  FETCH-BUSY|FETCH-IDLE, STAGING-LANDS|DMEM-ONLY|AMBIGUOUS` (PW-VERDICT +
+  R31-VERDICT anchors untouched). STAGING arbiter refined: sc_last within 64 KB
+  below live SBC (first draft used [first,last] range containment — too weak,
+  SBC spans MBs so almost anything "lands"). Same page, read-only, in-session-
+  gated class as proven v5/v6 reads.
+  Build: podman module-only per skill recipe, zero warnings; BTF stripped
+  (.BTF.base remains, matches validated layout); vermagic 7.2.15-edge-meson64 OK;
+  new strings x6. PINNED ~/hevc-unattended/ko/h13poll-v7.ko md5
+  037ce08f794fb606a9084900dbd722bd + sidecar; REPRODUCIBILITY verified (clean
+  rebuild + strip -> identical md5).
+  SESSION h13-session.sh v7: POLLER_MD5 gate + scp -> v7 ko, RESULT line +=
+  core_dis/shuttle/fbusy/fready/sc_last/r32_verdict, evidence grep +=
+  R32-VERDICT. Offline parse test on a synthetic verdict line caught one defect:
+  sc_last pattern matched '0' (0x prefix swallowed by [0-9a-f]+) — fixed to
+  sc_last=0x\K. bash -n clean; deployed == repo (md5 2be96b0d both sides).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v7, carries R31+R32 discriminators);
+THEN r0b3-h1.sh 178 (H1 probe); THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If
+still hostile: idle-hold + watcher health-check (host-side queue EMPTY again — R32
+fold-in consumed the last RE handoff; do NOT retry filesink/dump pipelines on .104).
+If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).

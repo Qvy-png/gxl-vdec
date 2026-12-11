@@ -78,6 +78,21 @@ MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
  * toggling with feed state => invert model confirmed; bit 8 moving => GXL
  * drifted from TXHD and the word-address model (guard = bit 8) reopens.
  * parserwin=0 reduces EXACTLY to v4 behavior. Same page, same session gate.
+ * v7 (R32, docs/re-r32-parserwindow.md): H15 amended poll set +=
+ * STREAM_WR_PTR 0xc410 (parser feed watermark read, blob_12+),
+ * SHIFT_STARTCODE 0xc424 (§7 staging-vs-register arbiter: value within
+ * 64 KB below the live SHIFT_BYTE_COUNT => staging writes land in the
+ * register window, re-open R30 §6; startcode/reset constant => DMEM-only),
+ * PARSER_CORE_CONTROL 0xc44c (§4: mcu owns a parser-core DISABLE path —
+ * bit0==0 at any sample means the mcu give-up arm killed the core; H12/P10
+ * must re-enable from host),
+ * LCU_START 0xc490 (§2: last commanded LCU before every fetch strobe),
+ * MEM_RD_ADDR/MEM_WR_ADDR 0xc4b0/0xc4b4 (§2: shuttle live at the wall =>
+ * expect values ∈ {0x100,0x240}). CMD_FETCH 0xc450 now decoded per TXHD
+ * 0x3114 fields (bit15 fetch_busy, bit14 cmd_ready) — R32 proved it is a
+ * write-only strobe for the mcu but READABLE by the host (direct
+ * fetch-engine probe). New verdict line R32-VERDICT; PW-VERDICT and
+ * R31-VERDICT anchors unchanged.
  */
 static uint parserwin;
 module_param(parserwin, uint, 0444);
@@ -118,13 +133,18 @@ static struct cb_reg cb[] = {
 #define IDX_CINTV 3
 #define IDX_MPCW  11
 
-/* H15 parser window + H16 shift regs (offsets in the same page, see cb[]). */
+/* H15 parser window + H16 shift regs (offsets in the same page, see cb[]).
+ * v7: R32-amended poll set (see header) — new regs marked v7/R32.
+ */
 static struct cb_reg pw[] = {
+	{ 0x410, "STREAM_WR_PTR" },		/* v7/R32: parser feed watermark (blob_12+) */
+	{ 0x424, "SHIFT_STARTCODE" },	/* v7/R32 §7: staging-vs-register arbiter */
 	{ 0x434, "SHIFT_BYTE_COUNT" },	/* H16 */
 	{ 0x438, "SHIFT_COMMAND" },	/* H16: bit20 guard, bits7/4 SEI residue */
 	{ 0x43c, "ELEMENT_RESULT" },	/* v6/R31: mcu element-read result */
 	{ 0x444, "SLICE_INFO" },	/* H15 */
-	{ 0x450, "CMD_FETCH" },		/* H15: ==0x1000 => mcu write-strobe */
+	{ 0x44c, "PARSER_CORE_CONTROL" },	/* v7/R32 §4: bit0=0 => mcu disabled core */
+	{ 0x450, "CMD_FETCH" },		/* v7/R32 §2: bit15 busy, bit14 ready (host-readable) */
 	{ 0x458, "LCU_INFO" },
 	{ 0x45c, "HEADER_INFO" },
 	{ 0x460, "RESULT_0" },
@@ -132,17 +152,26 @@ static struct cb_reg pw[] = {
 	{ 0x468, "RESULT_2" },
 	{ 0x46c, "RESULT_3" },
 	{ 0x484, "PARSER_INT_STATUS" },	/* v6/R31: bit0 vs bit8 arbiter */
+	{ 0x490, "LCU_START" },		/* v7/R32 §2: last commanded LCU before fetch */
 	{ 0x498, "QUANT_READ" },
 	{ 0x4ac, "MANUAL_CMD" },		/* H15 primary: ==0xa41f pending */
+	{ 0x4b0, "MEM_RD_ADDR" },		/* v7/R32 §2: shuttle phase ∈ {0x100,0x240} */
+	{ 0x4b4, "MEM_WR_ADDR" },		/* v7/R32 §2: shuttle phase */
 	{ 0x4b8, "MEM_RW_DATA" },
 };
 #define NPW ARRAY_SIZE(pw)
-#define IDX_SBC    0
-#define IDX_SHCMD  1
-#define IDX_ELR    2
-#define IDX_FETCH  4
-#define IDX_PIS   11
-#define IDX_MANUAL 13
+#define IDX_WRPTR   0
+#define IDX_STARTCD 1
+#define IDX_SBC     2
+#define IDX_SHCMD   3
+#define IDX_ELR     4
+#define IDX_CORE    6
+#define IDX_FETCH   7
+#define IDX_PIS     14
+#define IDX_LCUST   15
+#define IDX_MANUAL  17
+#define IDX_MEMRD   18
+#define IDX_MEMWR   19
 
 static void __iomem *cbio[NCB];
 static void __iomem *pwio[NPW];
@@ -152,6 +181,10 @@ static u64 n_manual_pending, n_manual_nz, n_fetch_1000, n_bit20, n_bits74;
 static u64 n_er_nz, n_pis_b0_tgl, n_pis_b8_tgl;
 static u32 pis_prev;
 static bool pis_have;
+/* v7/R32: parser-core disable samples, MEM-shuttle phase hits, CMD_FETCH
+ * busy/ready field hits (fetch engine probe).
+ */
+static u64 n_core_dis, n_shuttle, n_fetch_busy, n_fetch_ready;
 
 /* one sample into a histogram slot (shared by cb/pw tables) */
 static void cb_one(struct cb_reg *c, u32 v)
@@ -224,6 +257,18 @@ static void pw_sample(void)
 	/* v6/R31: element-read result activity (mcu LDs it per element_read) */
 	if (pw[IDX_ELR].last)
 		n_er_nz++;
+	/* v7/R32 §4: mcu owns a parser-core DISABLE path (bit0 clear = off) */
+	if (!(pw[IDX_CORE].last & 1))
+		n_core_dis++;
+	/* v7/R32 §2: MEM shuttle live at the wall — addr regs cycle {0x100,0x240} */
+	if (pw[IDX_MEMRD].last == 0x100 || pw[IDX_MEMRD].last == 0x240 ||
+	    pw[IDX_MEMWR].last == 0x100 || pw[IDX_MEMWR].last == 0x240)
+		n_shuttle++;
+	/* v7/R32 §2: CMD_FETCH full-word decode (TXHD 0x3114 fields) */
+	if (pw[IDX_FETCH].last & 0x8000)
+		n_fetch_busy++;
+	if (pw[IDX_FETCH].last & 0x4000)
+		n_fetch_ready++;
 	/* v6/R31: PARSER_INT_STATUS per-bit toggle arbiter — count bit 0
 	 * (startcode_found_int, invert model) vs bit 8 (word-address model)
 	 * transitions between consecutive samples.
@@ -403,6 +448,32 @@ static void __exit h13exit(void)
 			n_pis_b0_tgl, n_pis_b8_tgl, n_er_nz,
 			n_pis_b8_tgl ? "BIT8-MOVE" :
 			n_pis_b0_tgl ? "INVERT-MODEL" : "PIS-STATIC");
+		/* v7/R32 arbiter line (separate: PW/R31 anchors unchanged):
+		 * CORE-DISABLED = the mcu give-up arm disabled the parser core
+		 * during this session (H12/P10 must re-enable from host);
+		 * SHUTTLE-LIVE = MEM addr regs visited {0x100,0x240};
+		 * FETCH-BUSY = any sample with CMD_FETCH bit15 set;
+		 * STAGING-LANDS = SHIFT_STARTCODE last within 64 KB below the
+		 * live SBC (a staged SBC copy, re-open R30 §6); DMEM-ONLY =
+		 * startcode/reset-like constant (0/0x100/all-ones); else
+		 * AMBIGUOUS (some other value — report raw sc_last).
+		 */
+		{
+			u32 sc = pw[IDX_STARTCD].last;
+			u32 sbc = pw[IDX_SBC].last;
+			const char *arb = (sc == 0 || sc == 0x100 || sc == 0xffffffff)
+				? "DMEM-ONLY"
+				: (sc <= sbc && sbc - sc <= 0x10000)
+				  ? "STAGING-LANDS" : "AMBIGUOUS";
+
+			pr_info("h13: R32-VERDICT core_dis_samples=%llu shuttle_phase=%llu fetch_busy=%llu fetch_ready=%llu sc_last=0x%08x sbc_last=0x%08x => %s, %s, %s, %s\n",
+				n_core_dis, n_shuttle, n_fetch_busy, n_fetch_ready,
+				sc, sbc,
+				n_core_dis ? "CORE-DISABLED" : "CORE-ENABLED",
+				n_shuttle ? "SHUTTLE-LIVE" : "SHUTTLE-STATIC",
+				n_fetch_busy ? "FETCH-BUSY" : "FETCH-IDLE",
+				arb);
+		}
 	}
 	iounmap(vbase);
 }
@@ -410,4 +481,4 @@ static void __exit h13exit(void)
 module_init(h13init);
 module_exit(h13exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6)");
+MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6) + R32 core-disable/shuttle/fetch/staging verdicts (v7)");
