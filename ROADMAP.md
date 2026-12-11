@@ -2729,3 +2729,40 @@ if Branch B -> b1-ab.sh 2 178 then b2-ab.sh 2 178 on the same healthy boot.
 If still hostile: host-side only — candidate: re-audit h13poll-v3 power-window
 gating against the H11 lesson (strobe drain/ack load-bearing) — last queued
 host-side item before the loop is purely board-gated.
+
+## Worklog tick 96 (2026-12-11 ~04:30) — AO power-domain toggle attempt: REFUTED as remote cure
+- Boards: .104 aml-1 UP boot 83a68444 (untouched, soak lab), .136 aml-2 UP factory-only,
+  .178 aml-4 poisoned boot a688df68 up5h21 (ask #16 outstanding). Watcher + downwatch
+  PAUSED for the experiment (self-match kill incident mid-way: pgrep -f 'return-watch'
+  matched the invoking shell itself — bracket-pattern discipline re-proven).
+- NEW HOST-SIDE RATIONALE (measured, not guessed): session-start path already does
+  SW_RESET3=0xffffffff x2 + full IMEM uCode reload (vdec_hevc.c __vdec_hevc_start) and
+  the poison survives it + ko reloads + warm reboots => suspect state OUTSIDE the HEVC
+  block reset scope. Deployed blob fw = 16384 B = IMEM only (MC_SIZE=4096*4; loader
+  DMAs min(size,MC_SIZE) => LMEM image NEVER host-loaded; vendor U-Boot did that).
+- EXPERIMENT (UART confirmed on .178 — Model line p291/p295; bootdelay=2, Ctrl+C lands,
+  manual u-boot access PROVEN reusable via ~/hevc-unattended/uart_drive.py):
+  at u-boot prompt read AO_RTI_GEN_PWR_SLEEP0 (0xc81000e8) = fffffcff (VDEC_HEVC awake),
+  ISO0 = ffffffff; asserted sleep bits 6|7 (mw ffffffff), held ~3 s, restored fffffcff,
+  booted Linux (boot bcbff6f8), status roll (b2 superset ko, ALL new arms off =
+  known-best config; scripts: ~/hevc-unattended/status-roll-178.sh):
+  RESULT rc=1 outputs=0 vdone=0 dpb=0 poison=1 starve=0 — first event
+  `hevc-rpm: ev=1 w0=80008000 SJ=00000014` then esparser search timeouts.
+- **VERDICT: AO VDEC_HEVC sleep-request toggle does NOT clear the warm-reboot poison.**
+  Either the sleep bit is clock-gate/retention (not power-down) on GXLX2, or the poison
+  state lives elsewhere entirely. FEEDS RE LOOP: the poisoned state survives (a) full
+  DOS SW_RESET3, (b) IMEM reload, (c) module reload, (d) warm reboot, (e) AO VDEC sleep
+  assert — power-cycle-only persistence now characterized across 5 distinct reset scopes.
+  SJ=0x14 (=20 = IDR_W_RADL) on the fake first RPM: MCU stages a PLAUSIBLE parse answer,
+  not random garbage — consistent with stale LMEM data being re-served.
+- Harness notes: status runner dyndbg verify printed MISSING on .178 (call-site grep
+  'Buffer %u done' found nothing in control file) — dev_info counters (vdone/dpb/poison)
+  carried the verdict, consistent with tick-69 lesson; worth checking whether dyndbg
+  arming works at all on .178's debugfs before the next ladder pass trusts outputs=.
+- Watcher RE-ARMED (pid 2315587, 12 h) with BADBOOT list now "a688df68 bcbff6f8"
+  (multi-boot blocklist patch) — user power cycle auto-runs H10->P13->H11 chain.
+- POWER CYCLE ASK #16 STANDS (normal unplug suffices per tick-88 correction).
+NEXT TICK: if .178 cycled -> harvest watcher chain logs (h10-ab178/p13-ab178/h11-ab178),
+decide Branch from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot.
+If still hostile: board-gated for real — remaining host-side candidate is the
+h13poll-v3 power-window re-audit (tick-95 note); also worth: verify dyndbg arming on .178.
