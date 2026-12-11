@@ -3703,3 +3703,26 @@ THEN p10-ab.sh 2 178 (H12); THEN PX pixel-check on .178 (new checklist item, rec
 inside). If still hostile: idle-hold + watcher health-check (host-side queue EMPTY;
 do NOT retry any filesink/dump pipeline on .104). If the watcher expires (~20:39)
 without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 131 (2026-12-11 ~10:46-10:52): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY, per tick-130). .104 aml-1 boot 68f1ba73 (the tick-130 watchdog-recovery boot)
+  up 14 min — soak-lab probe CLEAN: hevc-wd active, meson_vdec loaded (flash ko),
+  tmpfs EMPTY (tick-130 dump debris gone with the reboot), no gst residue, CmaFree
+  190MB/256MB. .136 aml-2 factory-only up 41 min (boot ef76ef34 = known tick-128
+  reboot), untouched. .178 aml-4 STILL poisoned — boot bcbff6f8 up 6h20 at check,
+  NO user cycle yet; POWER CYCLE OWED, ask #26, normal unplug suffices. Watcher pid
+  2546615 healthy single instance (2h09 into 12 h ceiling ~20:39), armed-unfired,
+  chain logs not created. Forwarder LIVE (offsets touched 10:46 — tick-129 resume
+  holding). RE-HANDOFF RE-CHECK: RE loop landed tick 34 (R30 micro-residue sweep #2,
+  commit 3a938d6) — verdict explicitly "no new board hypothesis, H14 amended in
+  place" => nothing new consumable; h13poll v5 pin unchanged (tick-128 adjudication
+  stands). Hypothesis queue ALL .178-gated (H17/H12/H11/H5/H10/H1 + PX + branch
+  ladders). No board touched beyond read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN PX pixel-check on .178. If still hostile: idle-hold
++ watcher health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines
+on .104). If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).
