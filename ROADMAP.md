@@ -440,8 +440,19 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       after headers (:7741); our hybrid does none of the three (preroll 5-kick,
       CTL=0x4 forever) — so P8a's AUTONOMOUS=0 is confounded evidence, not proof.
       Full analysis + param-gated spec (hevc_p13_search bitmask 1/3/7 arms) in
-      docs/p13-session-start-delta.md. NEXT: implement P13a (CTL 0xc + 0xff
-      preroll) in ~/hevc-bisect-wt, build+pin, ladder behind H11/H10 on .178.
+      docs/p13-session-start-delta.md.
+      - [x] P13a+b IMPLEMENTED+BUILT+PINNED (tick 85): param `hevc_p13_search`
+            (0644, A/B-safe, 0=current exactly) — bit0: NAL_SEARCH_CTL=0xc at
+            codec_hevc_start + preroll first-kick 0xff search-arm (log line
+            carries ff-arm/5-kick); bit1: CTL=0x2 skip-engine disarm once per
+            session at first accepted slice-type parse-done (nal<=9, after the
+            poison gate; field p13_disarmed). bit2 reserved — reactive P8a wait
+            already live in ladder config (p8a=100), AUTONOMOUS is the
+            discriminator on every arm. ko p13-4db03da3 pinned (BTF-stripped,
+            vermagic OK, superset params intact), scripts/p13-ab.sh ladder
+            (arms 1/3/0, rolls-per-boot h10 model, aut/fb/ffarm/dis counters +
+            self-checks) CHAINED after h10-ab in h11-ab.sh watcher path.
+            Board run gated on .178 power cycle (behind H11/H10 in queue).
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2214,3 +2225,47 @@ from make line only).
   (rolls-per-boot model), chain after h10-ab in the watcher path. If .178 was
   power-cycled: harvest h11-ab178.log + h10-ab178.log FIRST, then H13 v3 session
   (manual), then P13 rolls on the same boot if queue is green.
+
+- TICK 85 (2026-12-11 ~01:30-02:05): HOST-SIDE TICK — **P13a+b IMPLEMENTED, BUILT,
+  PINNED + LADDER CHAINED.** (.178 STILL hostile UART boot a688df68, uptime 2h45 at
+  check; POWER CYCLE OWED, 12th ask; watcher pid 1383896 healthy 2h00/10h, gate
+  holding, h11-ab178.log unchanged since 22:52. .104 aml-1 UP boot 83a68444
+  untouched; .136 aml-2 UP factory-only.)
+  (1) CODE (~/hevc-bisect-wt, 4 sites): param `hevc_p13_search` (int bitmask, 0644,
+      default 0 = current behavior exactly — A/B-safe). bit0/P13a: codec_hevc_start
+      NAL_SEARCH_CTL 0x4->0xc when armed + preroll_poll first-kick
+      CODED_SLICE_SEGMENT_DAT->HEVC_ACTION_DONE(0xff) search-arm (same 200 ms
+      re-arm loop + first-event stop; preroll log line now carries ff-arm/5-kick
+      = the arm-effect evidence). bit1/P13b: parse-done tail, AFTER the poison gate
+      (hevc->fake_n=0), once per session (new field p13_disarmed) when the accepted
+      event is slice-type (m_nalUnitType<=9): NAL_SEARCH_CTL=0x2 skip-engine disarm
+      + 'hevc-p13: skip engine disarmed' log. bit2 reserved: reactive P8a wait is
+      already live in the fixed ladder config (p8a=100), so the existing AUTONOMOUS
+      counter is the P13c discriminator on ANY arm without extra code — honest
+      scope, documented in the param comment.
+      PATCH TOOL PITFALL: one fuzzy patch silently corrupted `hevc_mcu_kick` ->
+      `hvc_mcu_kick` outside the intended hunk (non-exact-match warning was real);
+      caught by reading the region back before build. Lesson: ALWAYS re-read the
+      full region after a patch flagged 'Non-exact match'.
+  (2) BUILD+PIN: h10 recipe (podman armbian-build:59dc208d, full `make modules`,
+      BUILD-RC=0). BTF strip: host objcopy absent + podman /w mount without :z
+      fails silently (md5 unchanged = tell-tale) — redone with :z, post-strip md5
+      4db03da33e51ba47e1c5a6490360c89d pinned ko/p13-4db03da3...-meson-vdec.ko
+      (+md5 sidecar per convention), vermagic 7.2.15-edge-meson64, modinfo shows
+      hevc_p13_search + full superset (p4/h10/h11 params intact).
+  (3) LADDER scripts/p13-ab.sh (h10 rolls-per-boot model): arms 1/3/0 alternating
+      (2/arm default), config p4=0 p5=1 p8a=100 h11=0 h10=0 FIXED + p13=$arm
+      (one variable per roll), ORIGINAL stream, sysfs fallback flip on zombie ref,
+      RESULT line carries aut=/fb=/ffarm=/dis= counters; self-checks: baseline
+      ffarm+dis must be 0 (param inert check), disarm arm with outputs>0 but dis=0
+      = FAIL, ffarm=0 on armed arm = NOTE (first event beat the +100 ms poll —
+      inconclusive, not fail), aut>0 prints the P8a-REVERSAL banner. Board
+      allowlist 104/178, WD gate, evidence-per-roll, aged same-boot retry — all
+      per h10 conventions. bash -n clean. CHAINED after h10-ab at the end of
+      h11-ab.sh (both live + repo copies) — the watcher now auto-runs
+      H11 -> H10 -> P13 on one normal .178 boot.
+  (4) codec_hevc.c synced repo<-worktree (diff = 56 lines, all P13 hunks).
+NEXT TICK: if .178 power-cycled -> harvest h11-ab178.log + h10-ab178.log +
+p13-ab178.log (watcher auto-chain), then H13 v3 session manual on same boot.
+If still hostile: host-side only — P13 static review round 1 (gate correctness +
+A/B-safety + provenance, per t36/t39/t53/t57/t77/t82 protocol).

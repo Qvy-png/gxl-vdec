@@ -220,6 +220,28 @@ MODULE_PARM_DESC(hevc_p12_pfifo, "P12: one-shot esparser PFIFO reset+refetch at 
 static int hevc_h10_sticky;
 module_param(hevc_h10_sticky, int, 0644);
 MODULE_PARM_DESC(hevc_h10_sticky, "H10: keep WAIT_FLAG bit1 sticky on vendor-mode parse-next rungs (0=off=current)");
+
+/*
+ * P13 (tick 85): vendor session-start & search-arm alignment.
+ * The vendor arms the NAL search engine ONCE per session (DEC_STATUS=0xff
+ * at run(), vh265.c:9555) with NAL_SEARCH_CTL=0xc (auto-parse + skip-until
+ * first-I-slice, hevc_dos_init :7182), then DISARMS the skip engine with
+ * 0x2 once the first full picture is validated (:7741). Our hybrid does
+ * none of the three (preroll 5-kick, CTL stays 0x4) — so P8a's
+ * AUTONOMOUS=0 verdict was measured on an engine that was never armed
+ * vendor-style (docs/p13-session-start-delta.md).
+ * Bitmask, read per site (A/B-safe, 0 = current behavior exactly):
+ *  bit0 (P13a): session start vendor-style — NAL_SEARCH_CTL=0xc at start
+ *               + preroll first-kick becomes 0xff search-arm.
+ *  bit1 (P13b): disarm skip engine (CTL=0x2) once per session at the
+ *               first accepted slice-type parse-done.
+ *  bit2 (P13c): reserved — the reactive P8a wait is already live in the
+ *               ladder config (p8a=100); AUTONOMOUS is the discriminator
+ *               on any p13 arm without extra code.
+ */
+static int hevc_p13_search;
+module_param(hevc_p13_search, int, 0644);
+MODULE_PARM_DESC(hevc_p13_search, "P13: bit0=vendor search-arm (CTL 0xc + preroll 0xff), bit1=skip-engine disarm 0x2 at first slice (0=off=current)");
 MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
 
 static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
@@ -504,6 +526,7 @@ struct codec_hevc {
 	u32 p10_n;		/* P10 vendor-style recoveries run (max 1) */
 	u32 p11_n;		/* P11 CMD_FETCH pulses run (max 1) */
 	u32 p12_n;		/* P12 PFIFO resets run (max 1) */
+	int p13_disarmed;	/* P13b: skip-engine CTL=0x2 disarm applied */
 
 	/* P8a search-wait: armed at vendor decode-done instead of the
 	 * host parse-next 4-kick. ev_seq moving before the deadline =
@@ -979,11 +1002,18 @@ static void codec_hevc_preroll_poll(struct work_struct *w)
 		return;
 	}
 	codec_hevc_config_decode_size(sess);
+	/* P13a: vendor arms the search engine with DEC_STATUS=0xff
+	 * (ACTION_DONE) at run(), not a segment-dat parse command; the
+	 * first event then arrives as NAL_SEARCH_DONE(0x9). Same 200 ms
+	 * re-arm loop, same first-event stop condition.
+	 */
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-			 HEVC_CODED_SLICE_SEGMENT_DAT);
+			 (hevc_vendor_mc && (hevc_p13_search & 1)) ?
+			 HEVC_ACTION_DONE : HEVC_CODED_SLICE_SEGMENT_DAT);
 	hevc_mcu_kick(core);
 	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
-	dev_info(core->dev, "hevc-pre: preroll kick lvl=%08x\n",
+	dev_info(core->dev, "hevc-pre: preroll kick %s lvl=%08x\n",
+		 (hevc_vendor_mc && (hevc_p13_search & 1)) ? "ff-arm" : "5-kick",
 		 amvdec_read_dos(core, HEVC_STREAM_LEVEL));
 	mutex_unlock(&hevc->lock);
 	schedule_delayed_work(&hevc->preroll_poll, msecs_to_jiffies(200));
@@ -1062,8 +1092,13 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_MASK, 1);
 	/* disable PSCALE for hardware sharing */
 	amvdec_write_dos(core, HEVC_PSCALE_CTRL, 0);
-	/* Let the uCode do all the parsing */
-	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+	/* Let the uCode do all the parsing.
+	 * P13a: vendor hevc_dos_init uses 0xc (auto-parse + skip-policy-3
+	 * "auto skip before first I slice"); mainline/hybrid uses 0x4
+	 * (skip-policy-1). Vendor-native value, timing-only change.
+	 */
+	amvdec_write_dos(core, NAL_SEARCH_CTL,
+			 (hevc_vendor_mc && (hevc_p13_search & 1)) ? 0xc : 0x4);
 
 	amvdec_write_dos(core, DECODE_STOP_POS, 0);
 	amvdec_write_dos(core, HEVC_DECODE_MODE, DECODE_MODE_SINGLE);
@@ -3975,6 +4010,19 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		goto unlock;
 	}
 	hevc->fake_n = 0;
+	/* P13b: the vendor disarms the NAL skip engine (NAL_SEARCH_CTL=0x2,
+	 * vh265.c:7741) once vps+sps+pps+valid start slice are seen — i.e.
+	 * at the first accepted slice-type parse-done. Do the same, once
+	 * per session. NAL types 0..9 are coded slices.
+	 */
+	if (hevc_vendor_mc && (hevc_p13_search & 2) && !hevc->p13_disarmed &&
+	    hevc->rpm_param.p.m_nalUnitType <= 9) {
+		hevc->p13_disarmed = 1;
+		amvdec_write_dos(core, NAL_SEARCH_CTL, 0x2);
+		dev_info(core->dev,
+			 "hevc-p13: skip engine disarmed CTL=0x2 nal=%u\n",
+			 hevc->rpm_param.p.m_nalUnitType);
+	}
 	dev_info(core->dev, "hevc-rps: poc=%u rps=%04x %04x %04x %04x %04x %04x %04x %04x\n",
 		 hevc->curr_poc,
 		 hevc->rpm_param.p.CUR_RPS[0], hevc->rpm_param.p.CUR_RPS[1],

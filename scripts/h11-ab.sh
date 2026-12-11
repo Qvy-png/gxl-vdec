@@ -163,3 +163,9 @@ if [ -x /home/qvy/hevc-unattended/h10-ab.sh ]; then
   bash /home/qvy/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
   log "=== chained h10-ab rc=$? ==="
 fi
+
+# tick 85: chain P13 session-start ladder after H10 on the SAME boot.
+if [ -x /home/qvy/hevc-unattended/p13-ab.sh ]; then
+  bash /home/qvy/hevc-unattended/p13-ab.sh 2 178 >> "$LOG" 2>&1
+  log "=== chained p13-ab rc=$? ==="
+fi
