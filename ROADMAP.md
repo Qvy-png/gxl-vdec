@@ -3146,3 +3146,23 @@ h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A
 a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session.
 If still hostile: idle-hold + watcher health-check. If the watcher expires (~16:43)
 without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- 2026-12-11 tick 113 — RE-HANDOFF CONSUMED (host-side, board still blocked): gated the
+  esparser feed-watermark hook (esparser.c:405 add_decode_size call) on `hevc_vendor_mc`
+  — RE tick-28 hazard: under the MAINLINE protocol the hook armed the DECODE_SIZE store
+  path unconditionally; on golden fw a class-2 store of watermark >= 0x8000 sets
+  IMEM_DMA_CTRL bit15 (DMA start) = spurious IMEM self-reload / fw self-corruption
+  (candidate mechanism for the mislabeled-golden 0/5 incident). Edits: extern decl in
+  codec_hevc.h + include + gate in esparser.c, applied to BOTH the repo tree and
+  ~/hevc-bisect-wt (targeted patches, no file-copy drift). Compile-check in bisect wt:
+  podman module-only build RC=0, vermagic 7.2.15-edge-meson64, hevc_vendor_mc symbol B.
+  PINNED LADDER KOS UNAFFECTED — every ladder run insmods hevc_vendor_mc=1, gate is a
+  no-op there; no re-pin needed. Pre-flight audit of the imminent .178 chain while at it:
+  h10-ab/p13-ab runners confirmed rmmod/insmod per-roll, NO per-roll reboots (tick-78
+  rule), same-boot retry on rc=1; watcher blocklist a688df68+bcbff6f8 intact; repo-vs-live
+  ladder md5 PARITY OK for all 3 chain scripts; h11 ko already prints SCRATCH_F via
+  hevc-strb (H5's SCRATCH_F half covered by existing chain — only the LMEM_DMA triple
+  would need ko surgery, deliberately NOT done: disturbs audited pinned artifact for a
+  read-only nicety). .178 STILL POISONED boot bcbff6f8 (up 2h47 at check), watcher
+  2318945 healthy 2h32/12h (expires ~16:43 — re-arm if no cycle by then). Ask #16
+  (unplug .178, normal cycle suffices) remains the ONLY unlock for H10->P13->H11.

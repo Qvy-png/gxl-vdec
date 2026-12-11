@@ -10,4 +10,7 @@
 
 extern struct amvdec_codec_ops codec_hevc_ops;
 
+/* Vendor gxl_hevc.bin uCode + protocol switch (module param, codec_hevc.c) */
+extern bool hevc_vendor_mc;
+
 #endif

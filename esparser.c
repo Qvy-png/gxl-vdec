@@ -18,6 +18,7 @@
 #include <media/videobuf2-dma-contig.h>
 #include <media/v4l2-mem2mem.h>
 
+#include "codec_hevc.h"
 #include "dos_regs.h"
 #include "esparser.h"
 #include "vdec_helpers.h"
@@ -402,8 +403,16 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 	ret = esparser_write_data(core, phy, payload_size + pad_size);
 	wp2 = amvdec_read_parser(core, PARSER_VIDEO_WP);
 
-	/* Vendor mc feed watermark (see codec_hevc_add_decode_size) */
-	if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
+	/* Vendor mc feed watermark (see codec_hevc_add_decode_size).
+	 * Gated on hevc_vendor_mc (RE tick-28 handoff): under the mainline
+	 * protocol this unconditionally arms the DECODE_SIZE store path;
+	 * on golden fw a class-2 store of a watermark >= 0x8000 sets
+	 * IMEM_DMA_CTRL bit15 (DMA start) = spurious IMEM self-reload,
+	 * i.e. firmware self-corruption. The watermark is only part of
+	 * the vendor protocol, so only the vendor protocol may write it.
+	 */
+	if (hevc_vendor_mc &&
+	    sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
 	    sess->fmt_out->codec_ops &&
 	    sess->fmt_out->codec_ops->add_decode_size)
 		sess->fmt_out->codec_ops->add_decode_size(sess,
