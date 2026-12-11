@@ -4143,3 +4143,4 @@ idle-hold + watcher health-check + check whether RE loop landed R35 (-> h13poll 
 fold-in if it carries a new discriminator); do NOT retry filesink/dump pipelines on
 .104. If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+- **USER DIRECTIVE 2026-12-11 13:20 — ENFORCED: STOP IDLE-HOLDING.** The 23:12 "never idle-wait" directive was violated by ~8h of idle-holds (ticks 101-143). aml-3 (.197) IS the designated fallback and is UP+IDLE: run the FULL staged ladder chain on it NOW — H11 first (ko staged, watcher-cut rules), then H10/P13/branch-A/H1 as gates allow. aml-3 discipline: /tmp-only kos, watchdog armed, auto-restore verified ko on exit, journal any hang for power-cycle. .104 stays validated-soak-only; .136 stays parse-side. .178 poison ask remains but is NOT a blocker for anything else.
