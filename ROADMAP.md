@@ -3569,3 +3569,49 @@ session (h13-session.sh qvy@192.168.1.178 — now v5, one window covers all four
 THEN r0b3-h1.sh 178 (H1 probe). If still hostile: idle-hold + watcher health-check
 (host-side queue EMPTY). If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).
+
+- TICK 128 (2026-12-11 ~09:59-10:15): HOST-SIDE STEP — **H12 PREREQUISITE DEFECT FOUND
+  + FIXED (p10-ab.sh repointed to P4-fixed ko + .178 profile added)**. RE tick 33
+  landed (R29 audit, commit 636b75d): H16 FULLY PROVEN DEAD (fw never reads
+  SHIFT_COMMAND 0xc438 as a value — 133/133/135 read sites all bit-tests, zero LDs;
+  0xcc48 bit-20-sample claim corrected to r8 scratch) and no new board hypothesis.
+  ADJUDICATION: h13poll v5's H16 shift-reg polls stay as harmless negative-control
+  telemetry (read-only, in-page, PWAND histogram proves the dead claim on-board for
+  free) — NO rebuild, v5 stays pinned 15293d68. H17/H15 coverage untouched.
+  THE FINDING: p10-ab.sh (H12 ladder, top of RE hypothesis queue) was still staged
+  on ko e937c52b — built tick 38, BEFORE the tick-62 hevc_p4_starve param existed:
+  modinfo proves e937c52b has NO p4 param => every H12 roll would have run with the
+  tick-70-proven P4 storm machinery unconditionally ON — exactly the contamination
+  H12's own text warns about ("P4 storm poisoned every p9/p10/p11/p12 ladder").
+  FIX: KO -> p4off-5663e867 (P4-fixed known-best, has BOTH hevc_p4_starve +
+  hevc_p10_recover, md5 5663e867... verified vs sidecar; validated on .178 at tick
+  71/73 = the 70/150 board), insmod line pins hevc_p4_starve=0 explicitly + LOAD
+  echo verifies p4=, .178 board profile added (deploy_key, PID1-watchdog gate —
+  h10-ab pattern), default board 104->178 per doctrine, LOG name normalized
+  p10-ab${BOARD_ID}.log. bash -n clean, bad-board rc=1 verified. Synced to repo
+  scripts/ (md5 e4bfe9f9 both sides).
+  INCIDENT (self-inflicted, contained): the lease-guard regression test
+  `p10-ab.sh 1 136` ran AFTER the 2026-12-10 08:30 lease expiry => guard passed and
+  a REAL roll executed on .136 before my 180 s terminal timeout killed the ladder:
+  roll logged SURVIVED outputs=0 recover=0 rc=137 (expected VDEC-dead factory
+  signature, zero data value), ladder's reboot -f landed (board now boot ef76ef34,
+  flash ko restored, /tmp staged files removed, no stray gst, refcnt 0 — verified
+  clean). .136 is a passive factory board: cost = one unintended reboot, nothing lost.
+  LESSON (applies to every ladder with a time-expiring guard): gate tests must use an
+  UNKNOWN board id (rc=1 path) or FORCE-less future-dated lease, NEVER a live-board
+  profile whose guard may have expired.
+  (.104 aml-1 UP boot 83a68444 soak-lab CLEAN (hevc-wd active, 1200MHz cap holding);
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 5h33 at check, NO user cycle yet;
+  POWER CYCLE OWED, ask #23, normal unplug suffices. Watcher pid 2546615 healthy
+  single instance, ~1h30 into 12 h ceiling (~20:39), no .watch-fired, chain logs not
+  created — armed-unfired.) Forgejo hygiene: HEAD 636b75d (RE tick 33) ==
+  forgejo/master at start; worktree clean except this tick's p10-ab.sh change.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12 — NOW correctly staged on p4off-5663e867). If still
+hostile: idle-hold + watcher health-check (host-side queue EMPTY — H12 ladder fix was
+the last known host-side gap; RE queue has no new consumable handoff since R29). If
+the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).
