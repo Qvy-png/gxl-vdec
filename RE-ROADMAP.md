@@ -641,6 +641,39 @@ Sources of truth (offline, on fatbird):
       queued into H15 (read 0xc424 at park). STREAM_WR_PTR read by blob_12/v0.4
       done-tail, never golden. No new board hypothesis (R5 hygiene); no board
       state touched.
+- [x] **R33 — TXHD HEVC_PARSER field map applied (DONE 2026-12-11 tick 37 →
+      docs/re-r33-parserfields.md)**: deepening (checklist R0-R32 closed). The
+      parser block 0x3110-0x313f in the TXHD header (word-index parity with GXL
+      re-confirmed) names the whole parser-core register set. VERDICTS: (1) **pcst
+      substate CLOSED** — CMD_STATUS = [31:16] parser_cmd | [9:5] parser_function |
+      [4:0] cmd_status: wall a41f03e0 = idx34, function **31 (field max)**, status 0;
+      healthy 84010036 = fn1/st22; 84100013 = fn0/st19; END = fn0/st0; and
+      parser_command[5:0]=cmd16[15:10] reproduces R8's "op-0x29" independently.
+      (2) **MANUAL_CMD 0xc4ac = CABAC context-bin decode port** (write [24:16]
+      ctx_addr+[15:0] cmd; read decodeBin/EP/Trm/Bit 31:28, parser_command 27:22,
+      ready 21, cmd_status 20:16, data 15:0) — corrected-direction disasm proves the
+      mcu injects **0xa41f (the wall cmd, ctx_addr=0)** at TWO dispatch arms ×3
+      images (R15's "0x1483" = old A[21:9] misread, 0xa41f>>3; R28 confirmed), one
+      arm branching straight into the wall-hot VLD-refill window ⇒ the mcu's own
+      re-serve channel IS MANUAL_CMD. (3) **MEM shuttle cells named**: 0x100 =
+      context_mem[0], 0x240 = cmd_mem_WR[64] (read port accepts write-bank alias);
+      live STREAM_RD-ack service pokes the DEC_STATUS value INTO context_mem[0] as
+      a handshake token + drains cmd_mem[64] (reads discarded = side-effect drains).
+      (4) **SKIP_CFG named**: slice_type I→15/P,B→20/RET→27, pred_mode INTRA→16/
+      INTER→25/RET→27, SaoMerge→11/SaoOffData→9 — program = HEVC slice-header
+      parser with conditional resume; INTER target = opA-sm2 (opA family at grammar
+      join points ✓ R15). (5) INT_CONTROL 0x69400091 decoded = stream_buffer_empty
+      wm3 + stream_fifo_empty wm2 + amrisc en (b24/b22) + dec_done(b7) +
+      startcode_found(b4) — the parser IRQs the mcu directly; PARSER_INT_STATUS bit6
+      = stream_empty_int_amrisc (R8 vendor-watchdog empty_flag NAMED). (6) Direction
+      census ×3: CMD_FETCH LD=0 ✓ (R32 write-only re-confirmed), CORE_CTRL ST-only ✓
+      (kill-not-start), LCU_INFO LD×2+DMEM snapshot ⇒ fields end_of_picture/uiLin/
+      uiCol ⇒ **H15 += LCU_INFO = wall POSITION witness**; QUANT_READ lanes ST-only
+      zero-LD but TXHD marks it RO w/ marker bits [7/15/23]=1 ⇒ GXL-transfer
+      arbiter queued into H15. H15 amended in place; H12/P10 note: P10's CMD_WRITE
+      program re-send is COMPLEMENTARY to the mcu's MANUAL_CMD re-serve. Residues:
+      cmd_status code semantics, ctx0-token purpose, cmd_mem cell 64 identity.
+      No new board hypothesis (R5 hygiene); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -997,6 +1030,15 @@ Sources of truth (offline, on fatbird):
   — value ≈ SHIFT_BYTE_COUNT-like ⇒ op24 staging hits the register window;
   startcode-like ⇒ DMEM-only cells.
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
+  R33 AMENDMENT (tick 37, docs/re-r33-parserfields.md): decode pcst lo-16 as
+  parser_function[9:5]+cmd_status[4:0] — wall expectation **fn=31 status=0** (idx 34);
+  MANUAL_CMD 0xc4ac readback must be decoded per the READ map (parser_command[27:22]
+  == 0x29 + cabac_context_ready[21] + cmd_status[20:16], NOT a naive ==0xa41f compare —
+  0xa41f is the WRITE value the mcu re-injects at two dispatch arms); += **LCU_INFO
+  0xc458** read = wall POSITION (end_of_picture[31], uiLin[23:12], uiCol[11:0]) —
+  compare vs LCU_START 0xc490 last-commanded; += **QUANT_READ 0xc498 marker-bit
+  arbiter** (bits 7/15/23 == 1 ⇒ TXHD RO-output map transfers to GXL and the mcu's
+  lane writes are no-ops; == 0 ⇒ R32 command-port wins, field map drifts on GXL).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
   field-convention artifact, RETRACTED: the guard tests HEVC_SHIFT_COMMAND word
@@ -1046,6 +1088,34 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 11:55 (tick 37) — R33 DEEPENING executed (checklist R0-R32 closed →
+  bounded deepening per loop rule; target = the unmined TXHD HEVC_PARSER block
+  0x3110-0x313f, the parser IP's own field map) → docs/re-r33-parserfields.md +
+  scripts/mc_r33_parserfields.py + mc_r33b_ctx.py + mc_r33c_manual.py. ISA gate
+  re-passed ×3 (top4==0, corrected imm16 model) before census. VERDICTS: (1) pcst
+  substate CLOSED — CMD_STATUS = parser_cmd[31:16] | parser_function[9:5] |
+  cmd_status[4:0]; wall a41f03e0 = idx34 fn=31(max) st=0, healthy 84010036 = fn1
+  st22, 84100013 = fn0 st19; parser_command[5:0]=cmd16[15:10] reproduces R8's
+  op-0x29 independently. (2) MANUAL_CMD = CABAC context-bin decode port; corrected
+  disasm shows `LI r9,0xa41f; ST 0xc4ac; LD 0xc4ac; BR1->{shuttle|VLD-refill}`
+  byte-parallel ×3 — mcu re-serves the WALL CMD via the manual port (R15's 0x1483
+  = old A[21:9] misread of 0xa41f>>3; R28 confirmed; ctx_addr always 0). (3) MEM
+  shuttle cells named: 0x100=context_mem[0], 0x240=cmd_mem_WR[64] (read port
+  accepts write-bank alias); STREAM_RD-ack service tokens DEC_STATUS into
+  context_mem[0] + drains cmd_mem[64] (discarded LDs = side-effect drains).
+  (4) SKIP_CFG named (slice_type I/P/B/RET→15/20/20/27, pred_mode INTRA/INTER/RET
+  →16/25/27, SaoMerge/SaoOffData→11/9) — program = HEVC slice-header parser with
+  conditional resume; INTER target = opA-sm2. (5) INT_CONTROL 0x69400091 decoded =
+  stream-empty watermarks wm3/wm2 + amrisc enables b24/b22 + dec_done b7 +
+  startcode_found b4 ⇒ parser IRQs the mcu directly (wake contract behind the
+  STREAM_RD-ack service); PARSER_INT_STATUS bit6 = stream_empty_int_amrisc =
+  R8's vendor-watchdog empty_flag, NAMED. (6) Direction census ×3: CMD_FETCH LD=0 ✓
+  R32, CORE_CTRL ST-only ✓, LCU_INFO LD×2+DMEM snapshot ⇒ H15 += uiLin/uiCol wall
+  POSITION; QUANT_READ lanes ST-only zero-LD vs TXHD RO marker-bits claim ⇒ H15
+  marker-bit arbiter. H15 amended in place; H12/P10 note (CMD_WRITE re-send
+  complementary to MANUAL_CMD re-serve). Residues: cmd_status semantics, ctx0
+  token purpose, cmd_mem cell 64 identity. No new board hypothesis (R5 hygiene);
+  no board state touched.
 - 2026-12-11 11:25 (tick 36) — R32 DEEPENING executed (checklist R0-R31 closed →
   bounded deepening per loop rule; target = the parser-core window H15 samples but
   nobody had fully mapped) → docs/re-r32-parserwindow.md +
