@@ -2839,3 +2839,28 @@ Branch from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot; the
 H13 v3 session (fixed duration math). If still hostile: host-side queue EMPTY —
 purely board-gated on the .178 power cycle (ask #16). Idle-hold + watcher
 health-check each tick.
+
+- TICK 99 (2026-12-11 ~05:01-05:10): IDLE-HOLD + **AUTO-CHAIN PRE-FLIGHT AUDIT — ALL
+  GREEN** (tick-98 queued health-check; the power cycle will likely land between ticks,
+  so the zero-touch chain got a full integrity pass). (.104 aml-1 UP boot 83a68444
+  untouched; .136 aml-2 UP factory-only; .178 aml-4 STILL poisoned — boot bcbff6f8
+  up 35 min at check = same tick-96 boot, NO user cycle yet; POWER CYCLE OWED,
+  ask #16 stands, normal unplug suffices.)
+  (1) WATCHER HEALTHY: pid 2318945 (return-watch-h11.sh) ~20 min into 12 h ceiling
+  (~16:40), single instance, BADBOOT blocklist = a688df68 + bcbff6f8 (both known
+  hostile boots), fires h11-ab.sh 2 178 on any other boot_id. NOTE: .178 ssh needs
+  the gxl-venc deploy key (-i ~/Code/gxl-venc/deploy_key) — bare ssh auth-refuses;
+  watcher uses it correctly.
+  (2) CHAIN WIRING VERIFIED: watcher -> h11-ab.sh PRE-CHAIN (tick-88 reorder) runs
+  h10-ab.sh 2 178 -> p13-ab.sh 2 178 -> H11 arms LAST on fresh boots, exactly as
+  ROADMAP doctrine says.
+  (3) ARTIFACT GATES: all three ladder ko md5 sidecars match pinned files
+  (h10-145a77f2, p13b-cad05477, h11-f473d04b); stream testdata/hevc_1080p30.h265
+  md5 320bacb1 == all ladders' STREAM_MD5 gate; p13b ko carries all 4 counter
+  strings (ff-arm / skip engine disarmed / P8a AUTONOMOUS / P8a FALLBACK).
+  (4) TICK-98 SWEEP INTEGRITY: h10/p13/h11/b1/b2 ladders + watcher ALL bash -n clean
+  post dyndbg-grep sweep — the 21-file edit broke nothing.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch B ->
+b1-ab then b2-ab same healthy boot; then H13 v3 session. If still hostile: idle-hold
++ watcher health-check (host-side queue EMPTY).
