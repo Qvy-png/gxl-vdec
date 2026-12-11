@@ -35,6 +35,7 @@ insmod /tmp/meson-vdec-live.ko hevc_vendor_mc=1 hevc_pswd_ms=100 || { echo "H13:
 echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
 dmesg -C
 # roll in background; poller INSIDE the live-session window only
+RSTART=$(date +%s)
 timeout -s KILL 50 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false >/tmp/h13.gst.log 2>&1 &
 GPID=$!
 sleep 3
@@ -51,7 +52,21 @@ if [ "$GATED" != 1 ]; then
   kill $GPID 2>/dev/null; wait $GPID 2>/dev/null
   exit 0
 fi
-insmod /tmp/h13poll.ko duration_ms=40000 interval_us=2000 delay_ms=0 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
+# DURATION MATH (tick-97 audit fix): the gate wait above can burn up to 10 s,
+# so a FIXED duration_ms=40000 could push the last readl to T~53 s — PAST the
+# 50 s gst KILL, i.e. reading a torn-down (clock-gated) block = tick-80 hang
+# class. Compute the window to END at T=45 s (5 s teardown margin); if less
+# than 5 s remain, skip the poller entirely.
+NOW=$(date +%s); DUR=$(( (45 - (NOW - RSTART)) * 1000 ))
+if [ "$DUR" -lt 5000 ]; then
+  echo "H13: RESULT rc=skip-short-window outputs=0 vdone=0 dpb=0 samples=0 step_samples=0 changes=0 histbuckets=0 (gate ate the budget: remaining=${DUR}ms)"
+  kill $GPID 2>/dev/null; wait $GPID 2>/dev/null
+  exit 0
+fi
+# RESIDUAL (accepted): on a NATURAL early gst exit (full-150 roll EOS ~20 s)
+# the poller can do <=1 extra readl (~2.4 ms interval) between streamoff and
+# the rmmod below — ms-scale, on the UART-recoverable .178 only (allowlist).
+insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
 wait $GPID; RC=$?
 rmmod h13poll 2>/dev/null
 dmesg > /tmp/h13-evidence.log

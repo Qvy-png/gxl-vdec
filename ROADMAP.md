@@ -2766,3 +2766,42 @@ NEXT TICK: if .178 cycled -> harvest watcher chain logs (h10-ab178/p13-ab178/h11
 decide Branch from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot.
 If still hostile: board-gated for real — remaining host-side candidate is the
 h13poll-v3 power-window re-audit (tick-95 note); also worth: verify dyndbg arming on .178.
+
+- TICK 97 (2026-12-11 ~04:40-04:55): HOST-SIDE TICK — **H13POLL-V3 POWER-WINDOW
+  RE-AUDIT DONE (last queued host-side item): H11-lesson CLEAN, one real gap
+  FOUND+FIXED (gate-overrun duration math).** (.104 aml-1 UP boot 83a68444
+  untouched; .136 aml-2 UP factory-only; .178 STILL poisoned — boot bcbff6f8
+  (the tick-96 AO-toggle boot, blocklisted) up 15 min at check; POWER CYCLE OWED,
+  ask #16 stands, normal unplug suffices.)
+  (1) WATCHER HOUSEKEEPING: tick-96 re-arm (pid 2315587) had DIED at start — log
+  held only the start line, no expiry line = killed with its launching shell, not
+  a script fault. Re-armed as tracked persistent background (pid 2318945,
+  persist_on_release, 12 h ceiling ~16:40, BADBOOT a688df68+bcbff6f8 intact).
+  LESSON: watcher re-arms must use background+persist, never a foreground shell.
+  (2) H11-LESSON CHECK (strobe drain/ack load-bearing): h13poll reads EXACTLY ONE
+  register — DEC_STATUS/SCRATCH_0 (dos+0xc300), a plain scratch: side-effect-free
+  readl, the driver itself polls the same word. It NEVER touches SCRATCH_F/
+  RPM_CMD_REG (the FIFO the mc gates forward progress on the host draining) =>
+  zero strobe-steal risk. Verdict: H11 constraint satisfied by construction.
+  (3) GAP FOUND — GATE OVERRUN: session-power gate (dmesg evidence wait) can burn
+  up to 10 s AFTER the fixed sleep 3, but insmod used FIXED duration_ms=40000 =>
+  worst-case last readl at T~53 s, i.e. ~3 s of reads AFTER the 50 s gst KILL
+  tore the session down and the block re-gated = exactly the tick-80 hang class.
+  FIX (scripts/h13-session.sh remote section): record RSTART at roll launch,
+  compute DUR=(45-elapsed)*1000 at insmod => window always ENDS at T=45 s (5 s
+  teardown margin); if <5 s remain -> rc=skip-short-window, poller never loaded.
+  Residual accepted + documented in-code: natural early exit (a future full-150
+  roll EOS ~20 s) leaves <=1 readl (~2.4 ms) between streamoff and rmmod —
+  ms-scale, .178-only via hostname allowlist (aml-4|aml-p295-test both match
+  today's actual hostname; rename still pending), UART-recoverable + watchdog.
+  ko untouched (script-only fix; pinned h13poll-v3.ko md5 c4139541 re-verified
+  == ladder gate). bash -n clean on host + extracted remote heredoc.
+  (4) Tick-96 side-note carried: dyndbg 'done, ts' call-site grep printed MISSING
+  on .178 — H13 gate greps 'done, ts|vendor done' too; on .178 the dev_info
+  'vendor done' half carries the gate, so the gate still works there even if
+  dyndbg arming is broken (verify dyndbg state on next .178 session anyway).
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain), decide Branch from P13 aut= counts; Branch B -> b1-ab then
+b2-ab same healthy boot; then H13 v3 session (now with fixed duration math).
+If still hostile: host-side queue is now EMPTY — loop is purely board-gated on the
+.178 power cycle (ask #16). Idle-hold + watcher health-check each tick.
