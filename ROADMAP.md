@@ -3492,3 +3492,56 @@ a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17 se
 hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
 expires (~20:39) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 126 (2026-12-11 ~09:38-09:52): HOST-SIDE STEP — **H15+H16 TRACER PRE-CODED
+  (h13poll v5, board-ready)** — RE tick-32 handoff sharpened H15 (primary discriminator
+  now MANUAL_CMD 0xc4ac readback == 0xa41f pending vs consumed, from R28 manual-injection
+  finding) and R23 rewrote H16 (SHIFT_COMMAND 0xc438 bit20 guard + bits7/4 SEI residue);
+  both are h13-session poller extensions => folded into the SAME .178 powered window as
+  H13+H17 (tick-124 v4 pattern). (.104 aml-1 UP boot 83a68444 up9h32 soak-lab CLEAN:
+  hevc-wd active, meson_vdec refcnt 0, scaling_cur 1200000 fleet cap holding, ring quiet
+  except benign rc-remote; .136 aml-2 UP factory-only ~11h53 untouched; .178 aml-4 STILL
+  poisoned — boot bcbff6f8 up 5h11 at check = same tick-96 AO-toggle boot, NO user cycle
+  yet; POWER CYCLE OWED, ask #21, normal unplug suffices. Watcher pid 2546615 healthy
+  single instance, ~72 min into 12 h ceiling (~20:39), no .watch-fired, chain logs not
+  created — armed-unfired.)
+  WORK: h13poll/h13poll.c +parserwin param (0444 insmod-time, default 0 = reduces
+  EXACTLY to v4; only visible diff at 0 is parserwin=0 in the START line). Polls 13
+  regs per interval, ALL inside the already-mapped 0xc882c000 page: H15 window
+  (SLICE_INFO 0xc444, CMD_FETCH 0xc450, LCU_INFO 0xc458, HEADER_INFO 0xc45c,
+  RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac, MEM_RW_DATA 0xc4b8)
+  + H16 (SHIFT_BYTE_COUNT 0xc434, SHIFT_COMMAND 0xc438). Sampling refactored into
+  shared cb_one() (nesting incl. overflow marker preserved — behavior-identical for
+  cb). Per-reg change-count + saturating histogram (PWAND lines, absolute phys off=
+  per tick-124 lesson) + PW-VERDICT line: manual_pending (==0xa41f exact),
+  manual_nonzero, fetch_1000 (==0x1000 mcu write-strobe proof), shift_bit20,
+  shift_bits74 (0x90 mask), live_regs => MANUAL-PENDING|MANUAL-CONSUMED (tokens
+  non-substring, grep-unambiguous). READS ONLY — H15/H16 'never write' rules held
+  (writel/iowrite count = 0). BUILD: scratch podman module-only (ARCH=arm64 + :z),
+  zero warnings, BTF-stripped (.BTF gone, .BTF.base remains == v4 shape), vermagic
+  7.2.15-edge-meson64, parserwin confirmed via modinfo. PINNED:
+  ~/hevc-unattended/ko/h13poll-v5.ko md5 15293d68b4b58f59c921d9dc8f3eb84e (+sidecar);
+  v4 stays pinned untouched. h13-session.sh wired v5: md5 gates both ends, insmod
+  cband=1 parserwin=1, RESULT carries manual_pending/fetch_1000/shift_bit20/pw_live/
+  pw_verdict, evidence grep +PWAND|PW-VERDICT; deployed to ~/hevc-unattended (md5
+  27a971d5 both sides). STATIC REVIEW ROUND 1 (same tick, B1 precedent): CLEAN —
+  (1) all pw paths gated on parserwin at poll(:237)/init(:284)/exit(:336); (2) all
+  offsets < 0x1000 in-page; (3) grep anchors collision-checked vs CBAND/SUMMARY
+  (tick-124 trap class); (4) MANUAL_CMD verdict uses EXACT ==0xa41f — conservative:
+  if the reg latches a wider value the verdict says CONSUMED but the PWAND vals=[...]
+  histogram still carries the truth for re-adjudication (documented, not a defect).
+  NOT chained into the watcher (h13-session stays manual-after-chain per tick-80
+  design); on .178 return ONE h13-session run now yields H13+H17+H15+H16.
+  RE-HANDOFF RE-CHECK: RE loop landed tick 32 (R28 read-class census, commit 3c9c506 ==
+  forgejo/master) — H5 mechanism renamed (observable unchanged, still .178), H15
+  sharpened (consumed this tick), no other host-side consumable. Hypothesis queue
+  after this tick: H12 (top) + H11 + H10 + H5 + H1/H2/H3 ALL .178-board-gated —
+  host-side queue EMPTY again.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — now v5, one window covers all four);
+THEN r0b3-h1.sh 178 (H1 probe). If still hostile: idle-hold + watcher health-check
+(host-side queue EMPTY — H15/H16 were the last pre-codeable handoffs). If the watcher
+expires (~20:39) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).

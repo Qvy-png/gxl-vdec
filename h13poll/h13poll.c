@@ -57,6 +57,22 @@ static uint cband;
 module_param(cband, uint, 0444);
 MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
 
+/* H15+H16 (RE ticks 15/19/23/32): poll the parser-core window the mcu shuttles
+ * through — never sampled by our tracer. READS ONLY (MEM_RD/WR_ADDR,
+ * MANUAL_CMD and SHIFT_COMMAND are mcu/strobe-owned: never write).
+ * H15 primary discriminator (R28): at a p9-class park expect MANUAL_CMD
+ * (0xc4ac) readback == 0xa41f (injection pending = parser frozen on the
+ * manual cmd) vs 0x0000/consumed (freeze downstream); CMD_FETCH (0xc450)
+ * == 0x1000 would prove the mcu write-strobe model. RESULT_0-3/QUANT static
+ * => CABAC-data stall; live => bit-supply stall (per-reg changes= in PWAND).
+ * H16: SHIFT_COMMAND (0xc438) bit 20 (0x100000) set at the wall = element-read
+ * dump guard armed; bits 7/4 (0x90) nonzero = SEI shuttle strobe residue.
+ * parserwin=0 reduces EXACTLY to v4 behavior. Same page, same session gate.
+ */
+static uint parserwin;
+module_param(parserwin, uint, 0444);
+MODULE_PARM_DESC(parserwin, "1 = also poll parser window (H15) + shift regs (H16); 0 = v4 exactly");
+
 #define CB_MAX_DISTINCT 6
 struct cb_reg {
 	u32 off;			/* byte offset in the mapped page */
@@ -92,53 +108,100 @@ static struct cb_reg cb[] = {
 #define IDX_CINTV 3
 #define IDX_MPCW  11
 
+/* H15 parser window + H16 shift regs (offsets in the same page, see cb[]). */
+static struct cb_reg pw[] = {
+	{ 0x434, "SHIFT_BYTE_COUNT" },	/* H16 */
+	{ 0x438, "SHIFT_COMMAND" },	/* H16: bit20 guard, bits7/4 SEI residue */
+	{ 0x444, "SLICE_INFO" },	/* H15 */
+	{ 0x450, "CMD_FETCH" },		/* H15: ==0x1000 => mcu write-strobe */
+	{ 0x458, "LCU_INFO" },
+	{ 0x45c, "HEADER_INFO" },
+	{ 0x460, "RESULT_0" },
+	{ 0x464, "RESULT_1" },
+	{ 0x468, "RESULT_2" },
+	{ 0x46c, "RESULT_3" },
+	{ 0x498, "QUANT_READ" },
+	{ 0x4ac, "MANUAL_CMD" },		/* H15 primary: ==0xa41f pending */
+	{ 0x4b8, "MEM_RW_DATA" },
+};
+#define NPW ARRAY_SIZE(pw)
+#define IDX_SBC   0
+#define IDX_SHCMD 1
+#define IDX_FETCH 3
+#define IDX_MANUAL 11
+
 static void __iomem *cbio[NCB];
+static void __iomem *pwio[NPW];
 static u64 n_csp_eq, n_csp_nz, n_cint_nz;
+static u64 n_manual_pending, n_manual_nz, n_fetch_1000, n_bit20, n_bits74;
+
+/* one sample into a histogram slot (shared by cb/pw tables) */
+static void cb_one(struct cb_reg *c, u32 v)
+{
+	int j;
+
+	c->last = v;
+	if (!c->seen) {
+		c->seen = 1;
+		c->first = v;
+		c->prev = v;
+		c->dval[0] = v;
+		c->dcnt[0] = 1;
+		c->distinct = 1;
+		return;
+	}
+	if (c->prev != v) {
+		c->changes++;
+		if (c->distinct <= CB_MAX_DISTINCT) {
+			for (j = 0; j < c->distinct; j++)
+				if (c->dval[j] == v) {
+					c->dcnt[j]++;
+					break;
+				}
+			if (j == CB_MAX_DISTINCT) {
+				if (c->distinct < CB_MAX_DISTINCT) {
+					c->dval[c->distinct] = v;
+					c->dcnt[c->distinct] = 1;
+					c->distinct++;
+				} else {
+					c->distinct++;	/* overflow marker */
+				}
+			}
+		}
+		c->prev = v;
+	}
+}
 
 static void cb_sample(void)
 {
-	int i, j;
-	u32 v;
+	int i;
 
-	for (i = 0; i < NCB; i++) {
-		v = readl(cbio[i]);
-		cb[i].last = v;
-		if (!cb[i].seen) {
-			cb[i].seen = 1;
-			cb[i].first = v;
-			cb[i].prev = v;
-			cb[i].dval[0] = v;
-			cb[i].dcnt[0] = 1;
-			cb[i].distinct = 1;
-			continue;
-		}
-		if (cb[i].prev != v) {
-			cb[i].changes++;
-			if (cb[i].distinct <= CB_MAX_DISTINCT) {
-				for (j = 0; j < cb[i].distinct; j++)
-					if (cb[i].dval[j] == v) {
-						cb[i].dcnt[j]++;
-						break;
-					}
-				if (j == CB_MAX_DISTINCT) {
-					if (cb[i].distinct < CB_MAX_DISTINCT) {
-						cb[i].dval[cb[i].distinct] = v;
-						cb[i].dcnt[cb[i].distinct] = 1;
-						cb[i].distinct++;
-					} else {
-						cb[i].distinct++;	/* overflow marker */
-					}
-				}
-			}
-			cb[i].prev = v;
-		}
-	}
+	for (i = 0; i < NCB; i++)
+		cb_one(&cb[i], readl(cbio[i]));
 	if (cb[IDX_CSP].last == cb[IDX_CABAC].last)
 		n_csp_eq++;
 	if (cb[IDX_CSP].last)
 		n_csp_nz++;
 	if (cb[IDX_CINTV].last)
 		n_cint_nz++;
+}
+
+static void pw_sample(void)
+{
+	int i;
+
+	for (i = 0; i < NPW; i++)
+		cb_one(&pw[i], readl(pwio[i]));
+	if (pw[IDX_MANUAL].last == 0xa41f)
+		n_manual_pending++;
+	if (pw[IDX_MANUAL].last)
+		n_manual_nz++;
+	if (pw[IDX_FETCH].last == 0x1000)
+		n_fetch_1000++;
+	if (pw[IDX_SHCMD].last & 0x100000)
+		n_bit20++;
+	if (pw[IDX_SHCMD].last & 0x90)
+		n_bits74++;
 }
 
 static struct task_struct *th;
@@ -171,6 +234,8 @@ static int poll_fn(void *d)
 		v = readl(reg);
 		if (cband)
 			cb_sample();
+		if (parserwin)
+			pw_sample();
 		now = ktime_get_ns();
 		ts = (now - t0) / 1000;
 		samples++;
@@ -216,6 +281,10 @@ static int __init h13init(void)
 		for (i = 0; i < NCB; i++)
 			cbio[i] = vbase + cb[i].off;
 	}
+	if (parserwin) {
+		for (i = 0; i < NPW; i++)
+			pwio[i] = vbase + pw[i].off;
+	}
 
 	t0 = ktime_get_ns();
 	th = kthread_run(poll_fn, NULL, "h13poll");
@@ -223,8 +292,8 @@ static int __init h13init(void)
 		iounmap(vbase);
 		return PTR_ERR(th);
 	}
-	pr_info("h13: START addr=0x%lx interval=%uus duration=%ums delay=%ums cband=%u (no reads until kthread past delay)\n",
-		addr, interval_us, duration_ms, delay_ms, cband);
+	pr_info("h13: START addr=0x%lx interval=%uus duration=%ums delay=%ums cband=%u parserwin=%u (no reads until kthread past delay)\n",
+		addr, interval_us, duration_ms, delay_ms, cband, parserwin);
 	return 0;
 }
 
@@ -252,7 +321,7 @@ static void __exit h13exit(void)
 			buf[0] = '\0';
 			for (j = 0; j < min_t(int, cb[i].distinct, CB_MAX_DISTINCT); j++)
 				len += scnprintf(buf + len, sizeof(buf) - len,
-						 "0x%08x:%u ", cb[i].dval[j], cb[i].dcnt[j]);
+					 "0x%08x:%u ", cb[i].dval[j], cb[i].dcnt[j]);
 			pr_info("h13: CBAND name=%s off=0x%08x changes=%llu first=0x%08x last=0x%08x distinct=%u vals=[%s]\n",
 				cb[i].name, (u32)((addr & PAGE_MASK) + cb[i].off),
 				cb[i].changes, cb[i].first, cb[i].last, cb[i].distinct, buf);
@@ -264,10 +333,37 @@ static void __exit h13exit(void)
 			live ? "C-BAND LIVE (writable latches: export-staging model)"
 			     : "C-BAND STATIC (RO mirrors: vestigial on GXL)");
 	}
+	if (parserwin) {
+		int plive = 0;
+
+		for (i = 0; i < NPW; i++) {
+			char buf[128];
+			int len = 0;
+
+			buf[0] = '\0';
+			for (j = 0; j < min_t(int, pw[i].distinct, CB_MAX_DISTINCT); j++)
+				len += scnprintf(buf + len, sizeof(buf) - len,
+					 "0x%08x:%u ", pw[i].dval[j], pw[i].dcnt[j]);
+			pr_info("h13: PWAND name=%s off=0x%08x changes=%llu first=0x%08x last=0x%08x distinct=%u vals=[%s]\n",
+				pw[i].name, (u32)((addr & PAGE_MASK) + pw[i].off),
+				pw[i].changes, pw[i].first, pw[i].last, pw[i].distinct, buf);
+			if (pw[i].changes)
+				plive++;
+		}
+		/* H15 primary discriminator: MANUAL_CMD stuck at 0xa41f =
+		 * injection pending (parser frozen on the manual cmd);
+		 * nonzero-but-not-0xa41f or all-zero = consumed/never staged
+		 * (freeze downstream). Verdict tokens are grep-unambiguous.
+		 */
+		pr_info("h13: PW-VERDICT manual_pending=%llu manual_nonzero=%llu fetch_1000=%llu shift_bit20=%llu shift_bits74=%llu live_regs=%d => %s\n",
+			n_manual_pending, n_manual_nz, n_fetch_1000,
+			n_bit20, n_bits74, plive,
+			n_manual_pending ? "MANUAL-PENDING" : "MANUAL-CONSUMED");
+	}
 	iounmap(vbase);
 }
 
 module_init(h13init);
 module_exit(h13exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17)");
+MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16)");

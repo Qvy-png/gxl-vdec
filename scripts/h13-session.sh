@@ -1,5 +1,7 @@
 #!/bin/bash
 # H13 step-code capture session — v2 ordering (tick 80 lesson).
+# ONE powered window now covers H13 (step codes) + H17 (C band, cband=1)
+# + H15/H16 (parser window + shift regs, parserwin=1) via h13poll v5.
 # CRITICAL: hevc-assist register reads are ONLY safe while a decode session
 # holds the VDEC block powered. A read while idle/clock-gated SILENTLY
 # HARD-HUNG .104 (no pstore). So: start the roll FIRST, insmod the poller
@@ -9,7 +11,7 @@
 set -u
 SSH_BASE=${1:?"ssh target e.g. qvy@192.168.1.178"}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -i /home/qvy/Code/gxl-venc/deploy_key $SSH_BASE"
-POLLER_MD5=f1a62fc1bc417a0040102e0a35e24ab1
+POLLER_MD5=15293d68b4b58f59c921d9dc8f3eb84e
 ROLL_S=50; POLL_DELAY=3; POLL_DUR_MS=40000
 
 timeout 12 $SSH true || { echo "H13: board unreachable"; exit 1; }
@@ -21,13 +23,13 @@ case "$HN" in
 esac
 BID=$(timeout 10 $SSH 'cut -c1-8 /proc/sys/kernel/random/boot_id')
 echo "H13: boot=$BID"
-timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v4.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
+timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v5.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
 timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko "$SSH_BASE:/tmp/meson-vdec-live.ko" || { echo "H13: scp ko failed"; exit 1; }
 
 timeout 15 $SSH 'cat > /tmp/h13-run.sh' <<'REMOTE'
 #!/bin/bash
 set -u
-md5sum /tmp/h13poll.ko | grep -q f1a62fc1bc417a0040102e0a35e24ab1 || { echo "H13: poller md5 mismatch"; exit 1; }
+md5sum /tmp/h13poll.ko | grep -q 15293d68b4b58f59c921d9dc8f3eb84e || { echo "H13: poller md5 mismatch"; exit 1; }
 md5sum /tmp/meson-vdec-live.ko | grep -q 5663e8675c54129e5f90781bfb871f67 || { echo "H13: p4off md5 mismatch"; exit 1; }
 pgrep -x gst-launch-1.0 >/dev/null && { echo "H13: gst already running — refuse"; exit 1; }
 rmmod meson_vdec 2>/dev/null
@@ -66,12 +68,12 @@ fi
 # RESIDUAL (accepted): on a NATURAL early gst exit (full-150 roll EOS ~20 s)
 # the poller can do <=1 extra readl (~2.4 ms interval) between streamoff and
 # the rmmod below — ms-scale, on the UART-recoverable .178 only (allowlist).
-insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 cband=1 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
+insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 cband=1 parserwin=1 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
 wait $GPID; RC=$?
 rmmod h13poll 2>/dev/null
 dmesg > /tmp/h13-evidence.log
-echo "H13: RESULT rc=$RC outputs=$(grep -c 'done, ts' /tmp/h13-evidence.log) vdone=$(grep -ci 'vendor done' /tmp/h13-evidence.log) dpb=$(grep -c 'DPB: +poc' /tmp/h13-evidence.log) samples=$(grep -oP 'SUMMARY samples=\K[0-9]+' /tmp/h13-evidence.log) step_samples=$(grep -oP 'step_samples=\K[0-9]+' /tmp/h13-evidence.log) changes=$(grep -oP 'SUMMARY samples=[0-9]+ step_samples=[0-9]+ changes=\K[0-9]+' /tmp/h13-evidence.log) histbuckets=$(grep -oP 'HIST buckets=\K[0-9]+' /tmp/h13-evidence.log) csp_changes=$(grep -oP 'CBAND name=CSP off=\S+ changes=\K[0-9]+' /tmp/h13-evidence.log) cband_live=$(grep -oP 'CBAND-VERDICT.*live_regs=\K[0-9]+' /tmp/h13-evidence.log) cband_verdict=$(grep -oP 'CBAND-VERDICT.*=> \K(LIVE|STATIC)' /tmp/h13-evidence.log)"
-grep -E "h13: (START|SUMMARY|HIST|CBAND)" /tmp/h13-evidence.log
+echo "H13: RESULT rc=$RC outputs=$(grep -c 'done, ts' /tmp/h13-evidence.log) vdone=$(grep -ci 'vendor done' /tmp/h13-evidence.log) dpb=$(grep -c 'DPB: +poc' /tmp/h13-evidence.log) samples=$(grep -oP 'SUMMARY samples=\K[0-9]+' /tmp/h13-evidence.log) step_samples=$(grep -oP 'step_samples=\K[0-9]+' /tmp/h13-evidence.log) changes=$(grep -oP 'SUMMARY samples=[0-9]+ step_samples=[0-9]+ changes=\K[0-9]+' /tmp/h13-evidence.log) histbuckets=$(grep -oP 'HIST buckets=\K[0-9]+' /tmp/h13-evidence.log) csp_changes=$(grep -oP 'CBAND name=CSP off=\S+ changes=\K[0-9]+' /tmp/h13-evidence.log) cband_live=$(grep -oP 'CBAND-VERDICT.*live_regs=\K[0-9]+' /tmp/h13-evidence.log) cband_verdict=$(grep -oP 'CBAND-VERDICT.*=> \K(LIVE|STATIC)' /tmp/h13-evidence.log) manual_pending=$(grep -oP 'PW-VERDICT manual_pending=\K[0-9]+' /tmp/h13-evidence.log) fetch_1000=$(grep -oP 'PW-VERDICT.*fetch_1000=\K[0-9]+' /tmp/h13-evidence.log) shift_bit20=$(grep -oP 'PW-VERDICT.*shift_bit20=\K[0-9]+' /tmp/h13-evidence.log) pw_live=$(grep -oP 'PW-VERDICT.*live_regs=\K[0-9]+' /tmp/h13-evidence.log) pw_verdict=$(grep -oP 'PW-VERDICT.*=> \K(MANUAL-PENDING|MANUAL-CONSUMED)' /tmp/h13-evidence.log)"
+grep -E "h13: (START|SUMMARY|HIST|CBAND|PWAND|PW-VERDICT)" /tmp/h13-evidence.log
 grep "h13: STEP" /tmp/h13-evidence.log | head -25
 REMOTE
 timeout 15 $SSH 'md5sum /tmp/h13-run.sh'
