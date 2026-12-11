@@ -699,6 +699,34 @@ Sources of truth (offline, on fatbird):
   board loop). Residues: fn enumeration, op30 polarity at arm2, SLICE_INFO poke
   side-effect, r30 provenance @0x2df. No new board hypothesis (R5 hygiene); no board
   state touched.
+- [x] **R35 — AMRISC IRQ id ↔ vector-slot ↔ source map (DONE 2026-12-11 tick 39 →
+  docs/re-r35-irqmap.md)**: deepening (checklist R0-R34 closed; R14 §5(a) residual).
+  ISA gate re-passed ×3. **Vector model CONFIRMED: slot = table+id, zero words =
+  NOP fall-through** (slot 0x18 LD PARSER_INT_STATUS → slot 0x19 b→V4 only works
+  sequentially); ids 1-0x14 vector to NOP+retest/V2 — wake value IS the RTI resume
+  (R16 spin-exit). Census CORRECTION: R30 missed **id 0xc** (9-10 UNMASK, 0 MASK,
+  1 WAITIRQ — always-live parse-service line). NAMING via bracket resources +
+  WAITIRQ/ACKIRQ chains: **9 = host command doorbell** (unmasked before idle-head
+  WAITs, 17 MASK brackets over DEC_STATUS-adjacent latches), **d = parser/shift
+  command-completion** (brackets protect DEC_STATUS/LCU_START/SHIFT_COMMAND
+  staging; ACKIRQ d in parse-service preamble), **8 = engine done-status**
+  (SAO/MPRED INT_STATUS brackets), 12 = SHIFT/VLD (touches MBOX0), a = LMEM dump
+  staging, b = PARSER_INT_CONTROL pair. **WALL-PARK VERDICT: all 3 images enter the
+  park WAIT with UNMASK irq 0xd 4-8 words earlier** (golden 0x6f8→WAIT 0x6fc/0x701,
+  blob_12 0x6ea→WAIT 0x6ee/0x6f3, v0.4 0x6ca→WAIT 0x6ce/0x6d3); corpus 1180/1252
+  in-window, mpc=0x6f2 ×941 all intr=504/st=04/pcst=a41f03e0 ⇒ the wall = sleep at
+  WAIT@0x6f3 awaiting IRQ d = completion of the R34-injected manual bin decode.
+  MASK-width note: 0xfff9 covers ids 0-15; parser vector ids 16-19 gated by
+  PARSER_INT_CONTROL enables instead — **cmd_done_amrisc b5=0 there ⇒ T7's stuck
+  0xc484=0x2 (cmd_done) cannot be the awaited event** (symptom, not cause).
+  H15 amended with 3-way park arbiter (lost-pulse vs parser-frozen vs wake-broken,
+  reads 0xcc10/0xcc14/0xc484/0xd810 — all already in poll sets); H14 amended
+  (0xcc10 bit decode); **H3 park prediction CORRECTED: v0.4 VLD wall window =
+  0x6ca-0x6d3, not 0x43f-0x441** (0x431 = V2 telemetry service); v0.4 gained
+  ACKIRQ {b,f}+WAITIRQ 8 @0x509-0x511 = new event vocabulary witness on H3 rolls.
+  Residues: d's exact HW emitter (arbiter decides), op1c/d↔0xcc10 identity
+  assumption, WAIT/ACK cross-pair order. No new board hypothesis (R5 hygiene; H15/
+  H14/H3 amended in place); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -920,6 +948,13 @@ Sources of truth (offline, on fatbird):
   STARTCODE/EMULATECODE/SHIFT_CONTROL/CABAC_CONTROL are NEW writes on our path.
   Also: v0.4 redirects the live CABAC_LEFT_INFO export 0xcc80→0xd180 (engine) —
   H17 CSP expectation is blob_12-only; on a v0.4 roll CSP may stay stale.
+  R35 CORRECTION (tick 39, docs/re-r35-irqmap.md §4) — PARK PREDICTION MOVED:
+  v0.4's VLD-refill wall WAIT window = **0x6ca-0x6d3** (UNMASK d @0x6ca,
+  WAIT@0x6ce/0x6d3), NOT the R21 §4 "0x43f-0x441-class" — that region is the V2
+  DECODE_SIZE→CPU_TRACE telemetry service (vector fall-through target), not a VLD
+  park. Same-wall-relocated expectation is now mpc 0x6d2/0x6d3-class. New v0.4-only
+  witnesses: parse preamble services IRQ ids b/f (WAITIRQ 8 @0x509, ACKIRQ f
+  @0x50c, ACKIRQ b @0x511) — 0xcc14/0xcc10 bit 11/15 traffic = v0.4 vocabulary.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -1016,6 +1051,12 @@ Sources of truth (offline, on fatbird):
   preamble executed (reset-default there = poisoned/truncated load — cross-check
   with H3 IMEM readback); op1c/op1d = mask/unmask polarity now proven, so any
   0xcc10 transitions during a run = live per-spin IRQ brackets, not noise.
+  R35 AMENDMENT (tick 39, docs/re-r35-irqmap.md §2/§3): 0xcc10 bits decode =
+  census ids {1,8,9,a,b,c,d,11,12} (id 0xc added — R30 miss); id 9 = host command
+  doorbell, d = parser command completion, 8 = engine done-status, 12 = SHIFT/VLD;
+  transitions on those bits during a run = bracket traffic (mask during DEC_STATUS
+  RMW, unmask before WAIT) — bit 13 + bit 9 values AT THE PARK are the H15 arbiter
+  inputs (see H15 R35 AMENDMENT).
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -1075,6 +1116,18 @@ Sources of truth (offline, on fatbird):
   upstream (H9 class). **+= READ CABAC_LEFT_INFO 0xc478 full word** — bit0 provably
   gates the mcu's inject/shuttle branch (op30 after the drain, byte-parallel ×3);
   its park value = the exact gate input the mcu saw.
+  R35 AMENDMENT (tick 39, docs/re-r35-irqmap.md §4/§5) — **3-way park arbiter, all
+  reads already in poll sets**: the wall park (WAIT@0x6f3 blob_12) is entered with
+  UNMASK irq 0xd 5 words earlier ⇒ awaited event = IRQ d (parser command completion
+  of the R34 manual bin decode). At park sample 0xcc10+0xcc14+0xc484+0xd810:
+  (1) completion bit SET in 0xc484/0xd810 + 0xcc14 bit 13 CLEAR = **lost IRQ pulse**
+  (PULSE mode, b1=0; fired while masked) = new fixable class; (2) all status bits
+  CLEAR = parser never finished ⇒ **H12/P10 CONFIRMED**; (3) 0xcc14 bit 13 SET while
+  parked = wake path broken downstream (model reopens). Side: 0xcc10 bit 13 fixes
+  MSK polarity empirically; **0xcc10 bit 9 (host doorbell) CLEAR at park =
+  mechanistic proof re-kicks cannot wake the mcu** (H12 why); NOTE cmd_done_amrisc
+  (PARSER_INT_CONTROL b5) = 0 in prot_init value ⇒ T7's stuck 0xc484=0x2 is a
+  symptom, not the awaited event.
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
   field-convention artifact, RETRACTED: the guard tests HEVC_SHIFT_COMMAND word
@@ -1124,6 +1177,30 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 12:52 (tick 39) — R35 DEEPENING executed (checklist R0-R34 closed →
+  bounded deepening per loop rule; R14 §5(a) residual: IRQ id ↔ source naming) →
+  docs/re-r35-irqmap.md + scripts/mc_r35_irqmap.py. ISA gate re-passed ×3.
+  VERDICTS: (1) vector table = slot-per-id with NOP fall-through CONFIRMED at
+  instruction level (slot 18 LD pis → slot 19 b→V4 sequential); ids 1-0x14 slots
+  are zero ⇒ wake value IS the RTI resume (R16 spin-exit model). (2) Census
+  CORRECTION: R30 missed id 0xc (0 MASK / 9-10 UNMASK / 1 WAITIRQ — always-live
+  parse-service line). (3) Bracket-resource naming: id 9 = host command doorbell
+  (UNMASK before idle-head WAITs, 17 MASK brackets over DEC_STATUS-adjacent
+  latches), id d = parser/shift command-completion (brackets protect DEC_STATUS/
+  LCU_START/SHIFT_COMMAND staging; ACKIRQ d in parse preamble), id 8 = engine
+  done-status (SAO/MPRED brackets), id 12 = SHIFT/VLD (touches MBOX0). (4) WALL
+  VERDICT: all 3 images enter the park WAIT with UNMASK irq 0xd 4-8 words earlier
+  (golden 0x6f8→0x6fc/0x701, blob_12 0x6ea→0x6ee/0x6f3, v0.4 0x6ca→0x6ce/0x6d3);
+  corpus 1180/1252 in-window, mpc=0x6f2 ×941 all intr=504/st=04/pcst=a41f03e0 ⇒
+  wall = sleep at WAIT@0x6f3 awaiting IRQ d = completion of the R34-injected
+  manual bin decode. MASK-width note: ids 16-19 gated via PARSER_INT_CONTROL
+  enables (cmd_done_amrisc b5=0) ⇒ T7's stuck 0xc484=0x2 = symptom not cause.
+  (5) H15 amended: 3-way park arbiter on 0xcc10/0xcc14/0xc484/0xd810 (lost-pulse
+  vs parser-frozen vs wake-broken) + bit-9-at-park = re-kick-dead proof; H14
+  amended (0xcc10 bit decode); H3 CORRECTED (v0.4 VLD wall window 0x6ca-0x6d3,
+  not 0x43f-0x441) + v0.4 ACKIRQ {b,f} new-vocabulary witness. Residues: d's HW
+  emitter (arbiter decides), op1c/d↔0xcc10 identity assumption, WAIT/ACK
+  cross-pair order. No new board hypothesis (R5 hygiene); no board state touched.
 - 2026-12-11 12:25 (tick 38) — R34 DEEPENING executed (checklist R0-R33 closed →
   bounded deepening per loop rule; R33 §8 residue: cmd_status/parser_function
   vocabulary) → docs/re-r34-cmdstatus.md + scripts/mc_r34_cmdstatus.py. ISA gate
