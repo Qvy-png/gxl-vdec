@@ -3166,3 +3166,24 @@ without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
   read-only nicety). .178 STILL POISONED boot bcbff6f8 (up 2h47 at check), watcher
   2318945 healthy 2h32/12h (expires ~16:43 — re-arm if no cycle by then). Ask #16
   (unplug .178, normal cycle suffices) remains the ONLY unlock for H10->P13->H11.
+
+- TICK 114 (2026-12-11 ~07:30-07:35): IDLE-HOLD + **TICK-113 GATE STATIC REVIEW —
+  CLEAN, no change** (the one un-reviewed code change in HEAD; B1-review-class hygiene).
+  (.104 aml-1 UP boot 83a68444 up7h24 untouched; .136 aml-2 UP factory-only up9h45;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 3h04 at check = same tick-96 AO-toggle
+  boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands, normal unplug suffices.)
+  Review of 1d1266b: (1) `hevc_vendor_mc &&` short-circuits FIRST, pixfmt/ops checks
+  unchanged after it; (2) extern bool declared in codec_hevc.h (linux/types.h provides
+  bool), esparser.c is same-module (meson-vdec) so symbol links, tick-113 compile-check
+  RC=0 corroborates; (3) vendor_mc=1 behavior byte-identical to all pinned ladder kos —
+  no re-pin needed, confirmed; (4) include-order safe (guards). NON-DEFECT NOTE: param
+  is 0644 — a mid-session flip would change feed behavior, but prep.sh sets it only at
+  insmod, no exposure in any harness path. Watcher pid 2318945 healthy single instance,
+  2h48 into 12 h ceiling (~16:43), no .watch-fired, chain logs not created — armed-
+  unfired. Forgejo hygiene: HEAD 1d1266b == forgejo/master, worktree clean pre-entry.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session.
+If still hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the
+watcher expires (~16:43) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).
