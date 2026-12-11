@@ -2923,3 +2923,18 @@ h11-ab178.log (watcher auto-chain; dyndbg marker now trustworthy), decide Branch
 from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot; then H13 v3
 session. If still hostile: idle-hold + watcher health-check. If the watcher expires
 (~16:40) without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 104 (2026-12-11 ~05:42-05:45): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY). (.104 aml-1 UP boot 83a68444 up5h37 untouched; .136 aml-2 UP factory-only;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 1h16 at check = same tick-96 AO-toggle
+  boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands, normal unplug suffices.)
+  Watcher pid 2318945 healthy single instance, 1h00 into 12 h ceiling (~16:43),
+  no .watch-fired, chain logs (h10/p13/h11-ab178) not yet created — chain correctly
+  armed-unfired. No board touched beyond read-only probes; nothing built. NOTE:
+  untracked scripts/mc_r22_staging.py present (hevc-re loop artifact) — left alone
+  per shared-repo rule.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain; dyndbg marker now trustworthy), decide Branch
+from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot; then H13 v3
+session. If still hostile: idle-hold + watcher health-check. If the watcher expires
+(~16:43) without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
