@@ -485,7 +485,17 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       mpc exits (EXIT) or after wait_ms (TIMEOUT = old behavior floor).
       Evidence lines `hevc-b1: defer/EXIT/TIMEOUT` + session counters. ko
       b1-06e28d53 pinned (BTF-stripped, vermagic OK, full param superset incl.
-      p13/h10/h11 — verified via modinfo + strings). Ladder scripts/b1-ab.sh
+      p13/h10/h11 — verified via modinfo + strings). **TICK 93 STATIC REVIEW r1:
+      DEFECT FOUND+FIXED — b1_deadline leaked past the AUTONOMOUS exit of a swait
+      window (stale expired deadline => next defer TIMEOUTs instantly, starving
+      the gate exactly in the P13-armed scenario B1 is meant for); reset at
+      swait-arm in codec_hevc_vendor_done. Rebuilt+re-pinned ko b1-f9874fad
+      (BTF-stripped, vermagic OK, hevc-b1 strings x3, param superset intact);
+      defective b1-06e28d53 deleted, b1-ab.sh md5 gate repointed (live+repo md5
+      b32ed4eb). Review CLEAN otherwise: work-context under hevc->lock, counters
+      zeroed per session (kzalloc), windows disjoint, b1=0 reduces exactly to
+      current, defer bounded by wait_ms, cancel_delayed_work_sync at exit covers
+      the extended reschedule window.** Ladder scripts/b1-ab.sh
       (arms 1/0, fixed cfg p4=0 p5=1 p8a=100 h10=0 h11=0 p13=0, self-checks
       baseline-silent + exit+tout==fb, tick-78 same-boot retry). Verdict space
       in ladder header: EXIT-dominated+band-hold => collision theory lives;
@@ -2558,3 +2568,47 @@ host-side only — candidates: (a) static review round 1 of the B1 diff (lock
 context, counter reset points, window overlap sanity), (b) B2 BUFEMPTY GET_DATA
 top-up diff vs vendor §1 row (pre-code skeleton like B1, param-gated).
 
+
+- TICK 93 (2026-12-11 ~03:25-03:45): HOST-SIDE TICK — **B1 STATIC REVIEW ROUND 1:
+  DEFECT FOUND+FIXED+RE-PINNED (b1_deadline leak across swait windows).** (.104 aml-1
+  UP boot 83a68444 untouched; .136 aml-2 UP factory-only; .178 STILL on poisoned boot
+  a688df68 up 4h40 at check — POWER CYCLE OWED, 15th ask stands, normal cycle
+  suffices; watcher pid 1869789 healthy single-instance, ~46 min into 12 h ceiling
+  ~14:39, no .watch-fired, h11-ab178.log unchanged since 22:52.)
+  (1) REVIEW ITEMS: lock context CLEAN — the whole B1 block runs in decode_poll work
+      context under hevc->lock; only register read (DOS 0xcc18 — same read the pswd
+      SILENT line does in this exact context), jiffies math, dev_info and
+      schedule_delayed_work — no sleep under lock, no new silicon access.
+      Counter reset CLEAN — struct codec_hevc is kzalloc'd per session (init :1058),
+      so b1_defers/exit/timeout start at 0 every session; cancel_delayed_work_sync at
+      exit (:1212/:1254) kills the extended defer reschedule loop before kfree — no
+      UAF window. Windows [0x1d5,0x1e5]/[0x3e6,0x3f5]/[0x6e8,0x701] disjoint,
+      ascending, sourced from RE ticks 20-21 (not guessed). A/B-safety: entire gate
+      incl. the mpc read inside `if (hevc_b1_mpcgate)` — b1=0 reduces EXACTLY to the
+      validated FALLBACK path. TIMEOUT arm = old kick = behavior floor, so the gate
+      arm can never be worse than current by construction. pswd never armed during
+      defer, but deferral is hard-bounded by hevc_b1_wait_ms (200 ms) — no unbounded
+      silence introduced.
+  (2) DEFECT: b1_deadline leaked past the AUTONOMOUS exit (swait_armed cleared at
+      :2756 without resetting b1_deadline). Next swait window in the SAME session:
+      first defer sees the stale expired deadline -> instant TIMEOUT kick, defer
+      starved. Latent today (AUTONOMOUS=0 on blob_12) but P13 exists precisely to
+      enable autonomous chaining, and B1 runs after a Branch-B P13 verdict — the
+      exact scenario that would silently neuter the gate and mis-measure it. FIX:
+      `hevc->b1_deadline = 0` at swait-arm in codec_hevc_vendor_done (covers every
+      window exit). Invariant exit+tout==fb preserved (AUTONOMOUS mid-defer
+      increments none of the three).
+  (3) BUILD+PIN: repo==worktree md5 ec4e60b5 pre-build; podman armbian-build:59dc208d
+      make modules BUILD-RC=0 (first attempt caught a typo via compiler — thevc);
+      BTF stripped IN CONTAINER (host lacks aarch64-linux-gnu-objcopy — note for
+      future ticks), ko PINNED b1-f9874fad (vermagic 7.2.15-edge-meson64, NO BTF,
+      params b1/p13/h10/h11/p4..p12 all present, hevc-b1 strings x3). Defective
+      b1-06e28d53 ko+sidecar DELETED. b1-ab.sh KO line repointed in live+repo copies
+      (md5 b32ed4eb both, bash -n clean); ladder self-checks re-verified against the
+      fix (baseline-silent + fb==exit+tout still sound).
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), then decide Branch from P13 aut= counts;
+if Branch B -> run b1-ab.sh 2 178 on the same healthy boot (now with the fixed ko).
+If still hostile: host-side only — candidates: (a) B2 BUFEMPTY GET_DATA top-up diff
+vs vendor §1 row (pre-code skeleton like B1, param-gated), (b) re-audit h13poll-v3
+power-window gating against the H11 lesson (strobe drain/ack load-bearing).

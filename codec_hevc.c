@@ -2666,6 +2666,11 @@ static void codec_hevc_vendor_done(struct codec_hevc *hevc)
 	}
 	hevc->swait_armed = 1;
 	hevc->swait_ev = hevc->ev_seq;
+	/* B1: a defer window left over from the previous swait (e.g. an
+	 * AUTONOMOUS arrival mid-defer) must not make the first defer of
+	 * this window TIMEOUT instantly — reset the deadline at arm.
+	 */
+	hevc->b1_deadline = 0;
 	hevc->swait_deadline = jiffies + msecs_to_jiffies(hevc_p8a_swait_ms);
 	dev_info(core->dev, "hevc-pol: P8a SWAIT arm ev=%u (%d ms)\n",
 		 hevc->ev_seq, hevc_p8a_swait_ms);
