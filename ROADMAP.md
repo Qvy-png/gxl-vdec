@@ -3069,3 +3069,49 @@ from P13 aut= counts; Branch A -> a12-ab.sh 2 178 same healthy boot; Branch B ->
 b1-ab then b2-ab; then H13 v3 session. If still hostile: idle-hold + watcher
 health-check. If the watcher expires (~16:43) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).
+
+- TICK 110 (2026-12-11 ~06:45-06:55): HOST-SIDE TICK — **A12 STATIC REVIEW ROUND 1
+  DONE: CLEAN, no rebuild needed** (the pre-board hygiene every new ko gets, per B1/B2
+  precedent — B1's review caught a real defect). (.104 aml-1 UP boot 83a68444 untouched;
+  .136 aml-2 UP factory-only; .178 aml-4 STILL poisoned — boot bcbff6f8 up 2h19 at check
+  = same tick-96 AO-toggle boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands,
+  normal unplug suffices. Watcher pid 2318945 healthy single instance, 2h03 into 12 h
+  ceiling (~16:43), no .watch-fired, chain logs not created — armed-unfired.)
+  (1) A/B SAFETY: both hooks param-gated (hevc_a1_nokick, hevc_a2_search, default 0).
+      a1=0 falls through to the old FALLBACK kick exactly; a2=0 leaves 0x9 in the
+      dialect remap exactly. A1 implicitly gated on p8a_swait_ms>0 (swait_armed only
+      ever set in the p8a branch of vendor_done). Budget a1_extends reset per swait
+      window (vendor_done:2743, same site as the tick-93 b1_deadline fix), bounded by
+      a1_extends < hevc_a1_nokick, exhaustion falls to behavior floor. Worst case with
+      ladder cfg a1=15/p8a=100: +1.5 s per decode-done before the old kick — inside
+      the 45 s roll budget, costs frames at worst, never a stall class.
+  (2) A2 PLACEMENT + MAP: hooks inside codec_hevc_isr_body (:3899, threaded-ISR,
+      hevc->lock held) at :4037/:4073 — BEFORE the vendor-NAL dialect remap (:4083),
+      the misroute they exist to fix. Map cross-checked DIRECT vs vh265.c:7604-7778:
+      CUR_NAL_UNIT_TYPE == HEVC_ASSIST_SCRATCH_J (vh265.c:729) ✓; nal<=21 (CRA) -> 4,
+      VPS32->1, SPS33->2, PPS34->3, else f0 DISCARD ✓ (our &0x3f mask covers all valid
+      types, max 47; EOS 36 -> f0 = vendor-equivalent). Constants verified in-tree:
+      SEARCH_DONE=0x9, DISCARD=0xf0 (codec_hevc.c:403-404, vendor vh265.c:603).
+      ev_seq++ in BOTH A2 branches keeps the swait AUTONOMOUS discriminator alive and
+      is NOT double-counted (branches goto unlock before the main tail's ev_seq++ at
+      :4106); pswd_arm after the parse cmd mirrors the parse-next-kick path; header-
+      absorb branch (st 1/2/3) correctly skips the slice decode tail + keyframe_found
+      (param-set RPM is not a decode target).
+  (3) DEVIATION NOTED (deliberate, feeds ladder interpretation): the 0x9 hook does NOT
+      check decode_pending. If 0x9 arrives while the poll arbiter still considers a
+      decode pending, A2 commands the parse anyway — mechanistically sound (0x9 IS the
+      MCU's own search-complete declaration; decode_pending is the lagging host view),
+      and bounded: worst case vendor_done later re-arms swait and the parse answer
+      arrives as an AUTONOMOUS event. The A=0 arm is the exact control.
+  (4) PROVENANCE: bisect worktree codec_hevc.c md5 9b655203 == repo HEAD byte-identical
+      (the rouge worktree 43126524 is a DIFFERENT, stale tree — not the A12 build
+      source; tick-109 'worktree pre-check' meant ~/hevc-bisect-wt); ko mtime 06:36 >
+      source sync 06:34; pinned a12-c8bf5704 md5 == sidecar; modinfo shows both new
+      params + vermagic 7.2.15-edge-meson64. Ladder gates verified: ko+stream md5 both
+      ends, LOAD line echoes a1/a2/p13/p8a/vendor, RESULT carries aut/a1ext/s9/hdr.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session.
+If still hostile: idle-hold + watcher health-check (host-side queue EMPTY again —
+A12 review was the last pre-queueable item). If the watcher expires (~16:43) without
+a cycle, re-arm it (background+persist discipline, tick-97 lesson).
