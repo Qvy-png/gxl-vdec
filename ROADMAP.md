@@ -3115,3 +3115,20 @@ a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 ses
 If still hostile: idle-hold + watcher health-check (host-side queue EMPTY again —
 A12 review was the last pre-queueable item). If the watcher expires (~16:43) without
 a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 111 (2026-12-11 ~06:57-07:00): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY, per tick-110). (.104 aml-1 UP boot 83a68444 untouched; .136 aml-2 UP
+  factory-only; .178 aml-4 STILL poisoned — boot bcbff6f8 up 2h31 at check = same
+  tick-96 AO-toggle boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands,
+  normal unplug suffices.) Watcher pid 2318945 healthy single instance, 2h15 into
+  12 h ceiling (~16:43), no .watch-fired, chain logs not created — armed-unfired.
+  ARTIFACT INTEGRITY SWEEP (all 6 ladder kos vs sidecars): h10/h11/b1/b2/a12 OK;
+  p13b initially flagged MISSING by my short-prefix glob — FALSE ALARM, file is
+  named with the FULL md5 (p13b-cad05477b3de...-meson-vdec.ko); ko md5 == sidecar
+  == p13-ab.sh gate (cad05477b3de048350530285d95c8519), stream gate 320bacb1 intact.
+  Nothing built, nothing deployed, no board touched beyond read-only probes.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session.
+If still hostile: idle-hold + watcher health-check. If the watcher expires (~16:43)
+without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
