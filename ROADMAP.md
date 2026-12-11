@@ -3421,3 +3421,49 @@ the same healthy boot. If still hostile: idle-hold + watcher health-check (host-
 queue EMPTY, integrity pass done — nothing left to pre-verify). If the watcher
 expires (~20:39) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 124 (2026-12-11 ~09:13-09:25): HOST-SIDE STEP — **H17 TRACER PRE-CODED (h13poll
+  v4, board-ready)** — RE tick-31 handoff H17 (C debug band = writable latches vs
+  vestigial RO mirrors) had no artifact; extending the audited h13poll per the B1/B2/A12
+  pre-code pattern so ONE .178 session covers H13 step-codes AND H17 C-band.
+  (.104 aml-1 UP boot 83a68444 up9h06 soak-lab CLEAN: hevc-wd active, meson_vdec loaded,
+  scaling_cur 1200000 fleet cap holding; .136 aml-2 UP factory-only ~11h40 untouched;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 4h46 at check = same tick-96 AO-toggle
+  boot, NO user cycle yet; POWER CYCLE OWED, ask #19, normal unplug suffices. Watcher
+  pid 2546615 healthy single instance, ~45 min into 12 h ceiling (~20:39), no
+  .watch-fired, chain logs not created — armed-unfired.)
+  WORK: h13poll/h13poll.c +cband param (0644? no — 0444 insmod-time only, default 0 =
+  reduces EXACTLY to audited v3; only visible diff on cband=0 is cband=0 in the START
+  line). cband=1 polls 12 regs per interval, ALL inside the already-mapped page
+  (0xc882c000): H17's 10 latches (CSP 0xcc80, CPSR, CINT_VEC_BASE, CCPU_INTR_GRP/MSK/REQ,
+  CPC_P, CPC_D, CINDEX4, CINDEX5) + 2 staging SOURCES for the correlation test
+  (CABAC_LEFT_INFO 0xc478 = word 0x311e x4 VERIFIED vs vendor hevc_regs.h:134 — the
+  word-vs-byte trap checked; MPC_W 0xc024). Per-reg: changes count + first/last +
+  saturating 6-slot distinct-value histogram; SUMMARY prints CBAND lines +
+  CBAND-VERDICT (csp_eq_cabac / csp_nonzero / cintvec_nonzero / live_regs => LIVE|STATIC)
+  — exactly H17's observable spec. Read-only, same block as proven-safe 0xcc18 mpc read,
+  session-power gate inherited from h13-session.sh (tick-80 hang rule untouched).
+  BUILD: scratch-dir module-only podman build vs rouge 7.2 worktree (ARCH=arm64 + :z
+  per skill), zero warnings, BTF-stripped, vermagic 7.2.15-edge-meson64 == .178 kernel,
+  cband param confirmed via modinfo. PINNED: ~/hevc-unattended/ko/h13poll-v4.ko md5
+  f1a62fc1bc417a0040102e0a35e24ab1 (+ sidecar); v3 stays pinned/audited, untouched.
+  h13-session.sh updated: v4 scp + md5 gates both ends, insmod cband=1, RESULT line
+  carries csp_changes/cband_live/cband_verdict, CBAND lines in evidence dump.
+  STATIC REVIEW ROUND 1 (same tick, per B1 precedent): 2 REAL DEFECTS FOUND+FIXED
+  pre-board — (1) CBAND print used page-relative off=0x0c80 while ladder grep expected
+  the H17 name-space 0xcc80 => print absolute phys (page_base+off); (2) RESULT
+  changes= grep became ambiguous (CBAND lines also carry changes=) => anchored to
+  SUMMARY line pattern; (3) cband_verdict regex [A-Z-]+ matched 'C-BAND' in BOTH
+  verdict strings => (LIVE|STATIC). bash -n clean. NOT chained into the watcher
+  (h13-session stays manual-after-chain per tick-80 design); on .178 return the
+  h13-session.sh run now yields H13+H17 in one powered window.
+  Forgejo hygiene: HEAD 40ce23a == forgejo/master at start; worktree carries RE loop
+  WIP (?? scripts/mc_r28_readops.py — shared-repo discipline: untouched).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17 session
+(h13-session.sh qvy@192.168.1.178 — now v4, one window covers both); THEN r0b3-h1.sh
+178 (H1 probe). If still hostile: idle-hold + watcher health-check (host-side queue
+EMPTY — H17 was the last queued pre-code candidate; remaining RE handoffs H12/H11/
+H10/H5/H1/H2/H3 all need the board itself). If the watcher expires (~20:39) without
+a cycle, re-arm it (background+persist discipline, tick-97 lesson).

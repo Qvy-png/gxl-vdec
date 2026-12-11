@@ -9,7 +9,7 @@
 set -u
 SSH_BASE=${1:?"ssh target e.g. qvy@192.168.1.178"}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -i /home/qvy/Code/gxl-venc/deploy_key $SSH_BASE"
-POLLER_MD5=c413954109bf7bb44744cb50425376f1
+POLLER_MD5=f1a62fc1bc417a0040102e0a35e24ab1
 ROLL_S=50; POLL_DELAY=3; POLL_DUR_MS=40000
 
 timeout 12 $SSH true || { echo "H13: board unreachable"; exit 1; }
@@ -21,13 +21,13 @@ case "$HN" in
 esac
 BID=$(timeout 10 $SSH 'cut -c1-8 /proc/sys/kernel/random/boot_id')
 echo "H13: boot=$BID"
-timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v3.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
+timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v4.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
 timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko "$SSH_BASE:/tmp/meson-vdec-live.ko" || { echo "H13: scp ko failed"; exit 1; }
 
 timeout 15 $SSH 'cat > /tmp/h13-run.sh' <<'REMOTE'
 #!/bin/bash
 set -u
-md5sum /tmp/h13poll.ko | grep -q c413954109bf7bb44744cb50425376f1 || { echo "H13: poller md5 mismatch"; exit 1; }
+md5sum /tmp/h13poll.ko | grep -q f1a62fc1bc417a0040102e0a35e24ab1 || { echo "H13: poller md5 mismatch"; exit 1; }
 md5sum /tmp/meson-vdec-live.ko | grep -q 5663e8675c54129e5f90781bfb871f67 || { echo "H13: p4off md5 mismatch"; exit 1; }
 pgrep -x gst-launch-1.0 >/dev/null && { echo "H13: gst already running — refuse"; exit 1; }
 rmmod meson_vdec 2>/dev/null
@@ -66,12 +66,12 @@ fi
 # RESIDUAL (accepted): on a NATURAL early gst exit (full-150 roll EOS ~20 s)
 # the poller can do <=1 extra readl (~2.4 ms interval) between streamoff and
 # the rmmod below — ms-scale, on the UART-recoverable .178 only (allowlist).
-insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
+insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 cband=1 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
 wait $GPID; RC=$?
 rmmod h13poll 2>/dev/null
 dmesg > /tmp/h13-evidence.log
-echo "H13: RESULT rc=$RC outputs=$(grep -c 'done, ts' /tmp/h13-evidence.log) vdone=$(grep -ci 'vendor done' /tmp/h13-evidence.log) dpb=$(grep -c 'DPB: +poc' /tmp/h13-evidence.log) samples=$(grep -oP 'SUMMARY samples=\K[0-9]+' /tmp/h13-evidence.log) step_samples=$(grep -oP 'step_samples=\K[0-9]+' /tmp/h13-evidence.log) changes=$(grep -oP 'changes=\K[0-9]+' /tmp/h13-evidence.log) histbuckets=$(grep -oP 'HIST buckets=\K[0-9]+' /tmp/h13-evidence.log)"
-grep -E "h13: (START|SUMMARY|HIST)" /tmp/h13-evidence.log
+echo "H13: RESULT rc=$RC outputs=$(grep -c 'done, ts' /tmp/h13-evidence.log) vdone=$(grep -ci 'vendor done' /tmp/h13-evidence.log) dpb=$(grep -c 'DPB: +poc' /tmp/h13-evidence.log) samples=$(grep -oP 'SUMMARY samples=\K[0-9]+' /tmp/h13-evidence.log) step_samples=$(grep -oP 'step_samples=\K[0-9]+' /tmp/h13-evidence.log) changes=$(grep -oP 'SUMMARY samples=[0-9]+ step_samples=[0-9]+ changes=\K[0-9]+' /tmp/h13-evidence.log) histbuckets=$(grep -oP 'HIST buckets=\K[0-9]+' /tmp/h13-evidence.log) csp_changes=$(grep -oP 'CBAND name=CSP off=\S+ changes=\K[0-9]+' /tmp/h13-evidence.log) cband_live=$(grep -oP 'CBAND-VERDICT.*live_regs=\K[0-9]+' /tmp/h13-evidence.log) cband_verdict=$(grep -oP 'CBAND-VERDICT.*=> \K(LIVE|STATIC)' /tmp/h13-evidence.log)"
+grep -E "h13: (START|SUMMARY|HIST|CBAND)" /tmp/h13-evidence.log
 grep "h13: STEP" /tmp/h13-evidence.log | head -25
 REMOTE
 timeout 15 $SSH 'md5sum /tmp/h13-run.sh'
