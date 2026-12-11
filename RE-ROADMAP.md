@@ -338,6 +338,25 @@ Sources of truth (offline, on fatbird):
   zero mpc corpus hits at any site (fast telemetry, not parks — no falsification).
   Queue: H13 += CPU_TRACE 0xce00 poll; H14 witness moved to CPU_TRACE; H3 suspects
   re-pointed (ACC/op1e + preamble, not the shared cluster); H15 += 0xc438 read.
+- [x] **R20 — residue sweep (DONE 2026-12-11 tick 24 → docs/re-r20-residues.md)**:
+      deepening (R19 §7/R18 queued residues). ISA gate re-passed ×3. METHOD FIX:
+      R19's exact-imm census MISSED byte-lane-offset sites — with lane masking +
+      dual-view name priority (amrisc wins imm≤0x214 + mirror 0xc00-0xe14), all
+      3 images write ACC1REG1/2 lanes (golden 14/blob_12 13/v0.4 21 MMIO sites).
+      VERDICTS: (a) op20/op1f B = BIT INDEX (B spans 0-15; guard family A=0x87
+      B=4 ×132/133 sites ×3) → H16 bit-4 premise CONFIRMED. (b) op1e↔MAC
+      REFUTED as stated (blob_12: 418 op1e sites, zero ACC reads; adjacency
+      only 3/9) — true v0.4 delta = 8 NEW reads (ACC0REG1 ×7 + MAC_CTRL1 ×1),
+      3 feeding branch gates with no blob_12 counterpart; MAC block is
+      mcu-private (not in mirror band) but SCRATCH_1 0xc304 export = host
+      witness on an H3 roll. (c) 0xc214 = CPU_TRACE slot 5: per-picture
+      MCPU_INTR_MSK breadcrumb (done-service LD INTR_MSK→ST 0xc214/0xc216→
+      re-read+test; service ST 0xc214 then ST INTR_MSK-via-mirror); whole
+      0x200-0x21c band 37/40/43 WR, ZERO fw reads → host-readable 0xce14/0xce16
+      free telemetry → H13 poll set += those. (d) golden MPSR writes @0xd4e/
+      0xd58 = dead under R17 model (0 corpus hits, unreachable; blob_12/v0.4
+      have ZERO MPSR writes) — vestigial self-park, CLOSED. No new board
+      hypothesis (queue hygiene R5).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -496,6 +515,12 @@ Sources of truth (offline, on fatbird):
   CPU_TRACE; op1e↔MAC hypothesis) and its parser-init preamble block (0x6f-0x7f:
   SHIFT_STARTCODE/PARSER_INT_CONTROL reads + cc=2 branch @0x73). Guard cell [0x87]
   re-reads as 0xc438 SHIFT_COMMAND under the dual-window model (see H16).
+  R20 CORRECTION (tick 24, docs/re-r20-residues.md §3): op1e↔MAC REFUTED (blob_12
+  runs 418 op1e sites with zero ACC reads; adjacency only 3/9) — the delta is 8 NEW
+  ACC/MAC READS (ACC0REG1 ×7 + MAC_CTRL1 ×1), 3 feeding branch gates (@0x2c8/0x31d/
+  0x878) with no blob_12 counterpart; ACC1REG1/2 lane WRITES are shared ×3 (R19
+  census missed them: byte-lane imm). Host witness on a v0.4 roll = SCRATCH_1
+  (0xc304) carrying ACC-derived values; the MAC block itself is mcu-private.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -525,6 +550,10 @@ Sources of truth (offline, on fatbird):
   R19 ADDENDUM (tick 23): ADD CPU_TRACE 0xce00 (host view) to the poll set — the mcu
   writes it 12-15×/image incl. inside the per-picture done-service (vendor host never
   reads it: free channel). On a v0.4 roll expect SCRATCH_1 to carry ACC-derived values.
+  R20 ADDENDUM (tick 24, docs/re-r20-residues.md §4): the CPU_TRACE block is
+  0xc200-0xc21c mcu-view = 0xce00-0xce1c host-view, 37/40/43 WR sites, ZERO fw reads
+  (no read race) — ADD 0xce14 + 0xce16: per-picture MCPU_INTR_MSK breadcrumb written by
+  the done-service right before the MINT_VEC_BASE re-arm ⇒ doubles as H14 re-arm witness.
   R16 CORRECTION (tick 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
   statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
   byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
@@ -580,11 +609,37 @@ Sources of truth (offline, on fatbird):
   silently = SEI delta is inert for the wall class (dump guard stays HW-shift-state armed).
   DO NOT write 0xc438 from the host on this step (shift-engine strobe; vendor-only).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
+  R20 CONFIRMATION (tick 24, docs/re-r20-residues.md §2): B-field = bit index proven
+  (guard family op20 A=0x87 carries B=4 at 132/132/134 of sites ×3 images) — the
+  "bit4" expected observable is the right one; no change to the probe needed.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 04:13 (tick 24) — R20 RESIDUE SWEEP executed (checklist R0-R19
+  closed → bounded deepening per loop rule; R19 §7 + R18 queued residues) →
+  docs/re-r20-residues.md + scripts/mc_r20_residues.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before decode. FINDINGS: (0) METHOD FIX — R19's
+  exact-imm census missed byte-lane MMIO sites; with lane masking + dual-view
+  name priority (amrisc wins imm≤0x214 + mirror 0xc00-0xe14; hevc 0x3001/
+  0x3004/0x3061 clobber hazard documented) all 3 images write ACC1REG1/2 lanes
+  (14/13/21 MMIO sites, ST25 sites excluded as DMEM staging per R9).
+  (a) op20/op1f B = BIT INDEX (spans 0-15; guard family A=0x87 B=4 ×132/132/
+  134) → H16 bit-4 observable CONFIRMED. (b) op1e↔MAC REFUTED as stated
+  (blob_12 418 op1e sites, zero ACC reads; adjacency 3/9 not "all") — true
+  v0.4 delta = 8 NEW reads ACC0REG1×7+MAC_CTRL1×1, 3 feeding branch gates
+  (0x2c8/0x31d/0x878, no blob_12 successor match); MAC block mcu-private,
+  host witness = SCRATCH_1 0xc304 export → H3 note rewritten. (c) 0xc214 =
+  CPU_TRACE slot 5 (word 0x385): per-picture MCPU_INTR_MSK breadcrumb —
+  done-service LD INTR_MSK→ST 0xc214/0xc216→re-read+test, service ST 0xc214
+  + ST INTR_MSK-via-mirror; whole 0x200-0x21c band 37/40/43 WR, ZERO fw reads
+  ⇒ host-readable 0xce14/0xce16 free telemetry, doubles as H14 re-arm witness
+  → H13 poll set += 0xce14/0xce16. (d) golden MPSR writes @0xd4e/0xd58 =
+  EXTR-computed value → ST MPSR → clear → bif→idle-head self-park shape,
+  DEAD under R17 model (unreachable, 0/2230 corpus hits; blob_12/v0.4 have
+  ZERO MPSR writes) → CLOSED, no board consequence. No new board hypothesis
+  (queue hygiene R5). No board state touched.
 - 2026-12-11 04:02 (tick 23) — R19 DEEPENING executed (checklist R0-R18 closed →
   bounded deepening per loop rule; R14 §6-designated: the "v0.4-only" parser-core
   inspection cluster = H3 delta surface) → docs/re-r19-ctrlblock.md +
