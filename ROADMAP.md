@@ -2805,3 +2805,37 @@ NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.l
 b2-ab same healthy boot; then H13 v3 session (now with fixed duration math).
 If still hostile: host-side queue is now EMPTY — loop is purely board-gated on the
 .178 power cycle (ask #16). Idle-hold + watcher health-check each tick.
+
+- TICK 98 (2026-12-11 ~04:52-05:05): HOST-SIDE TICK — **DYNDBG VERIFY-MARKER BUG
+  FOUND+FIXED (tick-96/97 queued 'verify dyndbg on .178'): arming was NEVER broken —
+  the verify grep was.** (.104 aml-1 UP boot 83a68444 untouched; .136 aml-2 UP
+  factory-only; .178 aml-4 STILL poisoned — boot bcbff6f8 up 26 min at check = same
+  tick-96 boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands, normal unplug
+  suffices; watcher pid 2318945 healthy single-instance, ~25 min into 12 h ceiling
+  ~16:40, no .watch-fired, h11-ab178.log unchanged since 22:52.)
+  (1) LIVE DIAGNOSIS ON .178 (read-only + benign sysfs write, no insmod/decode):
+  CONFIG_DYNAMIC_DEBUG=y, meson_vdec loaded (refcnt 0), debugfs control file is
+  ROOT-ONLY (user grep -> Permission denied -> looked like 'no call site'), and as
+  root `echo "file vdec_helpers.c +p" > control` SUCCEEDS — call site
+  vdec_helpers.c:324 [meson_vdec]dst_buf_done shows `=p`. => dyndbg arming WORKS
+  on .178; the tick-96 LOAD-line MISSING was a FALSE ALARM, and the outputs=0 on
+  the poison roll was REAL (dev_info vdone=0/dpb=0 corroborated — not tick-69
+  blindness).
+  (2) ROOT CAUSE OF THE FALSE ALARM: the verify marker grepped the literal `+p`,
+  but the control file DISPLAYS enabled flags as `=p` (the +/- syntax is
+  command-only) — so the marker printed MISSING on EVERY board even when arming
+  succeeded (the tick-69 'verify marker' never actually verified). Fixed in all
+  21 ladder copies (11 live ~/hevc-unattended + 10 repo scripts/):
+  `grep -o '+p'` -> `grep -oE '=[[:alnum:]_]*p'` (prints `=p` when armed, MISSING
+  only on genuine failure/absent site). Ladders' BOARD_LOAD runs as root via sudo,
+  so the arm itself was always fine.
+  (3) VERIFIED: new check prints `=p` against the live .178 control file; bash -n
+  clean on all five active ladders (h10/h11/p13/b1/b2); zero stale `+p` greps
+  remain. dyndbg left ARMED on .178 this boot (harmless; resets on reboot; makes
+  any opportunistic roll on this boot measurable).
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain — LOAD lines now carry a TRUSTWORTHY dyndbg marker), decide
+Branch from P13 aut= counts; Branch B -> b1-ab then b2-ab same healthy boot; then
+H13 v3 session (fixed duration math). If still hostile: host-side queue EMPTY —
+purely board-gated on the .178 power cycle (ask #16). Idle-hold + watcher
+health-check each tick.

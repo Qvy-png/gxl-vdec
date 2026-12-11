@@ -59,7 +59,7 @@ echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
 # invisible unless dyndbg armed THIS boot (old controller did it via prep.sh; ladders bypass it).
 mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
 echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
-echo "LOAD: dyndbg $(grep -m1 'Buffer %u done' /sys/kernel/debug/dynamic_debug/control 2>/dev/null | grep -o '+p' || echo MISSING)"
+echo "LOAD: dyndbg $(grep -m1 'Buffer %u done' /sys/kernel/debug/dynamic_debug/control 2>/dev/null | grep -oE '=[[:alnum:]_]*p' || echo MISSING)"
 echo "LOAD: OK h8=$(cat /sys/module/meson_vdec/parameters/hevc_h8_hist) h7=$(cat /sys/module/meson_vdec/parameters/hevc_h7_nib4) vendor=$(cat /sys/module/meson_vdec/parameters/hevc_vendor_mc)"
 EOF
 

@@ -82,7 +82,7 @@ fi
 echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
 mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
 echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null
-echo "LOAD: dyndbg $(grep -m1 'Buffer %u done' /sys/kernel/debug/dynamic_debug/control 2>/dev/null | grep -o '+p' || echo MISSING)"
+echo "LOAD: dyndbg $(grep -m1 'Buffer %u done' /sys/kernel/debug/dynamic_debug/control 2>/dev/null | grep -oE '=[[:alnum:]_]*p' || echo MISSING)"
 echo "LOAD: OK reload=$RELOAD p13=$(cat /sys/module/meson_vdec/parameters/hevc_p13_search) h10=$(cat /sys/module/meson_vdec/parameters/hevc_h10_sticky) h11=$(cat /sys/module/meson_vdec/parameters/hevc_h11_skip) p4=$(cat /sys/module/meson_vdec/parameters/hevc_p4_starve) vendor=$(cat /sys/module/meson_vdec/parameters/hevc_vendor_mc)"
 dmesg -C
 timeout -s KILL 45 gst-launch-1.0 -q filesrc location=/tmp/hevc_orig.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false > /tmp/p13-gst.log 2>&1
