@@ -357,6 +357,24 @@ Sources of truth (offline, on fatbird):
       0xd58 = dead under R17 model (0 corpus hits, unreachable; blob_12/v0.4
       have ZERO MPSR writes) — vestigial self-park, CLOSED. No new board
       hypothesis (queue hygiene R5).
+- [x] **R21 — v0.4 delta surface exact analysis (DONE 2026-12-11 tick 25 →
+  docs/re-r21-v04delta.md)**: deepening (R19/R20-designated H3 first-suspects).
+  ISA gate re-passed ×3. **MAC/ACC delta = telemetry + latch reads, NOT a new
+  compute datapath**: v0.4 9 read sites (MAC_CTRL1×1+ACC0REG1×7+MAC_CTRL2×1 vs
+  ×1 both others), all genuine insertions (no masked counterparts); the ACC
+  "service" 0x878 is the SHARED park block (golden 0x882/blob_12 0x85f parallel,
+  ST 0xc380→WAIT→MAC_CTRL2→WAIT→MBOX1) with a 1-word ACC read prepended — ZERO
+  corpus hits in its window (never runs under our protocol); only functional
+  consumer = ACC[12:8]→bif gate @0x321, statically UNREACHABLE; done-path 0x94a
+  exports ACC0REG1→DMEM 0x13869 + **CPU_TRACE slot 1 0xce01 = true host witness
+  (R20's SCRATCH_1 claim CORRECTED — store @0x2cb writes live-in r8, parallel
+  blob_12 0x286)**. Preamble "parser-init" block 0x6f-0x8f = cc=2-gated parser
+  inspection SNAPSHOT (reads only SHIFT/CABAC/PARSER_INT_* + IQIT, MSP re-init;
+  zero host-visible writes ⇒ observation-only, not re-init). BONUS: wall-hot
+  vector +0x15 service v0.4 0x431 ≡ blob_12 0x3e1 at +0x50 (same DECODE_SIZE→
+  CPU_TRACE stamp + MEM shuttle), ONLY delta = gates redirect into ACC service.
+  H3 re-pointed: risk DOWNGRADED; park predictions §4 (0x43f-0x441 = same wall
+  relocated; 0x87a/0x87c = ACC path fired = real delta; 0x10ac/0x10d6 = dump).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -521,6 +539,16 @@ Sources of truth (offline, on fatbird):
   0x878) with no blob_12 counterpart; ACC1REG1/2 lane WRITES are shared ×3 (R19
   census missed them: byte-lane imm). Host witness on a v0.4 roll = SCRATCH_1
   (0xc304) carrying ACC-derived values; the MAC block itself is mcu-private.
+  R21 ADDENDUM (tick 25, docs/re-r21-v04delta.md) — RISK DOWNGRADED + PARK PREDICTIONS:
+  the ACC reads are telemetry/latch reads in cold regions (the 0x878 "service" is the
+  SHARED park block golden 0x882/blob_12 0x85f, 0/2249 corpus hits; the only
+  functional gate @0x321 is statically unreachable; SCRATCH_1 witness claim
+  CORRECTED — true ACC witness = CPU_TRACE slot 1 0xce01/0xce04). Wall-hot vector
+  +0x15 service maps blob_12 0x3e1→v0.4 0x431 (+0x50), its two mid-block gates now
+  redirect INTO the ACC service = the one live-path delta. PREDICT on the roll:
+  same-wall-relocated park = mpc 0x43f-0x441-class; ACC path fired (real delta) =
+  park 0x87a/0x87c; dump = 0x10ac/0x10d6 (R11/R18 unchanged). Preamble cc=2 block =
+  inspection-only (zero host-visible writes) — not a risk. H13 poll set += 0xce04.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -554,6 +582,9 @@ Sources of truth (offline, on fatbird):
   0xc200-0xc21c mcu-view = 0xce00-0xce1c host-view, 37/40/43 WR sites, ZERO fw reads
   (no read race) — ADD 0xce14 + 0xce16: per-picture MCPU_INTR_MSK breadcrumb written by
   the done-service right before the MINT_VEC_BASE re-arm ⇒ doubles as H14 re-arm witness.
+  R21 ADDENDUM (tick 25): on a v0.4 roll ADD 0xce04 (CPU_TRACE slot 1 word) — the
+  done-path exports ACC0REG1 byte-9 there (0xc201 B3 store @0x950); it is the true
+  ACC host witness (SCRATCH_1 is not — R21 §2).
   R16 CORRECTION (tick 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
   statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
   byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
@@ -617,6 +648,33 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 05:00 (tick 25) — R21 DEEPENING executed (checklist R0-R20 closed →
+  bounded deepening per loop rule; R19 §3/R20 §3-designated: v0.4 MAC/ACC delta +
+  parser-init preamble = H3 first-suspects, never exactly disassembled) →
+  docs/re-r21-v04delta.md + scripts/mc_r21_v04delta.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before decode. FINDINGS: (1) MAC/ACC block named
+  (amrisc 0xc180-0xc1c8, outside SCRATCH band, mcu-private) — v0.4 read census
+  9 sites vs ×1 both others, ALL genuine insertions (masked-counterpart search
+  negative). (2) VERDICT: telemetry + latch reads, NOT a new compute datapath —
+  the 0x878 ACC "service" is the SHARED park block (golden 0x882/blob_12 0x85f
+  byte-parallel: ST 0xc380→WAIT→MAC_CTRL2→WAIT→MBOX1) with a 1-word ACC read
+  prepended; ZERO hits in 2249-sample corpus at any service window ⇒ never runs
+  under our protocol; the only functional consumer (ACC[12:8] bif gate @0x321)
+  is statically unreachable under the R16/R17 model; boot/ack/done reads discard
+  or stage values. (3) R20 CORRECTION: SCRATCH_1 store @0x2cb writes live-in r8
+  (parallel blob_12 0x286) — true ACC host witness = CPU_TRACE slot 1 (0xce01
+  byte / 0xce04 word, done-path export @0x950) → H13 poll set += 0xce04.
+  (4) Preamble cc=2 @0x73 block 0x6f-0x8f = parser inspection SNAPSHOT (reads
+  SHIFT/CABAC/PARSER_INT_*/IQIT, MSP re-init, ST only mcu-private) — zero
+  host-visible writes ⇒ observation-only, H3 risk DOWNGRADED. (5) BONUS:
+  wall-hot vector +0x15 service byte-parallel blob_12 0x3e1 ≡ v0.4 0x431 (+0x50,
+  same DECODE_SIZE→CPU_TRACE stamp + MEM shuttle), ONLY delta = two gates
+  redirect into the ACC service ⇒ PARK PREDICTIONS for the roll: 0x43f-0x441 =
+  same wall relocated, 0x87a/0x87c = ACC path fired (real delta), 0x10ac/0x10d6
+  = dump (unchanged). Residue: cc per-value semantics, op0202 operand class,
+  ACC read-side-effects (latch-on-read?) — offline-open low-priority. No new
+  board hypothesis (queue hygiene R5; H3/H13 notes updated in place). No board
+  state touched.
 - 2026-12-11 04:13 (tick 24) — R20 RESIDUE SWEEP executed (checklist R0-R19
   closed → bounded deepening per loop rule; R19 §7 + R18 queued residues) →
   docs/re-r20-residues.md + scripts/mc_r20_residues.py. ISA gate re-passed
