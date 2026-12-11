@@ -3205,3 +3205,36 @@ a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 ses
 If still hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the
 watcher expires (~16:43) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 116 (2026-12-11 ~07:46-08:00): HOST-SIDE STEP — **H1/R0b-3 LADDER PRE-CODED**
+  (first real host-side item since the queue went .178-gated; RE-ROADMAP marks H1 TOP
+  PRIORITY with R0b-3 "READY NOW for hevc-work-loop" but NO script existed).
+  (.104 aml-1 UP boot 83a68444 up7h53 untouched; .136 aml-2 UP factory-only; .178
+  aml-4 STILL poisoned boot bcbff6f8 up 3h20 — ask #16 stands.)
+  scripts/r0b3-h1.sh (bash -n OK, bad-board gate rc=1 verified, poison gate LIVE-
+  VERIFIED — aborted on bcbff6f8 before staging anything): .178-only (ko shares the
+  amlogic,gxl-vdec DT binding — co-existence hazard with meson-vdec forbids any other
+  board); host gates ko md5 a31f64a9 + stream 320bacb1 + golden fw 3a18630b; board
+  runner = R0b-2 recipe (rmmod meson-vdec -> /tmp insmod meson-amvdec -> decode ->
+  teardown RESTORES meson_vdec + verifies — watcher chain depends on it); RESULT
+  verdict PASS>100/PARTIAL>0/ZERO/SKIP-ELEMENT; POLICY FLAG honored: clk_summary
+  vdec/hevc/vpu diff before/after insmod printed (666MHz vote surface).
+  TWO HIDDEN PREREQS FOUND+HANDLED THIS TICK (would have burned board time):
+  (1) gst v4l2codecs plugin registers v4l2sl* factories ONLY at plugin-init when a
+      /dev/media* exists (GST_DEBUG=5 on .178: "Found no media devices", 0 features —
+      element absent TODAY because meson-amvdec isn't loaded). Ladder preflights the
+      element POST-insmod and force-rebuilds the root gst registry if stale.
+  (2) board /lib/firmware/meson/vdec/gxl_hevc.bin is VENDOR blob_12 (7add9348 — our
+      own vendor_mc staging overwrote it); chewitt expects MAINLINE GOLDEN (3a18630b,
+      host ~/Code/meson-firmware). Served via firmware_class.path=/tmp/h1fw override,
+      /lib/firmware NEVER touched, path reset at teardown.
+  NOT chained into the watcher (H1 swaps the driver out from under the chain — must
+  run AFTER the h10->p13->h11 chain completes on a healthy boot, or standalone if
+  the chain is already done).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session;
+THEN r0b3-h1.sh 178 (H1 probe) on the same healthy boot once meson-vdec chain work is
+done. If still hostile: idle-hold + watcher health-check (host-side queue EMPTY again
+unless RE posts a new handoff). If the watcher expires (~16:43) without a cycle,
+re-arm it (background+persist discipline, tick-97 lesson).
