@@ -27,7 +27,7 @@
 set -u
 BOARD_ID=${2:-178}
 DIR=/home/qvy/hevc-unattended
-KO=$DIR/ko/p13-4db03da33e51ba47e1c5a6490360c89d-meson-vdec.ko
+KO=$DIR/ko/p13b-cad05477b3de048350530285d95c8519-meson-vdec.ko
 KEYOPT=""
 SUDO="echo q | sudo -S -p ''"
 

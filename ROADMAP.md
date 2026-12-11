@@ -453,6 +453,20 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             (arms 1/3/0, rolls-per-boot h10 model, aut/fb/ffarm/dis counters +
             self-checks) CHAINED after h10-ab in h11-ab.sh watcher path.
             Board run gated on .178 power cycle (behind H11/H10 in queue).
+      - [x] P13 STATIC REVIEW ROUND 1 (tick 86): gates A/B-safe (all 3 sites
+            `hevc_vendor_mc &&` gated, p13=0 reduces exactly to validated
+            path); vendor cross-check CONFIRMED 0xc init (vh265.c:7182, default
+            error_handle_policy) + 0xff run()-arm (:9555) + 0x2 disarm (:7741);
+            DEFECT FOUND+FIXED — disarm condition nal<=9 missed the IRAP set
+            (16..21): stream's first slice is IDR(19), so v1 would delay the
+            disarm a full picture vs vendor (have_valid_start_slice branch
+            7700 covers IDR/CRA/BLA). NOTED: vendor runs parser_sei_enable=7
+            on GXTVBB+ (real values 0xc|7<<17 / 0x2|7<<17); our bare writes
+            keep the current SEI-off state = clean single-variable A/B vs our
+            baseline (mainline 0x4 also bare) — SEI bits documented as
+            orthogonal follow-up arm if P13 shows effect. RE-PINNED: ko
+            p13b-cad05477 (BTF-stripped, vermagic OK, p13 param intact), both
+            ladder copies updated (md5 8186eec8), provenance chain re-verified.
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2269,3 +2283,43 @@ NEXT TICK: if .178 power-cycled -> harvest h11-ab178.log + h10-ab178.log +
 p13-ab178.log (watcher auto-chain), then H13 v3 session manual on same boot.
 If still hostile: host-side only — P13 static review round 1 (gate correctness +
 A/B-safety + provenance, per t36/t39/t53/t57/t77/t82 protocol).
+
+- TICK 86 (2026-12-11 ~01:50-02:20): HOST-SIDE TICK — **P13 STATIC REVIEW ROUND 1 —
+  DEFECT FOUND+FIXED, ko RE-PINNED p13b-cad05477.** (.178 STILL hostile UART boot
+  a688df68, uptime 3h07 at check; POWER CYCLE OWED, 13th ask; watcher pid 1383896
+  healthy 2h22/10h, gate holding, h11-ab178.log unchanged since 22:52, no
+  .watch-fired. .104 aml-1 UP boot 83a68444 untouched; .136 aml-2 UP factory-only.)
+  (1) GATE CORRECTNESS: all 3 P13 sites gated `hevc_vendor_mc && (hevc_p13_search &
+      bit)` — at p13=0 they reduce EXACTLY to the validated p4off path (preroll
+      5-kick, CTL=0x4, no disarm write). p13_disarmed lives in the kzalloc'd
+      per-session hevc struct -> fresh 0 every session, once-per-session holds.
+  (2) VENDOR CROSS-CHECK (vh265.c re-read): 0xc init CONFIRMED at :7182 under
+      default error_handle_policy (bit0=0 auto, bit2=0 no-manual); 0xff session-arm
+      CONFIRMED at run():9555 right after vdec_enable_input; 0x2 disarm CONFIRMED
+      at :7741 gated on have_vps&&have_sps&&have_pps&&have_valid_start_slice&&
+      !error_flag. Header comment :379 states the semantic: "change to auto search
+      after get IDR".
+  (3) DEFECT (fixed): our disarm condition was `m_nalUnitType <= 9` — that set
+      EXCLUDES IRAP slices (BLA 16-18, IDR 19/20, CRA 21), which are exactly the
+      types the vendor's have_valid_start_slice branch (:7700) keys on. Our stream's
+      FIRST slice is IDR(19) -> v1 would fire the disarm one picture late (first
+      TRAIL), or never if policy-3 keeps skipping non-IRAP AUs — a false-negative
+      that could have killed P13 on the board. Fixed to `<=9 || [16..21]`, comment
+      cites the vendor branch. Rebuilt (BUILD-RC=0), BTF-stripped, pinned
+      p13b-cad05477b3de048350530285d95c8519 (+sidecar), vermagic OK, p13 param +
+      disarm string present in binary. Both p13-ab.sh copies (repo scripts/ +
+      live ~/hevc-unattended/) repointed, md5-identical (8186eec8), bash -n clean.
+  (4) SEI-BITS NOTE (documented, NOT changed): vendor sets parser_sei_enable=7 on
+      GXTVBB+ (probe init :9631) so its REAL writes are 0xc|(7<<17) and
+      0x2|(7<<17). Our bare 0xc/0x2 keep SEI parsing off — same as the current
+      bare-0x4 baseline, so the A/B stays single-variable (policy bits only).
+      If P13 arms show an effect, CTL|(7<<17) is the orthogonal follow-up arm.
+  (5) LADDER AUDIT: insmod config = validated p4off known-best + h11=0 h10=0 FIXED
+      + p13=$arm (one variable); counters grep exact ko strings ('ff-arm',
+      'hevc-p13: skip engine disarmed', 'P8a AUTONOMOUS/FALLBACK'); md5 gates both
+      artifacts (awk '{print $1}' format); board allowlist 104/178; WD gate;
+      rolls-per-boot model. PROVENANCE: git HEAD == worktree == repo codec_hevc.c
+      (bece9906 pre-fix), old pinned ko md5 == its sidecar (4db03da3).
+NEXT TICK: .178 normal boot -> watcher auto-runs H11 -> H10 -> P13(v2 ko) on one
+boot; harvest h11-ab178.log + h10-ab178.log + p13-ab178.log, then H13 v3 session
+manual. If still hostile: host-side only (RE-queue items belong to hevc-re-loop).

@@ -4013,10 +4013,15 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 	/* P13b: the vendor disarms the NAL skip engine (NAL_SEARCH_CTL=0x2,
 	 * vh265.c:7741) once vps+sps+pps+valid start slice are seen — i.e.
 	 * at the first accepted slice-type parse-done. Do the same, once
-	 * per session. NAL types 0..9 are coded slices.
+	 * per session. Coded-slice NAL types: 0..9 (trailing/RASL) AND
+	 * 16..21 (BLA/IDR/CRA IRAP set — the vendor's have_valid_start_slice
+	 * branch vh265.c:7700); the stream's FIRST slice is an IDR (19), so
+	 * omitting IRAP would delay the disarm a whole picture.
 	 */
 	if (hevc_vendor_mc && (hevc_p13_search & 2) && !hevc->p13_disarmed &&
-	    hevc->rpm_param.p.m_nalUnitType <= 9) {
+	    (hevc->rpm_param.p.m_nalUnitType <= 9 ||
+	     (hevc->rpm_param.p.m_nalUnitType >= 16 &&
+	      hevc->rpm_param.p.m_nalUnitType <= 21))) {
 		hevc->p13_disarmed = 1;
 		amvdec_write_dos(core, NAL_SEARCH_CTL, 0x2);
 		dev_info(core->dev,
