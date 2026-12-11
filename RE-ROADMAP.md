@@ -489,10 +489,49 @@ Sources of truth (offline, on fatbird):
       ST-variant microarch (RTL), 0xc1cc/0xc3c8 consumers, C-core identity, op1a/1c/1d/1e
       read variants, op12@0x71 r21 direction. No new board hypothesis (R5 hygiene); no
       board state touched.
+- [x] **R27 — C-core identity dossier (DONE 2026-12-11 tick 31 → docs/re-r27-ccore.md)**:
+      deepening (R26 §6 designated residue "C-core identity open"). ISA gate
+      re-passed ×3. C block = FULL AMRISC debug-unit twin context (CSP/CPSR/
+      CINT_VEC_BASE/CCPU_INTR_GRP/MSK/REQ/CPC_P/D/E/W/CINDEX0-7/CMIN/CMAX/
+      CBREAK0-3/CDB/CSFTINT, host 0xcc80-0xccfc, named in vendor amrisc_regs.h
+      + hevc_regs.h; same twin exists for vdec_1 ⇒ per-VDEC-block IP feature).
+      Vendor host usage = HALT-ONLY: decoder_common.ko 3 sites (amhevc_stop
+      @0xaf94, loadmc @0xb36c, vdec_release @0x5600) all write CPSR=0 beside
+      MPSR=0; chewitt copies it; NO code path anywhere sets CPSR≠0. Mcu fw
+      traffic heavy but symmetric (415/415/428 sites ×3, reads dominate:
+      CINDEX5/6 ×23, CPC_*, CCPU_INTR_*, CBREAK/CDB/CSFTINT; writes:
+      CINT_VEC_BASE 8W+13B, CMIN/CMAX, CSP, CBREAK_CTRL). VERDICT: **no live
+      second core** — the config-looking writes are status exports (CSP ←
+      CABAC_LEFT_INFO 0xc478, MSP ← DECODE_SIZE, CINT_VEC_BASE ← MPC_W/CINDEX —
+      a running core would crash on per-dispatch SP overwrite; same class as
+      proven CPU_TRACE telemetry); fw never writes CPSR ⇒ mcu doesn't boot it
+      either. Parser core ≠ C core (16-bit cmd16 microprogram vs AMRISC 28-bit)
+      ⇒ CPC_P-as-parser-PC hope NOT supported; pcst stays the parser's only
+      window. DUAL-WINDOW CONFIRMED: v0.4 vector fit (R25) proves imm 0x000-0x214
+      = mcu-view debug block (host −0xc00), NOT LMEM — R18's "LMEM[0x60]" label
+      superseded; all prior M-block/CPU_TRACE readings stand. Residual
+      RO-mirror-vs-latch + CINDEX liveness ambiguity ⇒ **H17 queued** (one cheap
+      in-session readback settles both). H3 note: v0.4 +3 CBREAK_CTRL writes =
+      staging class, no new risk. Residues: op2a ST CPC_W live-in feeder,
+      vector-entry C-bit tests semantics (both H17-discriminated).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
 ## HYPOTHESIS QUEUE
+- H17 (from R27, read-only tracer, cheap — extends the armed h13-session v2 poller):
+  the mcu stages status values into the C debug context (host 0xcc80-0xccfc) every
+  dispatch cycle (CSP ← CABAC_LEFT_INFO 0xc478, MSP ← DECODE_SIZE, CINT_VEC_BASE ←
+  MPC_W/CINDEX6, CCPU_INTR_GRP ← CINDEX5) — testable sentence: if those debug-band
+  registers are writable latches (not RO mirrors), an in-session poller on .178
+  reading 0xcc80/0xcc84/0xcc88/0xcc8c/0xcc90/0xcc94/0xcc98/0xcc9c/0xccb8/0xccbc at
+  ≤5 ms during a p9-class park captures CSP tracking the live CABAC_LEFT_INFO and
+  CINT_VEC_BASE nonzero (= staged MPC_W/CINDEX value), proving the export-latch
+  model and adding a free per-LCU CABAC-context witness to the tracer set; if all
+  read 0/reset-static, the writes are ignored RO mirrors ⇒ C band is vestigial on
+  GXL, drop it from all future expectations (and R27 §5 verdict stands either way —
+  no live second core is the default). Observable: per-address value histogram +
+  change-count in the h13 RESULT line. Safety: same block as the proven-safe 0xcc18
+  mpc read; strictly in-session per the H13 idle-read hang rule. Board: .178.
 - H12 (from R8, TOP PRIORITY after the P4-fixed rebuild): the wall is parser-core-side
   (mcu provably parked at a WAIT, pcst frozen mid last-command despite lvl=2.16MB), and
   P10 (codec_hevc_p10_recover — vendor hevc_recover port with SW_RESET3 pulse + parser
@@ -808,6 +847,32 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 08:40 (tick 31) — R27 DEEPENING executed (checklist R0-R26 closed →
+  bounded deepening per loop rule; R26 §6 designated residue: C-core identity) →
+  docs/re-r27-ccore.md + scripts/mc_r27_ccore.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before census. C block = full AMRISC debug-unit
+  TWIN context (CSP/CPSR/CINT_VEC_BASE/CCPU_INTR_GRP/MSK/REQ/CPC_P/D/E/W/CINDEX0-7/
+  CMIN/CMAX/CBREAK0-3/CDB/CSFTINT = host 0xcc80-0xccfc; named in vendor
+  amrisc_regs.h beside the M set; vdec_1 has the same twin ⇒ per-block IP feature,
+  not HEVC-specific). HOST SIDE: decoder_common.ko is the only vendor user — 3
+  sites (amhevc_stop @0xaf94, loadmc @0xb36c, vdec_release @0x5600) all write
+  CPSR=0 paired with MPSR=0 (and poll IMEM_DMA_CTRL bit15 — re-confirms R24);
+  chewitt copies the discipline and starts ONLY MPSR=1; NOTHING anywhere sets
+  CPSR≠0. FW SIDE: 415/415/428 C-band sites ×3 images (reads dominate — CINDEX5/6
+  ×23, CPC_*, CCPU_INTR_*, CBREAK/CDB/CSFTINT; writes CINT_VEC_BASE 8W+13B-lane,
+  CMIN/CMAX, CSP, CBREAK_CTRL). VERDICT: no live second core — the two
+  config-looking writes are status exports (CSP ← CABAC_LEFT_INFO 0xc478,
+  MSP ← DECODE_SIZE; a running core would crash on per-dispatch SP overwrite;
+  same class as proven CPU_TRACE telemetry), and the fw never writes CPSR.
+  Parser core ≠ C core (cmd16 16-bit microprogram vs AMRISC 28-bit) ⇒ the
+  "CPC_P = parser PC" hope is NOT supported statically; pcst stays the parser's
+  only window. BONUS: DUAL-WINDOW CONFIRMED — v0.4 vector fit (R25) proves imm
+  0x000-0x214 = mcu-view debug block (host −0xc00), NOT LMEM ⇒ R18's "LMEM[0x60]"
+  label superseded, all prior M-block/CPU_TRACE/H13 readings stand unchanged;
+  R26 residue CLOSED. Residual RO-mirror-vs-latch + CINDEX-liveness ambiguity is
+  runtime-only ⇒ H17 NEW (.178 in-session read-only C-band poller extension,
+  same safety class as the 0xcc18 mpc read). H3 note: v0.4 +3 CBREAK_CTRL writes
+  = staging class, no new risk. No board state touched.
 - 2026-12-11 08:07 (tick 30) — R26 DEEPENING executed (checklist R0-R25 closed →
   bounded deepening per loop rule; R25 §6 residue bundle: op10-0x16 lane-op family) →
   docs/re-r26-laneops.md + scripts/mc_r26_laneops.py. ISA gate re-passed
