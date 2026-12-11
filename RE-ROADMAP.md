@@ -674,6 +674,31 @@ Sources of truth (offline, on fatbird):
       program re-send is COMPLEMENTARY to the mcu's MANUAL_CMD re-serve. Residues:
       cmd_status code semantics, ctx0-token purpose, cmd_mem cell 64 identity.
       No new board hypothesis (R5 hygiene); no board state touched.
+- [x] **R34 — MANUAL_CMD consumer audit + cmd_status/parser_function vocabulary (DONE
+  2026-12-11 tick 38 → docs/re-r34-cmdstatus.md)**: deepening (R33 §8 residue). ISA gate
+  re-passed ×3 (harness bug caught in-tick: gate tested bits 27:24 not 31:28 AND annotate
+  compared op==30 decimal vs 0x30 — first pass mislabeled every op30 CONDITIONAL branch as
+  unconditional; corrected before analysis). CORRECTIONS to R33 §2: the injection arms
+  end in **op30 BRcc gated by TSTW CABAC_LEFT_INFO 0xc478 bit0** (byte-parallel ×3), and
+  the MANUAL_CMD readback VALUE is DISCARDED at both targets (arm2 LDs SAO_INT_STATUS
+  into r9, arm1 LI 0x240) ⇒ side-effecting drain, not a tested value ⇒ H15 "0xc4ac ==
+  0xa41f = injection pending" reworded. arm1 taken target 0x409 = R33 §3 shuttle
+  RECLASSIFIED: cmd_mem_WR[64]→context_mem[0] one-word COPY (LD/ST MEM_RW_DATA pair),
+  + SLICE_INFO LD→ST self-poke; not-taken arm1 = CABAC_CONTROL RMW → CMD_FETCH strobe
+  block (0x2df-0x2e7: LCU_START staged, LI 0x8000 strobe — R32 re-confirmed in place) →
+  VLD window 0x6f5. WALL STORY SHARPENED: last mcu act before park = inject manual CABAC
+  bin-decode 0xa41f + drain + stage SAO_INT_STATUS→DMEM 0xff01 + WAIT ⇒ freeze = a
+  manual context-bin decode the parser accepted but never finished (601-sample class).
+  VOCABULARY VERDICT: cmd_status/parser_function have ZERO consumers anywhere (mcu,
+  vendor host named+numeric, chewitt) ⇒ pure RTL debug window; correlation table
+  published (wall fn31/st0, idx26 fn0/st19 @STREAM_RD-ack, idx1 fn1/st22 healthy,
+  END fn0/st0); fn=31==decodeBin bit-position coincidence flagged (idx26 breaks
+  arg==fn ⇒ suggestive only). H15 amended in place: read-map decode + ARBITER-1
+  0xc4ac[20:16]==pcst[4:0] + ARBITER-2 decodeBin[31]/ready[21] + READ 0xc478 gate value.
+  Corpus: 688 samples, no new pcst values (richer vocabulary needs h13poll v8 field logs —
+  board loop). Residues: fn enumeration, op30 polarity at arm2, SLICE_INFO poke
+  side-effect, r30 provenance @0x2df. No new board hypothesis (R5 hygiene); no board
+  state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -1038,7 +1063,18 @@ Sources of truth (offline, on fatbird):
   0xc458** read = wall POSITION (end_of_picture[31], uiLin[23:12], uiCol[11:0]) —
   compare vs LCU_START 0xc490 last-commanded; += **QUANT_READ 0xc498 marker-bit
   arbiter** (bits 7/15/23 == 1 ⇒ TXHD RO-output map transfers to GXL and the mcu's
-  lane writes are no-ops; == 0 ⇒ R32 command-port wins, field map drifts on GXL).
+  lane writes are no-ops; == 0 ⇒ R32 command-port wins, field map drifts on GXL.
+  R34 AMENDMENT (tick 38, docs/re-r34-cmdstatus.md §2/§5): the mcu's MANUAL_CMD readback
+  is a SIDE-EFFECT DRAIN (value discarded at both arms — R33 §2 "injection pending"
+  framing reworded); decode the park readback per the READ map, expect
+  parser_command[27:22]==0x29 at the wall. **ARBITER-1**: cmd_status[20:16] == pcst[4:0]
+  (both expected 0 at wall) ⇒ same status register exposed on both ports; mismatch ⇒
+  pcst decode stays empirical-only. **ARBITER-2**: decodeBin bit[31] SET +
+  cabac_context_ready bit[21] CLEAR at park ⇒ CABAC-context starvation CONFIRMED
+  (supports fn=31=decodeBin, R34 §4); ready SET + still parked ⇒ completion lost
+  upstream (H9 class). **+= READ CABAC_LEFT_INFO 0xc478 full word** — bit0 provably
+  gates the mcu's inject/shuttle branch (op30 after the drain, byte-parallel ×3);
+  its park value = the exact gate input the mcu saw.
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
   field-convention artifact, RETRACTED: the guard tests HEVC_SHIFT_COMMAND word
@@ -1088,6 +1124,32 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 12:25 (tick 38) — R34 DEEPENING executed (checklist R0-R33 closed →
+  bounded deepening per loop rule; R33 §8 residue: cmd_status/parser_function
+  vocabulary) → docs/re-r34-cmdstatus.md + scripts/mc_r34_cmdstatus.py. ISA gate
+  re-passed ×3 (bits 31:28==0 on raw words) after fixing two in-tick harness bugs
+  (gate masked wrong nibble; annotate compared op==30 decimal ⇒ all op30 conditionals
+  first printed as unconditional — corrected BEFORE analysis). VERDICTS: (1) R33 §2
+  CORRECTED — injection arms end in op30 BRcc gated by TSTW CABAC_LEFT_INFO 0xc478
+  bit0 (byte-parallel ×3: golden 0x2a4-, blob_12 0x297-, v0.4 0x2dc-); MANUAL_CMD
+  readback VALUE discarded at both targets ⇒ side-effect drain ⇒ H15 "0xc4ac==0xa41f
+  pending" reworded. (2) arm1 taken target = MEM shuttle RECLASSIFIED as
+  cmd_mem_WR[64]→context_mem[0] one-word COPY + SLICE_INFO LD→ST self-poke; not-taken
+  arm1 = CABAC_CONTROL RMW → CMD_FETCH strobe block (LCU_START staged + LI 0x8000 at
+  blob_12 0x2e3-5, R32 re-confirmed) → VLD window 0x6f5. (3) WALL STORY SHARPENED:
+  last mcu act before park = inject manual CABAC bin-decode 0xa41f + drain + stage
+  SAO_INT_STATUS→DMEM 0xff01 + WAIT ⇒ the a41f03e0 class = manual context-bin decode
+  accepted-but-never-finished (601/688 corpus samples; rd/lvl frozen per stall).
+  (4) VOCABULARY: cmd_status/parser_function have ZERO consumers anywhere (mcu census,
+  vendor host named+numeric search, chewitt) ⇒ pure RTL debug window; correlation
+  table published (wall fn31/st0; idx26 fn0/st19 @STREAM_RD-ack+0x716; idx1 fn1/st22
+  healthy intr=100; END fn0/st0 @0x1dc); fn=31==decodeBin bit-position coincidence
+  flagged suggestive-only (idx26 breaks arg==fn). H15 amended in place: read-map
+  decode + ARBITER-1 (0xc4ac[20:16]==pcst[4:0]) + ARBITER-2 (decodeBin[31]/ready[21])
+  + READ 0xc478 gate value. Corpus join found NO new pcst values (4 distinct, same as
+  R33) — richer vocabulary awaits h13poll v8 field logs on the board side. Residues:
+  fn enumeration, arm2 op30 polarity, SLICE_INFO poke side-effect, r30 provenance
+  @0x2df. No new board hypothesis (R5 hygiene); no board state touched.
 - 2026-12-11 11:55 (tick 37) — R33 DEEPENING executed (checklist R0-R32 closed →
   bounded deepening per loop rule; target = the unmined TXHD HEVC_PARSER block
   0x3110-0x313f, the parser IP's own field map) → docs/re-r33-parserfields.md +
