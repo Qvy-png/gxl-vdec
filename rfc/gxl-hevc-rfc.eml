@@ -3,17 +3,18 @@ To: Neil Armstrong <neil.armstrong@linaro.org>
 Cc: Maxime Jourdan <mjourdan@baylibre.com>,
     linux-media@vger.kernel.org, linux-amlogic@lists.infradead.org
 Subject: [RFC] meson-vdec: GXL HEVC/AMRISC findings - mbox0 parse-done delivery, INTR_REQ level acks, parser-core freeze
-Date: Fri, 11 Dec 2026 02:15:00 +0100
+Date: Fri, 11 Dec 2026 13:10:00 +0100
 
 Hi Neil, Maxime,
 
 I've been bringing up HEVC decode with the staging meson-vdec driver on a
 S905W board (GXLX2, 1 GB RAM, Armbian, 7.2-edge). H.264 works fine; HEVC
-so far decodes in bursts (best 43/150 frames at ~7.7 fps sustained with
-the vendor HEVC microcode, 39/150 with the mainline mc path). Along the
-way I decoded the AMRISC ISA of gxl_hevc.bin and found four protocol
-issues; one is fixed with a small patch (attached), the others are the
-open questions below.
+so far decodes in bursts (best 70/150 frames sustained with the vendor
+HEVC microcode on one board, 31-32 on a second board with the identical
+driver and stream - see finding 5; 39/150 with the mainline mc path).
+Along the way I decoded the AMRISC ISA of gxl_hevc.bin and found five
+protocol issues; one is fixed with a small patch (attached), the others
+are the open questions below.
 
 1) Parse-done events during stall recovery are delivered on MBOX0 only.
 
@@ -175,6 +176,42 @@ could not evaluate: the continuous PARSER_CONTROL arm in
 vh265_prot_init (I omitted it because it stalls the esparser write
 pointer in the mainline fetch model), or a PARSER_INT_CONTROL /
 watermark bit that arms the search engine to run past the current AU.
+
+5) CORRECTION to the stall picture: "mpc inside the VLD shift-refill
+   window" is NOT a stall signature - the uCode transits that window
+   during normal bit consumption, and a host escalation keyed on it
+   corrupts healthy sessions.
+
+Finding 3's ISA scan identified the mpc window 0x6e8..0x701 as the VLD
+shift-refill loop. An early version of the parse-silence watchdog from
+finding 2 used "timeout fired while mpc is inside that window" as a
+bit-starvation discriminator and re-applied the vendor starve recipe
+(DECODE_SIZE top-up + DEC_STATUS=0x5 + MAIN_REQ) on that basis. A
+same-boot A/B bisect (each escalation path toggled independently via
+module parameters, identical ko and stream) showed the escalation
+itself was the worst failure mode: the 100 ms grace is shorter than
+the ~130 ms/frame cadence, so a timeout frequently lands on a normal
+transit of the window; the resulting spurious decode command hijacks
+the pending state mid-parse and the session storms - hundreds of
+hollow DEC_STATUS=0x5 answers, zero output buffers, empty DPB.
+
+Disabling the window-keyed escalation raised the sustained best from
+43 to 70/150 frames on one S905W board (sustained across boots) while
+a second board with the identical driver, microcode and stream holds
+31-32 - a systematic board-level spread under identical software that
+I have not yet explained (silicon vs boot-lottery; the wall position
+itself has always varied 30..43 with boot luck on every board). The
+parse-silence watchdog remains useful as a logger and its plain
+doorbell re-kick rescues the st=05/intr=0x500 class exactly once per
+freeze; it does nothing for the a41f03e0 wall.
+
+Question sharpened from finding 3: since rd-frozen + sbc == rd -
+buf_start at every freeze sample (finding 3 exclusions), the host-
+visible counters are fully consistent at the stall - is there any
+documented way to tell "parser read side stalled mid-command" from
+"mid-normal-consumption sample" other than timing rd over an
+interval? If the shift engine has a stall or watermark status bit
+anywhere (VPU_ or HHI_ space), that would be the missing probe.
 
 Happy to test patches or provide the full trace corpus (I also have the
 uCode disassembly for the 0x700 wait loop and the halt self-loop at

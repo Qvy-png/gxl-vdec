@@ -573,7 +573,15 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       deb layout /boot/dtb-<flavor>/ stands, it just doesn't apply to this board.)
 - [x] **R — RFC currency**: keep rfc/gxl-hevc-rfc.eml + rfc/0001-*.patch updated with any
       new protocol findings. SENDING is the user's decision — never send.
-      UPDATED 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
+      UPDATED 2026-12-11 tick 143: intro best-count 43->70/150 (+ second-board
+      31-32 spread noted); NEW finding (5) — the mpc [0x6e8,0x701] window is a
+      TRANSIT during normal bit consumption, not a stall signature: the
+      window-keyed STARVE escalation (tick-27 P4 recipe) fires false mid-parse on
+      the 100 ms grace < 130 ms/frame cadence, hijacks pending state => storm
+      (hollow st=05 x~200, outputs=0, dpb=0) — tick-70 bisect verdict + tick-71/72
+      fix (escalation off => 43->70 band); sharpened question: any documented
+      stall/watermark status bit for the parser shift engine beyond rd-over-time
+      sampling? Date refreshed. (prior: 2026-12-10 tick 51: finding (3) extended with the tick-46 MCU firmware
       ISA-scan evidence (CMD_STATUS never touched by mc = host-side mirror;
       DECODE_SIZE never read, WAIT_FLAG never written; CMD_FETCH = mc's ONLY
       parser-command poll, 2 sites; STARVE mpc window [0x6e8,0x701] = VLD
@@ -4096,6 +4104,36 @@ discriminator); do NOT retry filesink/dump pipelines on .104. If the watcher exp
   healthy single instance (4h15 into 12 h ceiling ~20:39), armed-unfired, chain logs
   absent.)
   No board touched beyond read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v9); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (md5 aebb2332). If still hostile:
+idle-hold + watcher health-check + check whether RE loop landed R35 (-> h13poll v10
+fold-in if it carries a new discriminator); do NOT retry filesink/dump pipelines on
+.104. If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).
+
+- TICK 143 (2026-12-11 ~13:03-13:15): HOST-SIDE STEP — **RFC UPDATED (item R, first
+  refresh since tick 87): finding (5) folded in + intro record corrected**. (.104 aml-1
+  UP boot 68f1ba73 soak-lab CLEAN (hevc-wd active, up 2h29 = same boot since tick-130
+  watchdog reboot, no surprise); .136 aml-2 factory-only boot ef76ef34 untouched;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 confirmed via boot_id + fake-RPM line in
+  dmesg, up 8h37 at check, NO user cycle; POWER CYCLE OWED, ask #38, normal unplug
+  suffices. Watcher pid 2546615 healthy single instance (4h24 into 12 h ceiling ~20:39),
+  armed-unfired, no .watch-fired, chain logs absent. RE loop HEAD still abb0d24 (R34);
+  scripts/mc_r35_irqmap.py untracked = R35 IN PROGRESS (shared-repo discipline:
+  untouched), fold-in candidate next tick if it lands.)
+  RFC CHANGES: (1) intro best 43->70/150 + second-board 31-32 spread noted;
+  (2) NEW finding (5) — mpc [0x6e8,0x701] window is a TRANSIT during normal bit
+  consumption, NOT a stall signature: the window-keyed STARVE escalation (tick-27 P4
+  recipe) false-fires when the 100 ms pswd grace lands on a transit (< 130 ms/frame
+  cadence), hijacks pending mid-parse => storm class (hollow st=05 x~200, outputs=0,
+  dpb=0) — tick-70 same-boot bisect verdict, tick-71/72 fix validated 43->70 band;
+  sharpened question for maintainers: documented parser-shift-engine stall/watermark
+  status bit beyond rd-over-time sampling? (3) Date refreshed. Maintainer-language
+  throughout (no internal jargon/hashes). 0001 patch untouched (still the only
+  validated change; parked-ack 0002 still draft pending user send decision).
 NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
 h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
 a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
