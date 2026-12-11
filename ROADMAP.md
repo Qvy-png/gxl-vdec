@@ -3389,3 +3389,35 @@ THEN r0b3-h1.sh 178 (H1 probe, review-cleared) on the same healthy boot. If stil
 hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
 expires (~20:39) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 123 (2026-12-11 ~09:04-09:08): PRE-BOARD INTEGRITY PASS (host-side, replaces
+  pure idle-hold — verifies the auto-chain will fire clean when .178 returns).
+  (.104 aml-1 UP boot 83a68444 up8h58 soak-lab clean; .136 aml-2 UP factory-only
+  ~11h20 untouched; .178 aml-4 STILL poisoned — boot bcbff6f8 up 4h38 at check =
+  same tick-96 AO-toggle boot, NO user cycle yet; POWER CYCLE OWED, ask #18,
+  normal unplug suffices.) VERIFIED: (1) watcher pid 2546615 healthy single
+  instance (ceiling ~20:39), hostname+BADBOOT gates intact, fires h11-ab.sh which
+  pre-chains h10-ab -> p13-ab (tick-88 order) — full queue h10->p13->h11 auto-runs
+  on return. (2) ALL 7 key pinned kos md5-match their sidecars: p4off-5663e867,
+  h10-145a77f2, h11-f473d04b, p13b-cad05477, b1-f9874fad, b2-37fb7c62,
+  a12-c8bf5704. (3) Ladder deployed-copies == repo copies md5 for h10/p13/h11/b1/
+  b2/a12; FOUND+FIXED: r0b3-h1.sh was repo-only — deployed to ~/hevc-unattended/
+  (md5 7afbcf8f both sides now). (4) H1 probe artifacts all gate-OK: ko
+  artifacts/meson-amvdec.ko == a31f64a9, stream hevc_1080p30.h265 == 320bacb1,
+  golden fw ~/Code/meson-firmware gxl_hevc.bin == 3a18630b. Board-side md5 gates
+  reference these exact values — zero drift. RE-HANDOFF RE-CHECK: RE loop landed
+  tick 31 (R27 C-core identity dossier, docs/re-r27-ccore.md — Fatbird-only,
+  'no evidence of a live second CPU in the vendor decode pipeline', no new board
+  hypothesis); hypothesis queue H12 (top) + H11 + H10 + H5 + H1/H2/H3 ALL
+  .178-board-gated — host-side queue EMPTY again after this integrity pass.
+  Forgejo hygiene: HEAD 03343c7 == forgejo/master at check; worktree carries RE
+  loop WIP (M RE-ROADMAP.md, ?? mc_r27_ccore.py/re-r27-ccore.md) — shared-repo
+  discipline: untouched by this loop.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session;
+THEN r0b3-h1.sh 178 (H1 probe, review-cleared + artifacts re-verified tick 123) on
+the same healthy boot. If still hostile: idle-hold + watcher health-check (host-side
+queue EMPTY, integrity pass done — nothing left to pre-verify). If the watcher
+expires (~20:39) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).
