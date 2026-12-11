@@ -593,6 +593,17 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       tick-26-corrected level-persistence wording, checkpatch clean except
       missing SoB (user's call)).
       (prior: 2026-12-09 tick 9 — finding (2) first added; best count 39→43.)
+- [ ] **PX — Pixel-correctness validation (NEVER DONE in this project — all records are
+      buffer counts only)**: PSNR the HW-decoded frames vs SW reference on the SAME stream
+      (skill §4). Recipe (tick-130 hardened): truncated input (`head -c 250000 stream >
+      /tmp/first.h265` ≈ 12 frames) + filesink to tmpfs, depth-check last nonzero luma row
+      == 1080 BEFORE PSNR, SW ref decode on fatbird (ffmpeg 9.0.1 at ~/.hermes/tools/),
+      scp HW dump back, `ffmpeg -f rawvideo -s 1920x1080 -pix_fmt nv12 -i hw -i sw
+      -lavfi psnr`. BOARD: .178 ONLY (aml-4) after the return chain — .104 is OFF-LIMITS
+      for this until the tick-130 hang is explained (see worklog; production panel, no
+      serial tap). Runs on the same healthy boot as the branch ladders; if .178 yields
+      >35 dB average => banked 70/150 record is pixel-real; low PSNR with correct depth
+      => decode-quality bug, new work item.
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
 ## Hard safety rules (violating any = board brick / user anger)
@@ -3652,3 +3663,43 @@ THEN p10-ab.sh 2 178 (H12). If still hostile: idle-hold + watcher health-check
 (host-side queue EMPTY). If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson). Forwarder is LIVE again — journal
 lines now reach the user in near-real-time.
+
+- TICK 130 (2026-12-11 ~10:26-10:45): **INCIDENT TICK — .104 HARD HANG + watchdog recovery
+  (cause UNPROVEN), pixel-validation gap found + moved to .178 as PX.** (.104 aml-1 was UP
+  boot 83a68444 up10h20 soak-lab CLEAN; .136 aml-2 UP factory-only untouched; .178 aml-4
+  STILL poisoned — boot bcbff6f8 up 6h00 at check, NO user cycle yet; POWER CYCLE OWED,
+  ask #25, normal unplug suffices. Watcher pid 2546615 healthy ~1h58/12h ceiling ~20:39,
+  armed-unfired. RE loop still tick 33 (R29); mc_r30*/r30b* untracked = R30 in progress
+  (untouched); hypothesis queue unchanged, all .178-gated.)
+  STEP TAKEN (host queue empty -> first-ever PIXEL-CORRECTNESS check of the banked records
+  on .104 with the known-best build — grep proves PSNR/pixel validation NEVER happened in
+  this project; every 'record' is a buffer count): found flash ko on .104 was STALE
+  9b80a8bc (pre-P4-era, board had reverted to flash at the Dec-11 00:00 boot), live-deployed
+  p4off-5663e867 to /tmp (md5-gated, LOAD-OK p4=0, dyndbg armed, hevc-wd active — all
+  doctrine-compliant). First dump attempts died on gst property absence (filesink/identity
+  have no num-buffers on this build); the third attempt (uncapped filesink, 45 s budget,
+  full ~31-frame output to tmpfs) coincided with a HARD HANG: board reset between 10:30
+  (last vnstat DB tick) and 10:34:11 (new kernel boot), NO clean-shutdown log anywhere,
+  boot -1 journal unflushed past 00:17 (ramlog artifact), pstore EMPTY => watchdog-class
+  reset. CMA-exhaustion theory (skill filesink warning) DISPROVEN on this board: CmaTotal
+  256MB, CmaFree 232MB at idle — a ~50MB capture pool + ~96MB tmpfs cannot starve it.
+  Attribution remains UNPROVEN (insmod+failed pipelines are all precedented-safe; the
+  decode run itself is the only novel element and it may never have started). Board came
+  back CLEAN on flash ko, hevc-wd active, stable since; left untouched (NO retry on the
+  production panel — user stability-first policy + no serial tap = no unexplained-risk
+  repeats). LESSON (skill-worthy): the num-buffers failures meant my 'capped' dump was
+  actually UNCAPPED at the moment it ran; verify the cap mechanism exists BEFORE the run
+  class is considered safe.
+  FOLLOW-UP: opened checklist item **PX** (pixel validation, recipe hardened: truncated
+  250KB input ~12 frames instead of gst num-buffers, depth-check before PSNR, SW ref on
+  fatbird) — assigned to .178 post-chain window ONLY. .104 reference state note: flash ko
+  is 9b80a8bc (healthy baseline 31/150 per REG); p4off re-deploy to .104 deferred until
+  the hang is explained or a soak tick needs it.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN PX pixel-check on .178 (new checklist item, recipe
+inside). If still hostile: idle-hold + watcher health-check (host-side queue EMPTY;
+do NOT retry any filesink/dump pipeline on .104). If the watcher expires (~20:39)
+without a cycle, re-arm it (background+persist discipline, tick-97 lesson).
