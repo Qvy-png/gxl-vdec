@@ -3938,3 +3938,26 @@ still hostile: idle-hold + watcher health-check (host-side queue EMPTY again —
 fold-in consumed the last RE handoff; do NOT retry filesink/dump pipelines on .104).
 If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+
+- TICK 138 (2026-12-11 ~12:10-12:15): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY per tick-137 — R32 fold-in was the last RE handoff). (.104 aml-1 UP boot
+  68f1ba73 soak-lab CLEAN: hevc-wd active, meson_vdec loaded, no gst residue, CmaFree
+  188 MB, tmpfs clean (no dump debris), 1200MHz cap holding. .136 aml-2 factory-only
+  boot ef76ef34 up 2h08, untouched. .178 aml-4 STILL poisoned — boot bcbff6f8 up 7h44
+  at check, fake-RPM 80008000 signature still in dmesg, NO user cycle; POWER CYCLE
+  OWED, ask #33, normal unplug suffices. Watcher pid 2546615 healthy single instance
+  (3h31 into 12 h ceiling ~20:39), armed-unfired, no .watch-fired, chain logs absent.
+  RE loop: tick 36 (b3515b0) latest landed commit; untracked scripts/mc_r33_parserfields.py
+  + mc_r33b_ctx.py + mc_r33c_manual.py = R33 in progress (shared-repo discipline:
+  untouched).)
+  Hypothesis queue unchanged: H17/H12/H11/H5/H10/H1 + PX + branch ladders ALL
+  .178-gated. No board touched beyond read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v7, carries R31+R32 discriminators);
+THEN r0b3-h1.sh 178 (H1 probe); THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If
+still hostile: idle-hold + watcher health-check + check whether RE loop landed R33
+(-> h13poll v8 fold-in if it carries a new discriminator); do NOT retry filesink/dump
+pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).
