@@ -57,8 +57,8 @@ static uint cband;
 module_param(cband, uint, 0444);
 MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
 
-/* H15+H16 (RE ticks 15/19/23/32): poll the parser-core window the mcu shuttles
- * through — never sampled by our tracer. READS ONLY (MEM_RD/WR_ADDR,
+/* H15+H16 (RE ticks 15/19/23/32 + v6 R31): poll the parser-core window the mcu
+ * shuttles through — never sampled by our tracer. READS ONLY (MEM_RD/WR_ADDR,
  * MANUAL_CMD and SHIFT_COMMAND are mcu/strobe-owned: never write).
  * H15 primary discriminator (R28): at a p9-class park expect MANUAL_CMD
  * (0xc4ac) readback == 0xa41f (injection pending = parser frozen on the
@@ -67,6 +67,16 @@ MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
  * => CABAC-data stall; live => bit-supply stall (per-reg changes= in PWAND).
  * H16: SHIFT_COMMAND (0xc438) bit 20 (0x100000) set at the wall = element-read
  * dump guard armed; bits 7/4 (0x90) nonzero = SEI shuttle strobe residue.
+ * The PWAND histogram logs 0xc438 FULL-WORD (H16 R31 requirement: not just
+ * bit 20 — the minority word-address reading lives at bit 8).
+ * v6 (R31, docs/re-r31-fieldmap.md): += ELEMENT_RESULT (0xc43c) — the mcu
+ * LDs it right after each start_element_read (3 command/result pairs x3
+ * images), so it is live parser-hardware output; guard bit 20 of 0xc438 is
+ * element_read_data[24], i.e. the dump fires on the mcu's OWN element-read
+ * result. += PARSER_INT_STATUS (0xc484) full-word — runtime arbiter for the
+ * B-bit3=invert vs mod-32-wrap residual: bit 0 (startcode_found_int)
+ * toggling with feed state => invert model confirmed; bit 8 moving => GXL
+ * drifted from TXHD and the word-address model (guard = bit 8) reopens.
  * parserwin=0 reduces EXACTLY to v4 behavior. Same page, same session gate.
  */
 static uint parserwin;
@@ -112,6 +122,7 @@ static struct cb_reg cb[] = {
 static struct cb_reg pw[] = {
 	{ 0x434, "SHIFT_BYTE_COUNT" },	/* H16 */
 	{ 0x438, "SHIFT_COMMAND" },	/* H16: bit20 guard, bits7/4 SEI residue */
+	{ 0x43c, "ELEMENT_RESULT" },	/* v6/R31: mcu element-read result */
 	{ 0x444, "SLICE_INFO" },	/* H15 */
 	{ 0x450, "CMD_FETCH" },		/* H15: ==0x1000 => mcu write-strobe */
 	{ 0x458, "LCU_INFO" },
@@ -120,20 +131,27 @@ static struct cb_reg pw[] = {
 	{ 0x464, "RESULT_1" },
 	{ 0x468, "RESULT_2" },
 	{ 0x46c, "RESULT_3" },
+	{ 0x484, "PARSER_INT_STATUS" },	/* v6/R31: bit0 vs bit8 arbiter */
 	{ 0x498, "QUANT_READ" },
 	{ 0x4ac, "MANUAL_CMD" },		/* H15 primary: ==0xa41f pending */
 	{ 0x4b8, "MEM_RW_DATA" },
 };
 #define NPW ARRAY_SIZE(pw)
-#define IDX_SBC   0
-#define IDX_SHCMD 1
-#define IDX_FETCH 3
-#define IDX_MANUAL 11
+#define IDX_SBC    0
+#define IDX_SHCMD  1
+#define IDX_ELR    2
+#define IDX_FETCH  4
+#define IDX_PIS   11
+#define IDX_MANUAL 13
 
 static void __iomem *cbio[NCB];
 static void __iomem *pwio[NPW];
 static u64 n_csp_eq, n_csp_nz, n_cint_nz;
 static u64 n_manual_pending, n_manual_nz, n_fetch_1000, n_bit20, n_bits74;
+/* v6/R31: ELEMENT_RESULT activity + PARSER_INT_STATUS bit-toggle arbiter */
+static u64 n_er_nz, n_pis_b0_tgl, n_pis_b8_tgl;
+static u32 pis_prev;
+static bool pis_have;
 
 /* one sample into a histogram slot (shared by cb/pw tables) */
 static void cb_one(struct cb_reg *c, u32 v)
@@ -189,6 +207,7 @@ static void cb_sample(void)
 static void pw_sample(void)
 {
 	int i;
+	u32 pis;
 
 	for (i = 0; i < NPW; i++)
 		cb_one(&pw[i], readl(pwio[i]));
@@ -202,6 +221,22 @@ static void pw_sample(void)
 		n_bit20++;
 	if (pw[IDX_SHCMD].last & 0x90)
 		n_bits74++;
+	/* v6/R31: element-read result activity (mcu LDs it per element_read) */
+	if (pw[IDX_ELR].last)
+		n_er_nz++;
+	/* v6/R31: PARSER_INT_STATUS per-bit toggle arbiter — count bit 0
+	 * (startcode_found_int, invert model) vs bit 8 (word-address model)
+	 * transitions between consecutive samples.
+	 */
+	pis = pw[IDX_PIS].last;
+	if (pis_have) {
+		if ((pis ^ pis_prev) & 0x1)
+			n_pis_b0_tgl++;
+		if ((pis ^ pis_prev) & 0x100)
+			n_pis_b8_tgl++;
+	}
+	pis_prev = pis;
+	pis_have = true;
 }
 
 static struct task_struct *th;
@@ -359,6 +394,15 @@ static void __exit h13exit(void)
 			n_manual_pending, n_manual_nz, n_fetch_1000,
 			n_bit20, n_bits74, plive,
 			n_manual_pending ? "MANUAL-PENDING" : "MANUAL-CONSUMED");
+		/* v6/R31 arbiter (separate line: PW-VERDICT anchors unchanged):
+		 * bit0 toggles + bit8 static => B-bit3=invert model confirmed;
+		 * bit8 moves => word-address model reopens (guard would be bit 8);
+		 * neither => PIS-STATIC, arbiter inconclusive this session.
+		 */
+		pr_info("h13: R31-VERDICT pis_bit0_tgl=%llu pis_bit8_tgl=%llu er_nonzero=%llu => %s\n",
+			n_pis_b0_tgl, n_pis_b8_tgl, n_er_nz,
+			n_pis_b8_tgl ? "BIT8-MOVE" :
+			n_pis_b0_tgl ? "INVERT-MODEL" : "PIS-STATIC");
 	}
 	iounmap(vbase);
 }
@@ -366,4 +410,4 @@ static void __exit h13exit(void)
 module_init(h13init);
 module_exit(h13exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16)");
+MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6)");

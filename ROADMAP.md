@@ -3798,3 +3798,43 @@ THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watc
 health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
 If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+
+- TICK 134 (2026-12-11 ~11:19-11:35): HOST-SIDE STEP — **h13poll v6 BUILT+PINNED
+  (R31 fold-in, per tick-127 pre-commit "if R31 lands a new discriminator it folds
+  into h13poll v6 next")**. (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN; .136 aml-2
+  factory-only boot ef76ef34 untouched; .178 aml-4 STILL poisoned — boot bcbff6f8
+  up 6h53 at check, NO user cycle; POWER CYCLE OWED, ask #29, normal unplug
+  suffices. Watcher pid 2546615 healthy single instance (~2h40 into 12 h ceiling
+  ~20:39), armed-unfired, chain logs absent. RE loop landed tick 35 (564c419, R31
+  docs/re-r31-fieldmap.md) — the fold-in is this tick's step.)
+  KO v5->v6 (h13poll/h13poll.c): pw[] += ELEMENT_RESULT 0xc43c (idx 2) +
+  PARSER_INT_STATUS 0xc484 (idx 11) — same page, read-only, in-session-gated class
+  as proven v5 reads; IDX_FETCH 3->4, IDX_MANUAL 11->13 renumbered (table
+  insertions) and re-verified against pw[] order. New counters: er_nonzero
+  (ELEMENT_RESULT activity = mcu element-read output live) + per-bit toggle
+  arbiter on PARSER_INT_STATUS (bit0 startcode_found vs bit8 word-address) emitted
+  as SEPARATE line `h13: R31-VERDICT pis_bit0_tgl= pis_bit8_tgl= er_nonzero= =>
+  BIT8-MOVE|INVERT-MODEL|PIS-STATIC` (BIT8-MOVE wins if both — reopens guard=bit8;
+  PW-VERDICT anchors untouched, tick-124 collision trap checked). H16 full-word
+  0xc438 requirement already satisfied by PWAND vals=[] histogram (documented in
+  comment). Build: podman module-only — NOTE: armbian-build:59dc208d entrypoint is
+  /armbian/make, MUST pass --entrypoint bash (skill recipe missing this; fixed).
+  BTF stripped (layout matches validated v5: only .BTF.base remains), vermagic
+  7.2.15-edge-meson64 OK, new strings present. PINNED ~/hevc-unattended/ko/
+  h13poll-v6.ko md5 1ec5067900b72e074f151ac1068941a4 + sidecar.
+  SESSION h13-session.sh v6: POLLER_MD5 + remote gate + scp -> v6, RESULT line +=
+  pis_b0_tgl/pis_b8_tgl/er_nz/r31_verdict, evidence grep += R31-VERDICT. bash -n
+  clean; deployed == repo (md5 f1a68d75 both sides). Unreachable-board path
+  verified (exits before any mutation; displayed rc=0 was the head-pipe artifact,
+  skill pitfall re-confirmed).
+  Hypothesis queue: H17/H12/H11/H5/H10/H1 + PX + branch ladders ALL .178-gated;
+  h13 session now carries H15-R31 + H16-fullword in the same single window.
+  Host-side queue EMPTY again (R31 fold-in was the last pre-committed handoff).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v6); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watcher
+health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
+If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).
