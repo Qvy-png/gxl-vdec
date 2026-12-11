@@ -317,6 +317,27 @@ Sources of truth (offline, on fatbird):
       Residue (low priority): op29 operand class @arm 0x64, op24/25 staging encoding,
       op11 A=9 family semantics. No new board hypothesis (guard cell is LMEM =
       host-unreadable; mpc park remains the only observable).
+- [x] **R19 — full AMRISC control-block census + cluster semantics (DONE 2026-12-11 tick 23
+  → docs/re-r19-ctrlblock.md)**: deepening (R14 §6-designated "v0.4-only inspection
+  cluster = H3 delta surface"). ISA gate re-passed ×3. **R14 §6 CORRECTED: the cluster
+  is NOT v0.4-only** — golden 62/blob_12 60/v0.4 70 control-block sites, byte-parallel
+  relocated (R14's claim was a window artifact: same-address compare vs relocated
+  skeletons). DUAL-WINDOW addressing resolved: mcu DM 0xc000-0xc214 = AMRISC block,
+  host DOS mirror 0xcc00-0xce14 (our mpc read 0xcc18=MPC_P anchors it); DEC_STATUS/
+  SCRATCH shared at 0xc300+. Cluster semantics = boot self-snapshot + dump-handler DMA
+  arm (never fires) + **per-picture done-service telemetry → CPU_TRACE 0xce00**
+  (mcu writes ×12-15/image, vendor host NEVER reads it — free channel). TRUE v0.4-only
+  deltas: **MAC/ACC unit usage (ACC0REG1 ×7, gates 3 branches, exports to SCRATCH_1 +
+  CPU_TRACE; op1e↔MAC hypothesis)** + MPC_W read + preamble CPC_D/E tests + 3 extra
+  LMEM_DMA_COUNT writes + parser-init preamble block (SHIFT_STARTCODE/PARSER_INT_CONTROL
+  reads, cc=2 branch @0x73). GUARD-CELL IDENTITY COLLISION: R18's "LMEM[0x87] b4" =
+  0xc438 HEVC_SHIFT_COMMAND under the shared-window reading (zero mcu writes ×3 images;
+  vendor host writes bit4 via process_nal_sei SEI shuttle (1<<7)|16; our port defines
+  SEI_DAT/SEI_DAT_DONE but never issues them, zero SHIFT_COMMAND writes; wall clip has
+  1 SEI NAL at head) → H16 queued. Reachability: blob_12 34/60, v0.4 52/70 sites reach;
+  zero mpc corpus hits at any site (fast telemetry, not parks — no falsification).
+  Queue: H13 += CPU_TRACE 0xce00 poll; H14 witness moved to CPU_TRACE; H3 suspects
+  re-pointed (ACC/op1e + preamble, not the shared cluster); H15 += 0xc438 read.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -469,6 +490,12 @@ Sources of truth (offline, on fatbird):
   but the dump guard is LMEM[0x87] b4 = mcu-internal staging (no host command reaches
   it), so if it fires, chase v0.4's NEW preamble staging (op28 r=21 @0x10a1, LI 0x1620
   @0x10a3), not our DEC_STATUS discipline.
+  R19 CORRECTION (tick 23, docs/re-r19-ctrlblock.md): the inspection cluster is NOT a
+  v0.4 delta (shared ×3 images, relocated) — first-suspect surface is instead v0.4's
+  MAC/ACC usage (ACC0REG1 ×7, branch gates 0x2cc/0x321/0x884, exports SCRATCH_1+
+  CPU_TRACE; op1e↔MAC hypothesis) and its parser-init preamble block (0x6f-0x7f:
+  SHIFT_STARTCODE/PARSER_INT_CONTROL reads + cc=2 branch @0x73). Guard cell [0x87]
+  re-reads as 0xc438 SHIFT_COMMAND under the dual-window model (see H16).
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -495,6 +522,9 @@ Sources of truth (offline, on fatbird):
   (host-written NAL_SEARCH_CTL = mcu vector-base source — log it, do NOT write it).
   NEGATIVE CRITERION: bits 15:8 all-zero at 5 ms during service ⇒ dispatch head 0x68 not
   entered ⇒ R13 §4 vector-entry theory wrong.
+  R19 ADDENDUM (tick 23): ADD CPU_TRACE 0xce00 (host view) to the poll set — the mcu
+  writes it 12-15×/image incl. inside the per-picture done-service (vendor host never
+  reads it: free channel). On a v0.4 roll expect SCRATCH_1 to carry ACC-derived values.
   R16 CORRECTION (tick 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
   statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
   byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
@@ -523,6 +553,9 @@ Sources of truth (offline, on fatbird):
   0x111 CMD_FETCH-service} (formula unknown: word vs block). The 0x1db-0x1df wall
   parks have ZERO other static entry ⇒ if MINT_VEC_BASE never leaves the 0x0b
   family, the vector-head model is falsified and the residue reopens.
+  R19 WITNESS (tick 23, docs/re-r19-ctrlblock.md §4): the re-arm @0xf49 sits in the
+  done-service that also writes CPU_TRACE 0xce00 — CPU_TRACE transitions are the
+  upstream witness that the re-arm region executed; poll both together.
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -535,11 +568,48 @@ Sources of truth (offline, on fatbird):
   0x1000 would prove the mcu write-strobe model (R15 §2 direction question).
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
+- H16 (from R19 §5, read-only tracer add-on to H15, cheap): our port never issues the
+  vendor SEI shuttle — DEC_STATUS 0xc/0xd SEI_DAT commands are defined (codec_hevc.c:369)
+  but never sent, and SHIFT_COMMAND 0xc438 has ZERO writes in our tree, while the vendor
+  host pops SEI payloads with (1<<7)|16/|8 writes (vh265.c process_nal_sei) and the wall
+  clip carries 1 SEI prefix NAL at stream head — testable sentence: extend the
+  h13-session v2 in-session poller with READS ONLY of HEVC_SHIFT_COMMAND (0xc438) +
+  SHIFT_BYTE_COUNT (0xc434) and log every RPM nal_type==39 event during a p9-class run
+  on .178: expected observable — 0xc438 bit4 set at/after the SEI parse = the mcu itself
+  shuttles SEI (guard cell live, R18 identity settled) vs bit4 never set + SEI consumed
+  silently = SEI delta is inert for the wall class (dump guard stays HW-shift-state armed).
+  DO NOT write 0xc438 from the host on this step (shift-engine strobe; vendor-only).
+  Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 04:02 (tick 23) — R19 DEEPENING executed (checklist R0-R18 closed →
+  bounded deepening per loop rule; R14 §6-designated: the "v0.4-only" parser-core
+  inspection cluster = H3 delta surface) → docs/re-r19-ctrlblock.md +
+  scripts/mc_r19_ctrlblock.py. ISA gate re-passed (top4==0 ×3) before decode.
+  FINDINGS: (1) R14 §6 REFUTED by full-image census — control-block inspection sites
+  exist in ALL 3 images (golden 62/blob_12 60/v0.4 70), byte-parallel relocated;
+  R14's claim was a same-address window artifact. (2) DUAL-WINDOW model resolves the
+  naming collision: mcu DM 0xc000-0xc214 = AMRISC core block, host DOS mirror
+  0xcc00-0xce14 (anchor: our working mpc read = 0xcc18 = MPC_P); DEC_STATUS/SCRATCH
+  shared at 0xc300+. (3) Cluster semantics: boot self-snapshot + dump-handler DMA arm
+  (never fires) + per-picture done-service telemetry → CPU_TRACE 0xce00 (mcu writes
+  12-15×/image; vendor host never reads — free channel; H13 poll set += 0xce00, H14
+  re-arm witness). (4) TRUE v0.4-only deltas: MAC/ACC unit usage (ACC0REG1 ×7 +
+  MAC_CTRL1; 3 branch gates; exports to SCRATCH_1 + CPU_TRACE; op1e↔MAC hypothesis —
+  new H3 first-suspect) + MPC_W read + preamble CPC_D/E tests + 3 extra
+  LMEM_DMA_COUNT writes + parser-init preamble block (SHIFT_STARTCODE/
+  PARSER_INT_CONTROL reads, cc=2 @0x73). (5) GUARD IDENTITY: R18's "LMEM[0x87] b4"
+  re-reads as 0xc438 HEVC_SHIFT_COMMAND (zero mcu writes ×3 images; vendor host
+  writes bit4 in process_nal_sei SEI shuttle (1<<7)|16; our port defines
+  SEI_DAT/SEI_DAT_DONE but never issues them, zero SHIFT_COMMAND writes; wall clip
+  carries 1 SEI NAL at head) → H16 queued (.178 read-only 0xc438/0xc434 + nal39 log).
+  (6) Reachability blob_12 34/60, v0.4 52/70; zero mpc corpus hits at any census site
+  (fast telemetry — no falsification). Residue: op20 B = bit vs lane; op1e↔MAC
+  unproven; golden-only MPSR writes @0xd4e/0xd58; 0xc214 stash purpose. No board
+  state touched.
 - 2026-12-11 03:22 (tick 22) — R18 DEEPENING executed (checklist R0-R17 closed →
   bounded deepening per loop rule; R11 §7/R16-designated: dump-handler entry condition
   + op30 polarity) → docs/re-r18-dumpgate.md + scripts/mc_r18_dumpgate.py. ISA gate
