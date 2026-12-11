@@ -130,3 +130,81 @@ run-one.sh (45 s KILL gst), outputs count, dmesg grep AUTONOMOUS/FALLBACK +
 existing PARKED-ACK/pswd lines. Same-boot A/B (old ko vs P8a ko via
 force-live.sh), >=3 rolls before any verdict (lottery spread, tick-27 rule).
 Record ko md5 per roll. Evidence -> testdata/rouge-p8a-boot<id>-roll<N>.txt.
+
+**SUPERSEDED by board doctrine v2 (tick 82+): .178 = crash-lottery board (all
+risky kos, reboot-per-roll), .104 = validated-soak lab ONLY (never untested ko),
+.136/.197 = VDEC factory-dead (fake-RPM w0=80008000 class) — parse-side only.
+§5's board list is dead; the harness scripts themselves survive (ladders now
+rolls-per-boot, same-boot retry, no forced reboot after a death — tick-78).**
+
+## 6. DELTA — post-P13 port plan (tick 91, host-side)
+
+What changed since §1-§5 were written (ticks 31-32):
+
+1. **§4 P8a verdict RE-AUDITED as CONFOUNDED (tick 84).** AUTONOMOUS=0/FALLBACK=38
+   was measured on an mc whose search engine was never armed vendor-style: the
+   vendor arms ONCE per session with DEC_STATUS=0xff (run():9555) + NAL_SEARCH_CTL
+   0xc init (:7182) + 0x2 skip-disarm after first full header (:7741); our hybrid
+   does none of the three (CTL=0x4 forever, preroll 5-kick). "Reactive model dead"
+   is NOT proven — it is PENDING on P13 (docs/p13-session-start-delta.md), which
+   param-gates exactly those three disciplines (ko p13b-cad05477, ladder ready,
+   queued pre-chain on .178's next healthy boot). P8b is SUBSUMED by P13.
+2. **The wall spin is now NAMED at firmware level (RE ticks 20-21).** Minimal CFG
+   model of blob_12 covers 40/40 observed mpc values; the a41f03e0-class wall
+   substates are CMD_FETCH / STREAM_RD-ack RE-SERVE loops — the MCU is alive and
+   hot-polling the parser-command registers, waiting on a re-serve condition the
+   host never satisfies in our command dialect. This is consistent with §3's
+   "4-kick racing the autonomous search" story but sharpens it: the freeze is the
+   MCU re-serving a FETCH/ack handshake, not a crashed core. Host-side register
+   hygiene is provably complete (P6/P7); the missing piece is the COMMAND SEQUENCE
+   the vendor's 0xff/0xc/0x2 discipline establishes.
+3. **RPM/strobe consumption is LOAD-BEARING (H11 finding, ticks 88+90).** Same-boot
+   A/B on healthy .178 boot 2c712ed4: h11=0 -> 70/150 vs h11=1 (skip the
+   SCRATCH_F strobe wait+drain/ack) -> 2/150, strb=0. The mc gates its next step
+   on the host CONSUMING the RPM strobe (SCRATCH_F FIFO drain + write-0 ack);
+   the FIFO *data* never reaches the parse path (overlay clobbered by the DRAM
+   read below — tick 90), so only the drain/ack half matters. ANY port step must
+   preserve that consumption discipline at every 8/0x9-equivalent transition —
+   it is the vendor's "get RPM" (§1 SEGMENT_DONE row) and it is not optional.
+4. **Board-delta bands are real:** p4off known-best sustains 70/150 on .178 but
+   only 31-32 on .104 (same ko, same stream) — verdicts must never be pooled
+   across boards; A/B only same-boot same-board.
+
+### Post-P13 decision tree (the actual remaining port)
+
+**Branch A — P13 shows AUTONOMOUS>0 (p13=7 arm):** reactive chaining EXISTS when
+armed vendor-style; §4's original plan revives with corrected premises:
+  A1. Strip the vendor-DONE 4-kick ENTIRELY (no FALLBACK) at the decode_poll
+      arbiter; per-picture loop becomes 9->4->8->5->(mcu decode+search)->9.
+  A2. Port the 0x9 SEARCH_DONE response: read CUR_NAL_UNIT_TYPE -> parse_type
+      1/2/3/4/f0 selection (§1 table) instead of blind next-parse.
+  A3. Chunk-feed (old P8c) stays UNNECESSARY — P2 proved the continuous esparser
+      feed delivers the whole clip; feed was never the wall.
+  Expected payoff: the 4-kick collision disappears with the kick.
+
+**Branch B — P13 still AUTONOMOUS=0 with engine provably armed** (ff-arm + CTL
+disarm logged per session): blob_12 genuinely does not chain; the reactive model
+is dead on SOUND evidence and §4's verdict space case-2 closes the P-core
+direction. Remaining port = make the HOST-DRIVEN loop never collide:
+  B1. Replace the timed vendor-DONE 4-kick with an EVENT-DRIVEN parse-next: only
+      kick when the MCU has actually left the CMD_FETCH/STREAM_RD re-serve spin
+      (mpc outside the named wall windows — the RE CFG model gives the exact
+      mpc ranges; H8 histogram param is the existing probe).
+  B2. Port the BUFEMPTY GET_DATA top-up discipline (§1: DECODE_SIZE += r, then
+      ff if st==24 else fd) — the vendor's stream-starvation re-arm, untested
+      territory for us since our feed never starves mid-session (P2).
+  B3. H10 sticky-WAIT_FLAG result folds in here (bit1 clear sites).
+
+**Branch C — P13 changes the outputs band WITHOUT aut>0** (any arm): session-start
+itself matters; fold the winning bit-mask into the known-best config and re-baseline
+the .178 band before any further port step.
+
+Sequencing note: H11 confirmation (skip arm dead, 2/arm) runs LAST in the .178
+chain (tick-88 reorder) — its verdict only re-validates constraint 3 above, it
+does not gate A/B/C. H13 v3 tracer (session-gated register readout) is the
+instrument for reading mpc/pcst INSIDE the wall spin if branch B1 needs the
+exact re-serve exit condition.
+
+Risk frame unchanged: all P13 values are vendor-native writes (0xc/0x2/0xff),
+new TIMING only, no new offsets; every step lives behind a 0644 param, A/B-safe,
+live-deploy /tmp on .178 only.

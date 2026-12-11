@@ -2469,3 +2469,35 @@ counters still match the p13b-cad05477 disarm fix (tick-86 repointed md5s but th
 counter strings predate the IRAP fix), (b) chunk-feed port design delta for the
 post-P13 step (docs/chunk-feed-port-design.md §5).
 
+- TICK 91 (2026-12-11 ~02:57-03:15): HOST-SIDE TICK — **CHUNK-FEED PORT DESIGN DELTA
+  SHIPPED (docs/chunk-feed-port-design.md §6).** (.104 aml-1 UP boot 83a68444
+  untouched; .136 aml-2 UP factory-only; .178 STILL on poisoned boot a688df68
+  up 4h12 at check — POWER CYCLE OWED, 15th ask stands, normal cycle suffices;
+  watcher pid 1869789 healthy single-instance, 12 h ceiling ~14:39, no .watch-fired,
+  h11-ab178.log unchanged since 22:52.)
+  (1) Queue item (a) from tick 90 FOUND ALREADY DONE — tick-89 §4 verified the
+      counter strings against the p13b-cad05477 binaries directly ('ff-arm',
+      'skip engine disarmed', 'P8a AUTONOMOUS/FALLBACK', all 1 hit); the IRAP fix
+      changed the disarm CONDITION, not the strings. No action.
+  (2) Queue item (b) DONE: §6 delta marks §4 P8a verdict as confounded-pending-P13
+      (P8b subsumed), folds in four post-tick-31 findings: RE ticks 20-21 firmware
+      naming of the wall spins (CMD_FETCH/STREAM_RD-ack RE-SERVE loops, CFG model
+      40/40 mpc — MCU alive hot-polling, not crashed), H11 load-bearing RPM strobe
+      drain/ack (70-vs-2 same-boot A/B; FIFO data irrelevant, consumption is what
+      the mc waits on — ANY port step must preserve it at every 8/0x9 transition),
+      board-delta bands (70 on .178 vs 31-32 on .104 — never pool verdicts across
+      boards), and §5 board-list supersession (doctrine v2).
+  (3) DECISION TREE defined: Branch A (P13 aut>0) = strip vendor-DONE 4-kick
+      entirely + port 0x9 SEARCH_DONE nal-type response; chunk-feed P8c stays
+      unnecessary (P2: feed never the wall). Branch B (aut=0 with provable arm) =
+      event-driven parse-next gated on mpc outside the named re-serve windows
+      (H8 histogram = existing probe, H13 v3 = instrument for exact exit cond) +
+      BUFEMPTY GET_DATA ff/fd re-arm port. Branch C (band shift w/o aut) = fold
+      winning p13 mask into known-best, re-baseline .178 band first.
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), then H13 v3 session manual on same healthy
+boot. If still hostile: host-side only — queue empty (all kos pinned+reviewed,
+ladders chained+audited, design delta shipped); candidate: pre-code Branch B1
+mpc-window gate as a param-gated skeleton so it is board-ready the moment P13
+verdict lands (RE-queue items belong to hevc-re-loop).
+
