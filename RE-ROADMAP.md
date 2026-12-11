@@ -447,6 +447,25 @@ Sources of truth (offline, on fatbird):
   runs. Residues: golden +0x15 firing under mainline protocol unmeasured; op11 A=9
   (carried); class-5 arming command unknown. No new board hypothesis (R5 hygiene);
   no board state touched.
+- [x] **R25 — op11 A=9 family semantics (DONE 2026-12-11 tick 29 → docs/re-r25-op11.md)**:
+      deepening (R18/R23/R24 carried residue). VERDICT: op11 is NOT an ALU/CMP — A13=9 is
+      the byte ADDRESS 0xc048 under M1; family ops 0x10-0x16 = byte-lane MMIO (lane↔reg
+      convention 0xc048+k ↔ r8+k), **op10 = LOAD, op11 = STORE** (3 independent anchors:
+      C1 latch→SCRATCH_I replay, C2 v0.4 LD SCRATCH_I→op11 MINT_VEC_BASE, C3 co-stores
+      with proven write-class ops; "op11=load" leaves the replay source unwritten).
+      GUARD: predicate = op20 bit-20 test flag DIRECTLY (op11@0xf2a = side-effect sample
+      store to latch 0xc048; RTI restores flags across spin exit); main dump guard unique
+      ×3 images (r=8 + op11[0xc048]) and its op30 lands EXACTLY on the R11 dump heads
+      (blob_12→0x5e2, golden→0x5ef, v0.4→0x1004) — **H16 observable STANDS**; NEW witness
+      0xcc48 byte0 = per-frame bit-20 sample (in-session read). BIGGEST: v0.4 preamble 0x72
+      = the ONLY mcu-view MINT_VEC_BASE (0xc008) write in any image ⇒ **vector formula
+      resolved offline = block-index (base<<4 words)**: golden/blob_12 real base stays 0
+      (table 0x0b ✓, R14 counter-evidence dissolved — per-frame 0xcc08 writes are the
+      mirror-band SHADOW, host telemetry only); v0.4 arms base←SCRATCH_I at boot (4→0x40,
+      table 0x4b ✓ exact fit). H3 += boot-time SCRATCH_I preflight gate (≠4 ⇒ vectors into
+      nops = dead on first IRQ). Residues: op15/16 variant widths, op12/13 class, 0xc1cc
+      unnamed ACC-adjacent cell (17 op15 sites), v0.4 (B,r)=(10,14) outlier. No new board
+      hypothesis (R5 hygiene; H13/H14/H16/H3 notes updated in place); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -627,6 +646,12 @@ Sources of truth (offline, on fatbird):
   into DEC_STATUS ⇒ H6 observables (0xc400/0xc800 readback ≠ reset default) are
   POSITIVE predictions on a v0.4 roll; v0.4 also gained a 2nd class-4 staging read
   @0x722 (park-window witness near the ACC service block). No park-prediction change.
+  R25 ADDENDUM (tick 29, docs/re-r25-op11.md §4) — PREFLIGHT GATE #2: v0.4's boot
+  preamble arms the REAL MINT_VEC_BASE from SCRATCH_I at 0x72 (block-index formula,
+  4→0x40 = v0.4's boot/table block). If SCRATCH_I != 4 when the preamble runs (host
+  must have NAL_SEARCH_CTL=4 written BEFORE mcu release), v0.4 vectors into its nop
+  field 0x00-0x3f = dead on first IRQ — check host 0xc348/SCRATCH_I ordering in the
+  roll recipe, not just the IMEM count. Guard dump-head 0x1004 re-confirmed.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -672,6 +697,9 @@ Sources of truth (offline, on fatbird):
   nonzero climbing 0xce00 is a free witness our feed hook is live. NEVER pair golden
   fw with the watermark discipline: golden's same site stores it into IMEM_DMA_CTRL
   (bit15 = DMA start) = fw self-corruption (docs/re-r24-decodesize.md §4).
+  R25 ADDENDUM (tick 29, docs/re-r25-op11.md §3): += 0xcc48 (mcu latch 0xc048 mirror)
+  — the main dump guard stores the bit-20 sample there once per frame; secondary
+  free witness for H16. 0xcc08 transitions = shadow re-arm telemetry (see H14 R25).
 - H14 (from R14, read-only tracer, gates H3): the vector base is re-armed from
   SCRATCH_I once per decoded picture (blob_12 0xf49, inside the decode-done
   handler), and the vendor mc OVERWRITES SCRATCH_I itself at 0x9ed/0xa01 — but the
@@ -699,6 +727,13 @@ Sources of truth (offline, on fatbird):
   R19 WITNESS (tick 23, docs/re-r19-ctrlblock.md §4): the re-arm @0xf49 sits in the
   done-service that also writes CPU_TRACE 0xce00 — CPU_TRACE transitions are the
   upstream witness that the re-arm region executed; poll both together.
+  R25 REINTERPRETATION (tick 29, docs/re-r25-op11.md §4): the re-arm sites (golden
+  0xf84/blob_12 0xf49/v0.4 0xfef) write 0xcc08 = mirror-band SHADOW latch, NOT the
+  real MINT_VEC_BASE — host 0xcc08 per-frame transitions = done-service telemetry
+  (witness role unchanged). The real base is block-index (base<<4 words) and is armed
+  ONLY by v0.4's boot preamble 0x72 from SCRATCH_I (golden/blob_12 real base stays at
+  reset 0 → table 0x0b ✓; v0.4 4→0x40 → table 0x4b ✓ exact fit) — the word-vs-block
+  formula no longer needs board discrimination; H3 gains the SCRATCH_I-at-boot gate.
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -727,11 +762,39 @@ Sources of truth (offline, on fatbird):
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
   ~~R20 CONFIRMATION (tick 24): bit-4 observable is the right one~~ CANCELLED by
   R23 (lane bits are address; B=4 at byte 0xc43a = word bit 20).
+  R25 CONFIRMATION (tick 29, docs/re-r25-op11.md §3): the guard predicate is the op20
+  bit-20 test flag DIRECTLY (op11@0xf2a is a side-effect sample store to latch 0xc048,
+  not a CMP — the "field==9" alternative is dead), and the main guard's op30 lands
+  exactly on the R11 dump heads in all 3 images (0x5e2/0x5ef/0x1004). Observable
+  unchanged; += secondary witness: host 0xcc48 byte 0 = last per-frame bit-20 sample
+  (in-session read only, same hazard rule).
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 07:55 (tick 29) — R25 DEEPENING executed (checklist R0-R24 closed →
+  bounded deepening per loop rule; R18/R23/R24 carried residue: op11 A=9 predicate
+  semantics) → docs/re-r25-op11.md + scripts/mc_r25_op11.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before disasm. VERDICT: op11 NOT ALU/CMP — A13=9 is the
+  byte ADDRESS 0xc048 (M1); ops 0x10-0x16 = byte-lane MMIO bank with lane↔register
+  convention (0xc048+k ↔ r8+k, golden/blob_12 exact); **op10=LOAD, op11=STORE** pinned
+  by 3 independent anchors (C1 latch→SCRATCH_I replay 0x9fd→0xa01; C2 v0.4 LD
+  SCRATCH_I→op11 MINT_VEC_BASE 0x6f→0x72; C3 co-stores with proven write-class ops
+  0xf20/21 + 0xa9/aa; "op11=load" leaves STREAM_START_ADDR replay source unwritten).
+  GUARD: predicate = op20 bit-20 flag DIRECTLY (op11 = side-effect sample store; RTI
+  restores flags across spin exit); main dump guard unique ×3 (r=8 + op11[0xc048]) and
+  its op30 lands EXACTLY on R11 dump heads (blob_12→0x5e2, golden→0x5ef, v0.4→0x1004)
+  — H16 STANDS, += 0xcc48 byte-0 secondary witness (per-frame bit-20 sample latch).
+  BIGGEST: v0.4 preamble 0x72 = ONLY mcu-view 0xc008 write in any image ⇒ vector
+  formula RESOLVED offline = block-index (base<<4): golden/blob_12 real base stays 0
+  (table 0x0b ✓, R14 counter-evidence dissolved — per-frame 0xcc08 writes are the
+  mirror-band SHADOW = host telemetry only); v0.4 arms base←SCRATCH_I at boot (4→0x40,
+  table 0x4b ✓ exact fit). H14 REINTERPRETED (shadow vs real base), H3 += SCRATCH_I-
+  at-boot PREFLIGHT GATE #2 (≠4 ⇒ vectors into nops = dead on first IRQ), H13 += 0xcc48,
+  H16 CONFIRMED. Residues: op15/16 variant widths, op12/13 class, 0xc1cc unnamed cell
+  (17 op15 sites, ACC1REG2-adjacent), v0.4 (B,r)=(10,14) outlier, bit15@0x72 mode-vs-
+  address ambiguity. No new board hypothesis (queue hygiene R5); no board state touched.
 - 2026-12-11 06:50 (tick 28) — R24 DEEPENING executed (checklist R0-R23 closed →
   bounded deepening per loop rule; R23 §7-designated DECODE_SIZE re-audit) →
   docs/re-r24-decodesize.md + scripts/mc_r24_decodesize.py. ISA gate re-passed
