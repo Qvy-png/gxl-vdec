@@ -277,6 +277,26 @@ Sources of truth (offline, on fatbird):
       CONSTANT 0x3e0 ×1633 (with arg 0x1F saturation = parked loop cmd, not
       rotating counter). v0.4: overflow 0x1000-0x10d6 fully reachable (H3
       count=0x1100 re-confirmed).
+- [x] **R17 — call/return model (DONE 2026-12-11 tick 21 → docs/re-r17-callreturn.md)**:
+      deepening (R16-designated residue). VERDICT: **NO call/return mechanism exists** —
+      op34 = MSP push/pop register save (imm bits18:6 negative, pre-WAIT cluster; boot
+      op34 = MSP init; MSP never via LOAD/STORE, 0 hits ×3 images) and the 6 RTI words
+      are pure interrupt returns. Residue closed by TWO mechanisms: (1) VECTOR HEADS —
+      the cmd-poll dead run is exactly the cascade 0x067..0x265 headed by the same
+      `op20 test LMEM[0x60] b7` guard as vector entry0 (skeleton identical ×3 images:
+      golden 0x0a/0x6e/0x11f, blob_12 0x0a/0x67/0x111, v0.4 0x04a/0xe0/0x150); head
+      0x111 = CMD_FETCH parse-service, has ZERO static in-degree ⇒ hardware-vector
+      entry. (2) BRANCH-SQUASH — pending LEVEL IRQ re-fires inside a handler, RTI
+      resumes pc+1, forward branch squashed: sites 0x3e6 (STREAM_RD-ack handler,
+      vector 0x020→0x3e1; continuation stages RPM at 0x3e9) + 0x77f. FINAL MODEL:
+      roots{0}+vec{0x111}+squash{0x3e6,0x77f} ⇒ reach 2850/4096, **40/40 observed mpc**
+      (every component ablation-proven load-bearing; 119 fwd-op31 sites, only 2 squashed
+      — selective, not the rejected 4096 over-approx). RUNTIME NAMING: wall spins are
+      now identified services — 0x1dc-0x1df↔CMD_FETCH parse-service (st=04 intr=506
+      pcst=fc000000), 0x3ef-0x3f1↔STREAM_RD-ack re-serve loop (st=04/05 intr=505
+      pcst=84100013, rd/lvl frozen) ⇒ mcu faithfully re-serves dead upstream resources;
+      H12/P10 stands. H14 expected-values SHARPENED (base must arm 0x67/0x111 family —
+      else model reopens); H3 v0.4 heads noted. No new board hypothesis (R5 hygiene).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -473,6 +493,11 @@ Sources of truth (offline, on fatbird):
   can ONLY be alive via hardware vectoring — H14's MINT_VEC_BASE readback is now the
   direct discriminator between "vector-driven cascade" and "cascade superseded by
   the 0x738 service path".
+  R17 SHARPENING (tick 21, docs/re-r17-callreturn.md): expected base values now
+  CONCRETE — the base must arm one of the guard heads {0x0b-table, 0x67 cascade,
+  0x111 CMD_FETCH-service} (formula unknown: word vs block). The 0x1db-0x1df wall
+  parks have ZERO other static entry ⇒ if MINT_VEC_BASE never leaves the 0x0b
+  family, the vector-head model is falsified and the residue reopens.
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -490,6 +515,23 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 02:24 (tick 21) — R17 DEEPENING executed (checklist R0-R16 closed →
+  bounded deepening per loop rule; R16-designated residue: the "call/return via MSP
+  emulation" hypothesis) → docs/re-r17-callreturn.md + scripts/mc_r17_callreturn.py.
+  ISA gate re-passed (top4==0 ×3) before decode. VERDICT: call/return REFUTED — op34 =
+  MSP push/pop (negative bits-18:6 imm, pre-WAIT save cluster, boot MSP-init site;
+  MSP never via LOAD/STORE 0 hits ×3), RTI = interrupt-return only. Residue closed by
+  vector head 0x111 (CMD_FETCH parse-service, zero static in-degree, guarded by the
+  entry0-pattern op20 [0x60]b7 test — skeleton identical ×3 images) + branch-squash
+  sites 0x3e6 (STREAM_RD-ack handler) / 0x77f. MINIMAL MODEL reach 2850/4096 covers
+  40/40 observed mpc (ablation: all components load-bearing; selective vs the rejected
+  4096 over-approx). Runtime naming: the two wall hot-spins are now identified service
+  loops (CMD_FETCH re-serve @st=04/506/fc000000; STREAM_RD-ack re-serve @st=04-05/505/
+  84100013) — mcu faithfully re-serves dead upstream resources, H12/P10 stands, H15
+  still names the awaited resource. Queue: H14 expected-values sharpened (base must arm
+  0x67/0x111 family else model reopens); H3 v0.4 heads 0x04a/0x0e0/0x150 noted; ISA.md
+  op34 line corrected in amrisc-re (local). No new board hypothesis; no board state
+  touched.
 - 2026-12-11 01:58 (tick 20) — R16 DEEPENING executed (checklist R0-R15 closed →
   bounded deepening per loop rule; R10-designated CFG gap: full static reachability
   + runtime cross-check) → docs/re-r16-cfg.md + scripts/mc_r16_cfg.py. ISA gate
