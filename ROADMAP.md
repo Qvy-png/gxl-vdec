@@ -3961,3 +3961,45 @@ still hostile: idle-hold + watcher health-check + check whether RE loop landed R
 (-> h13poll v8 fold-in if it carries a new discriminator); do NOT retry filesink/dump
 pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).
+
+- TICK 139 (2026-12-11 ~12:19-12:40): HOST-SIDE STEP — **h13poll v8 BUILT+PINNED
+  (R33 fold-in, tick-134/137 precedent)**. (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN;
+  .136 aml-2 factory-only boot ef76ef34 untouched; .178 aml-4 STILL poisoned — boot
+  bcbff6f8 up 7h53 at check, fake-RPM class, NO user cycle; POWER CYCLE OWED, ask #34,
+  normal unplug suffices. Watcher pid 2546615 healthy single instance (3h40 into 12 h
+  ceiling ~20:39), armed-unfired, no .watch-fired, chain logs absent. RE loop landed
+  tick 37 (26edd21, docs/re-r33-parserfields.md) — its H15 amend is the fold-in source.)
+  KO v7->v8 (h13poll/h13poll.c): pw[] += CMD_STATUS 0xc454 (APPENDED last, idx 21 —
+  no renumbering this time, defect surface smaller) — §1 pcst field decode:
+  parser_function[9:5]==31 + cmd_status[4:0]==0 = the a41f03e0 wall substate, now
+  programmatic (fn31 counter + exact-signature wall counter); MANUAL_CMD read-map
+  decode §2: parser_command(27:22)==0x29 + cabac_context_ready(21) handshake counters
+  (naive ==0xa41f write-map counter kept as anchor); LCU_INFO §6 uiLin[23:12] position
+  witness (n_lcu_nz + lcu_lin/lcu_start_last raw on verdict line); QUANT_READ §6
+  marker-bit arbiter (0x808080 all-set => QUANT-RO, nonzero-clear => QUANT-CMDPORT,
+  zero => QUANT-ZERO). New separate `h13: R33-VERDICT ... => PCST-WALL|PCST-FN31|
+  PCST-CLEAN, MANUAL-CMD29|MANUAL-NO29, LCU-POS|LCU-ZERO, QUANT-RO|QUANT-CMDPORT|
+  QUANT-ZERO` line; PW/R31/R32 anchors untouched. 0xc454 read-safety: the driver
+  itself already reads pcst in every freeze log = proven in-session class.
+  Build: podman module-only, zero warnings; BTF stripped (.BTF.base layout matches
+  validated); vermagic 7.2.15-edge-meson64 OK; new strings x5. PINNED
+  ~/hevc-unattended/ko/h13poll-v8.ko md5 6a308146747b0780dfbf42262ae4ed99 + sidecar;
+  REPRODUCIBILITY verified (clean rebuild -> identical md5).
+  DEFECT FOUND+WIRE FIX (h13-session.sh): the REMOTE md5 gate was STALE at v6
+  (1ec50679) while scp shipped v7 — tonight's H13 session would have aborted at
+  'poller md5 mismatch' (safe fail, dead session). All three sites (header,
+  POLLER_MD5, scp path, remote gate) now v8. RESULT line += pcst_fn31/pcst_wall/
+  cmdst_last/manual29/cab_ready/lcu_lin/r33_verdict; evidence grep += R33-VERDICT.
+  Offline parse test on synthetic verdict line caught one defect: pcst_wall pattern
+  anchored 'R33-VERDICT pcst_wall=' but pcst_fn31 precedes it on the line — fixed
+  to '.*' form (tick-137 sc_last precedent: offline parse tests earn their keep).
+  bash -n clean; deployed == repo (md5 e4fcbcef both sides).
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v8, carries R31+R32+R33 discriminators);
+THEN r0b3-h1.sh 178 (H1 probe); THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If
+still hostile: idle-hold + watcher health-check + check whether RE loop landed R34
+(-> h13poll v9 fold-in if it carries a new discriminator); do NOT retry filesink/dump
+pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).

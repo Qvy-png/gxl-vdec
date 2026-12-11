@@ -93,6 +93,22 @@ MODULE_PARM_DESC(cband, "1 = also poll C debug band (H17); 0 = v3 exactly");
  * write-only strobe for the mcu but READABLE by the host (direct
  * fetch-engine probe). New verdict line R32-VERDICT; PW-VERDICT and
  * R31-VERDICT anchors unchanged.
+ * v8 (R33, docs/re-r33-parserfields.md): H15 amended in place —
+ * += CMD_STATUS 0xc454 (§1: [31:16] parser_cmd | [9:5] parser_function |
+ * [4:0] cmd_status; the wall signature pcst=a41f03e0 = fn 31 (field max) +
+ * status 0, now decoded programmatically instead of hex pattern-matching;
+ * the driver itself already reads this reg in freeze logs = proven-safe
+ * in-session read),
+ * MANUAL_CMD 0xc4ac read-map decode (§2: parser_command(27:22)==0x29 +
+ * cabac_context_ready(21) handshake bit — NOT naive ==0xa41f; the old
+ * pending counter stays as anchor),
+ * LCU_INFO 0xc458 field decode (§6: [31] eop, [30] uiLeft, [29] uiTop,
+ * [28] uiTopRight, [23:12] uiLin, [11:0] uiCol = wall POSITION witness:
+ * uiLin says where in the picture idx-34 died; compare vs LCU_START),
+ * QUANT_READ 0xc498 marker-bit arbiter (§6: TXHD marks it RO with
+ * marker bits [7]/[15]/[23]=1: set => RO output (mcu lane writes are
+ * no-ops), clear-but-nonzero => GXL drifted, R32 command-port wins).
+ * New separate R33-VERDICT line; PW/R31/R32 anchors unchanged.
  */
 static uint parserwin;
 module_param(parserwin, uint, 0444);
@@ -158,6 +174,7 @@ static struct cb_reg pw[] = {
 	{ 0x4b0, "MEM_RD_ADDR" },		/* v7/R32 §2: shuttle phase ∈ {0x100,0x240} */
 	{ 0x4b4, "MEM_WR_ADDR" },		/* v7/R32 §2: shuttle phase */
 	{ 0x4b8, "MEM_RW_DATA" },
+	{ 0x454, "CMD_STATUS" },			/* v8/R33 §1: fn[9:5]+status[4:0] wall decode */
 };
 #define NPW ARRAY_SIZE(pw)
 #define IDX_WRPTR   0
@@ -167,11 +184,14 @@ static struct cb_reg pw[] = {
 #define IDX_ELR     4
 #define IDX_CORE    6
 #define IDX_FETCH   7
+#define IDX_LCUINFO 8
 #define IDX_PIS     14
 #define IDX_LCUST   15
+#define IDX_QUANT   16
 #define IDX_MANUAL  17
 #define IDX_MEMRD   18
 #define IDX_MEMWR   19
+#define IDX_CMDST   21		/* v8/R33 (appended last: no renumbering) */
 
 static void __iomem *cbio[NCB];
 static void __iomem *pwio[NPW];
@@ -185,6 +205,13 @@ static bool pis_have;
  * busy/ready field hits (fetch engine probe).
  */
 static u64 n_core_dis, n_shuttle, n_fetch_busy, n_fetch_ready;
+/* v8/R33: pcst field decode (§1), MANUAL_CMD read-map (§2), LCU_INFO
+ * position witness (§6), QUANT_READ marker-bit arbiter (§6).
+ */
+static u64 n_pcst_fn31, n_pcst_wall;
+static u64 n_manual_cmd29, n_cabac_ready;
+static u64 n_lcu_nz;
+static u64 n_quant_ro, n_quant_nomark;
 
 /* one sample into a histogram slot (shared by cb/pw tables) */
 static void cb_one(struct cb_reg *c, u32 v)
@@ -282,6 +309,48 @@ static void pw_sample(void)
 	}
 	pis_prev = pis;
 	pis_have = true;
+	/* v8/R33 §1: CMD_STATUS field decode — parser_function[9:5]==31
+	 * (field max) + cmd_status[4:0]==0 is the wall substate (the
+	 * pcst=a41f03e0 signature, now programmatic).
+	 */
+	{
+		u32 cs = pw[IDX_CMDST].last;
+
+		if (((cs >> 5) & 0x1f) == 31)
+			n_pcst_fn31++;
+		if (((cs >> 5) & 0x1f) == 31 && (cs & 0x1f) == 0)
+			n_pcst_wall++;
+	}
+	/* v8/R33 §2: MANUAL_CMD per the READ map (mcu LD feeds on it):
+	 * parser_command(27:22)==0x29 = wall cmd on the manual port,
+	 * cabac_context_ready(21) = the handshake bit. Naive ==0xa41f
+	 * counter above kept as the write-map anchor.
+	 */
+	{
+		u32 mc = pw[IDX_MANUAL].last;
+
+		if (((mc >> 22) & 0x3f) == 0x29)
+			n_manual_cmd29++;
+		if (mc & BIT(21))
+			n_cabac_ready++;
+	}
+	/* v8/R33 §6: LCU_INFO position witness (uiLin[23:12] = row where
+	 * the parser died; nonzero => wall localizable inside the picture).
+	 */
+	if (pw[IDX_LCUINFO].last)
+		n_lcu_nz++;
+	/* v8/R33 §6: QUANT_READ marker-bit arbiter — TXHD RO markers
+	 * [7]/[15]/[23]: all set => RO output (R32 lane-writes are no-ops);
+	 * nonzero with markers clear => GXL drifted, command-port wins.
+	 */
+	{
+		u32 q = pw[IDX_QUANT].last;
+
+		if ((q & 0x808080) == 0x808080)
+			n_quant_ro++;
+		else if (q)
+			n_quant_nomark++;
+	}
 }
 
 static struct task_struct *th;
@@ -474,6 +543,30 @@ static void __exit h13exit(void)
 				n_fetch_busy ? "FETCH-BUSY" : "FETCH-IDLE",
 				arb);
 		}
+		/* v8/R33 arbiter line (separate: PW/R31/R32 anchors
+		 * unchanged). PCST-FN31 = parser_function==31 observed
+		 * (wall substate reached, §1); PCST-WALL = fn31 AND status 0
+		 * (exact a41f03e0-class signature). MANUAL-CMD29 = read-map
+		 * parser_command==0x29 seen on the manual port (§2, the mcu
+		 * re-injection is live); QUANT-RO vs QUANT-CMDPORT vs
+		 * QUANT-ZERO settles the R32 command-port classification
+		 * (§6); lcu_lin/lcuinfo_last = position witness (§6).
+		 */
+		{
+			u32 li = pw[IDX_LCUINFO].last;
+
+			pr_info("h13: R33-VERDICT pcst_fn31=%llu pcst_wall=%llu cmdst_last=0x%08x manual_cmd29=%llu cabac_ready=%llu lcu_nz=%llu lcuinfo_last=0x%08x lcu_lin=%u lcu_start_last=0x%08x quant_ro=%llu quant_nomark=%llu => %s, %s, %s, %s\n",
+				n_pcst_fn31, n_pcst_wall, pw[IDX_CMDST].last,
+				n_manual_cmd29, n_cabac_ready,
+				n_lcu_nz, li, (li >> 12) & 0xfff,
+				pw[IDX_LCUST].last, n_quant_ro, n_quant_nomark,
+				n_pcst_wall ? "PCST-WALL" :
+				n_pcst_fn31 ? "PCST-FN31" : "PCST-CLEAN",
+				n_manual_cmd29 ? "MANUAL-CMD29" : "MANUAL-NO29",
+				n_lcu_nz ? "LCU-POS" : "LCU-ZERO",
+				(n_quant_ro && !n_quant_nomark) ? "QUANT-RO" :
+				n_quant_nomark ? "QUANT-CMDPORT" : "QUANT-ZERO");
+		}
 	}
 	iounmap(vbase);
 }
@@ -481,4 +574,4 @@ static void __exit h13exit(void)
 module_init(h13init);
 module_exit(h13exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6) + R32 core-disable/shuttle/fetch/staging verdicts (v7)");
+MODULE_DESCRIPTION("Read-only HEVC DEC_STATUS step-code poller (H13) + C debug band (H17) + parser window (H15/H16) + R31 element-read/PARSER_INT_STATUS arbiter (v6) + R32 core-disable/shuttle/fetch/staging verdicts (v7) + R33 pcst/MANUAL-readmap/LCU-pos/QUANT-marker verdicts (v8)");
