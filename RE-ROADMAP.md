@@ -514,6 +514,31 @@ Sources of truth (offline, on fatbird):
       in-session readback settles both). H3 note: v0.4 +3 CBREAK_CTRL writes =
       staging class, no new risk. Residues: op2a ST CPC_W live-in feeder,
       vector-entry C-bit tests semantics (both H17-discriminated).
+- [x] **R28 — read-class opcode family 0x18-0x20 census (DONE 2026-12-11 tick 32 →
+      docs/re-r28-readops.md)**: deepening (R26 §6 residue "op1a/1c/1d/1e read
+      variants"; completes the opcode usage map). ISA gate re-passed ×3. **THE FLIP:
+      op18 = ST word, op19 = LD word** (direction test: op18 r live-in 131/194 +
+      dead-after 116, ST-consume 8/194 vs op19 ST-consume 177/282; anchors: boot
+      INTR_MSK←0xfff9, DEC_STATUS status echoes 0x24/0xf0, VLD SHIFTED_DATA ×120
+      pop) — R14 "0x18/19/1f/20 reads" half-wrong, ISA.md inverted. **op1a = LI r,imm16**
+      (NOT memory; boot LI r1,0x400→op34 MSP anchor, zeroing ×90, feeds ST ×105+) and
+      **op1b = OR r,imm16<<16** (v0.4 LI 0x91+op1b 0x6940 = INT_CONTROL 0x69400091
+      exact, R4 value) ⇒ the "MSP×89 read cells" were immediate-value artifacts.
+      **op1c/1d + op38/3c = AMRISC IRQ-control instructions** (imm = IRQ id 1/8-0x18,
+      NOT addresses; strict op38/op3c ×5 pairing; closes the 0xc010/14/18 census
+      trap). WALL-CLASS FINDING: byte-parallel ×3 `LI r9,0xa41f → ST PARSER_MANUAL_CMD
+      0xc4ac → LD 0xc4ac → branch` — the mcu MANUALLY INJECTS the wall command word
+      (idx 34 saturated = exactly the frozen pcst upper 0xa41f03e0) and polls
+      consumption ⇒ H15 sharpened (0xc4ac readback == 0xa41f at park = injection
+      pending). CORRECTIONS: R11 "LMEM_DMA ADR/COUNT read-only" WRONG — mcu programs
+      them via op18 (ADR/COUNT ×14-16, CTRL ×8-10) ⇒ H5 mechanism renamed (mcu
+      copy, not HW auto-arm; observable stands); R23 "zero fw writes 0xc438" = census
+      artifact — 20 op18 STs/image BUT all low-byte commands (0x90/0x88 SEI shuttle
+      ×3 each), **bit 20 never set ⇒ H16 STANDS** + new fact: mcu itself issues the
+      SEI shuttle (vendor-mc runs exercise element-read without host). op1e = LD
+      byte-lane (feeds ST ×126), op1f = bit-test byte-lane (branch-next 44/287,
+      R20 ✓). Residues: op32 singleton, op1f@MSP boot, op1c-vs-1d polarity, 5 LD-fed
+      SHIFT_COMMAND values. No new board hypothesis (R5 hygiene); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -569,6 +594,10 @@ Sources of truth (offline, on fatbird):
   the park on .178: ADR==wkaddr+LMEM_OFFSET confirms the auto-copy; ADR==0 +
   SCRATCH_F==0 confirms the H11 ack-corruption path is live. Board: .178.
   NOTE: reads only — never WRITE these regs (skill hang warning).
+  R28 MECHANISM RENAMED (tick 32, docs/re-r28-readops.md §3): "HW auto-arm" was a
+  census artifact — the mcu PROGRAMS ADR/COUNT/CTRL itself via op18 STs (×14-16
+  each, dump preamble + done-region); observable unchanged (ADR readback still
+  confirms the SCRATCH_F→ADR copy, just mcu-copied not HW-copied).
 - H10 (from R4, ko-only vendor-mode fix, pair-test with H7; SITES CORRECTED by R6):
   making WAIT_FLAG bit1 sticky in vendor mode — drop the `&= ~BIT(1)` clears in
   codec_hevc_parse_next_kick (codec_hevc.c:2541) and the ff-ladder 4-kick rung
@@ -818,6 +847,11 @@ Sources of truth (offline, on fatbird):
   frozen-vs-live pattern names what idx 34 awaits (RESULT/QUANT static ⇒ CABAC-data
   stall; SHIFTED_DATA/LEVEL live ⇒ bit-supply stall), AND CMD_FETCH readback ==
   0x1000 would prove the mcu write-strobe model (R15 §2 direction question).
+  R28 SHARPENING (tick 32, docs/re-r28-readops.md §4): the mcu MANUALLY INJECTS the
+  wall cmd via `LI r9,0xa41f → ST PARSER_MANUAL_CMD 0xc4ac → LD 0xc4ac → branch`
+  (byte-parallel ×3 images) ⇒ at a p9-class park expect **0xc4ac readback == 0xa41f**
+  (injection pending = parser frozen on the manual cmd) vs 0x0000/consumed (freeze
+  downstream); this is now the primary H15 discriminator.
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
   Board: .178 only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
@@ -842,11 +876,40 @@ Sources of truth (offline, on fatbird):
   exactly on the R11 dump heads in all 3 images (0x5e2/0x5ef/0x1004). Observable
   unchanged; += secondary witness: host 0xcc48 byte 0 = last per-frame bit-20 sample
   (in-session read only, same hazard rule).
+  R28 RE-CONFIRMATION + NEW FACT (tick 32, docs/re-r28-readops.md §5): R23's "zero fw
+  writes to 0xc438" was a census artifact — the mcu STs SHIFT_COMMAND ×20/image via
+  op18, but ALL LI-composable values are low-byte commands (0x90/0x88 SEI shuttle ×3
+  each, 0x84/0x4/0x10/0x180/0x380/0x480), bit 20 never set ⇒ observable STANDS. New:
+  the mcu itself issues the SEI shuttle (not only the vendor host) ⇒ on vendor-mc runs
+  the element-read path is firmware-driven — raises the odds of a POSITIVE bit-20
+  capture at the wall clip's head SEI; log 0xc438 full word regardless.
 - H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
   UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 09:16 (tick 32) — R28 DEEPENING executed (checklist R0-R27 closed →
+  bounded deepening per loop rule; R26 §6 designated residue: read-class opcode
+  family 0x18-0x20) → docs/re-r28-readops.md + scripts/mc_r28_readops.py +
+  mc_r28b_readops.py + mc_r28c_disc.py. ISA gate re-passed (file(1)=data, top4==0 ×3)
+  before census. VERDICTS: (1) THE FLIP — op18 = ST word / op19 = LD word (direction
+  test + boot INTR_MSK write + DEC_STATUS 0x24/0xf0 status echoes + SHIFTED_DATA pop
+  anchor); R14 "0x18/19/1f/20 reads" half-wrong, ISA.md inverted; full opcode usage
+  map now coherent (§1 table). (2) op1a = LI r,imm16 (boot MSP anchor, zeroing ×90)
+  and op1b = OR r,imm16<<16 (INT_CONTROL 0x69400091 reconstruction anchor) — the
+  "MSP×89 cells" were immediate artifacts. (3) op1c/1d + op38/3c = AMRISC IRQ-control
+  instructions (imm = IRQ id 1/8-0x18, not addresses; op38/op3c strict ×5 pairing) —
+  closes the 0xc010/14/18 census trap. (4) WALL-CLASS FINDING: byte-parallel ×3
+  LI 0xa41f → ST PARSER_MANUAL_CMD 0xc4ac → LD → branch = mcu manually injects the
+  exact wall command word (idx 34 saturated = frozen pcst upper) and polls
+  consumption ⇒ H15 primary discriminator = 0xc4ac readback at park. (5) CORRECTIONS:
+  R11 "LMEM_DMA read-only" wrong (mcu programs ADR/COUNT/CTRL via op18) ⇒ H5
+  mechanism renamed; R23 "zero fw writes 0xc438" = artifact — 20 op18 STs/image but
+  all low-byte SEI-shuttle commands, bit 20 never set ⇒ H16 STANDS + mcu-issues-SEI
+  new fact (raises H16 positive-capture odds on vendor-mc runs). op1e = LD byte-lane,
+  op1f = bit-test byte-lane (R20 ✓). Residues: op32 singleton, op1f@MSP boot,
+  op1c-vs-1d polarity, 5 LD-fed SHIFT_COMMAND values. No new board hypothesis
+  (queue hygiene R5); no board state touched.
 - 2026-12-11 08:40 (tick 31) — R27 DEEPENING executed (checklist R0-R26 closed →
   bounded deepening per loop rule; R26 §6 designated residue: C-core identity) →
   docs/re-r27-ccore.md + scripts/mc_r27_ccore.py. ISA gate re-passed
