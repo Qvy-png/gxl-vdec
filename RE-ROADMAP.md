@@ -424,6 +424,29 @@ Sources of truth (offline, on fatbird):
   REWRITTEN (bit 20 observable); H3 dump-park trigger now named. Residues:
   op11 A=9 predicate semantics, op20 bit-order assumption, TXHD→GXL field
   transfer, DECODE_SIZE re-audit. No board state touched.
+- [x] **R24 — DECODE_SIZE (0xc35c) full-access re-audit (DONE 2026-12-11 tick 28 →
+  docs/re-r24-decodesize.md)**: deepening (R23 §7-designated). ISA gate re-passed ×3.
+  Census under M1: reads 5/5/6 (golden/blob_12/v0.4), writes ZERO ×3 — old-A-convention
+  control = 0 hits ⇒ Dec-10 "never reads" claim fully explained as scan artifact.
+  FIVE site classes, byte-parallel ×3: (1) dead-cascade latch; (2) vector +0x15 stamp
+  INSIDE the wall spin — blob_12/v0.4 → CPU_TRACE 0xce00 telemetry, **GOLDEN →
+  IMEM_DMA_CTRL 0xcd00**; (3) VLD-refill latch (live corpus 16 hits) — golden kicks
+  SAO_VERSION with the value; (4) done-handler staging (live corpus 18 hits) — cells
+  + pre-WAIT ALU, no branch consumer; v0.4 has a 2nd duplicated site 0x722; (5) cold
+  handler — golden/blob_12 echo DECODE_SIZE into DEC_STATUS full word (st-nibble
+  pollution source candidate if it ever fires), v0.4 writes PARSER_VERSION/
+  MPRED_VERSION kicks instead (H6 becomes a POSITIVE prediction on a v0.4 roll).
+  VERDICT: **no read feeds any branch ⇒ no watermark gate ⇒ T3 + Dec-10 accumulation
+  FAILED verdicts STAND on new grounds** (no-gate, not no-read; T3's 1/3 = lottery).
+  NEW HAZARD (§4): IMEM_DMA_CTRL bit15 = DMA start (pinned by chewitt loader
+  0x8000|(7<<16) recipe) ⇒ golden class-2 store of any watermark ≥0x8000 = spurious
+  IMEM self-reload = fw self-corruption — candidate mechanism for the mislabeled-
+  golden 0/5 incident; and **our esparser feed hook (esparser.c:405) is NOT gated on
+  hevc_vendor_mc** → mainline-protocol run on golden fw arms the same path — ko
+  one-liner flagged for board loop. H13 += 0xce00 = watermark witness on vendor-mc
+  runs. Residues: golden +0x15 firing under mainline protocol unmeasured; op11 A=9
+  (carried); class-5 arming command unknown. No new board hypothesis (R5 hygiene);
+  no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -599,6 +622,11 @@ Sources of truth (offline, on fatbird):
   same-wall-relocated park = mpc 0x43f-0x441-class; ACC path fired (real delta) =
   park 0x87a/0x87c; dump = 0x10ac/0x10d6 (R11/R18 unchanged). Preamble cc=2 block =
   inspection-only (zero host-visible writes) — not a risk. H13 poll set += 0xce04.
+  R24 ADDENDUM (tick 28, docs/re-r24-decodesize.md §5): v0.4's class-5 cold handler
+  writes PARSER_VERSION/MPRED_VERSION alias kicks where blob_12 echoes DECODE_SIZE
+  into DEC_STATUS ⇒ H6 observables (0xc400/0xc800 readback ≠ reset default) are
+  POSITIVE predictions on a v0.4 roll; v0.4 also gained a 2nd class-4 staging read
+  @0x722 (park-window witness near the ACC service block). No park-prediction change.
 - H13 (from R11, read-only tracer, cheap): the mcu writes step codes into DEC_STATUS bits 15:8
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
@@ -639,6 +667,11 @@ Sources of truth (offline, on fatbird):
   statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
   byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
   POSITIVE test that the cascade is vector-entered. Expect only dump-window 0x20 if it fires.
+  R24 NOTE (tick 28): on a vendor-mc run, CPU_TRACE 0xce00 slot 0 = the DECODE_SIZE
+  watermark echoed per STREAM_RD-ack (class-2 site, inside the wall spin) — a
+  nonzero climbing 0xce00 is a free witness our feed hook is live. NEVER pair golden
+  fw with the watermark discipline: golden's same site stores it into IMEM_DMA_CTRL
+  (bit15 = DMA start) = fw self-corruption (docs/re-r24-decodesize.md §4).
 - H14 (from R14, read-only tracer, gates H3): the vector base is re-armed from
   SCRATCH_I once per decoded picture (blob_12 0xf49, inside the decode-done
   handler), and the vendor mc OVERWRITES SCRATCH_I itself at 0x9ed/0xa01 — but the
@@ -699,6 +732,25 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 06:50 (tick 28) — R24 DEEPENING executed (checklist R0-R23 closed →
+  bounded deepening per loop rule; R23 §7-designated DECODE_SIZE re-audit) →
+  docs/re-r24-decodesize.md + scripts/mc_r24_decodesize.py. ISA gate re-passed
+  (file(1)=data, top4==0 ×3) before census. READS 5/5/6, WRITES 0 ×3; old-A-convention
+  control = 0 hits ⇒ Dec-10 "never reads" claim = scan artifact, formally retracted.
+  5 site classes (§2): dead-cascade / vector+0x15 stamp IN the wall spin (blob_12+v0.4
+  →CPU_TRACE telemetry; GOLDEN →IMEM_DMA_CTRL) / VLD-refill latch (live, golden kicks
+  SAO_VERSION) / done-handler staging (live, cells+pre-WAIT ALU; v0.4 2nd site 0x722) /
+  cold handler (golden+blob_12 echo DECODE_SIZE into DEC_STATUS full word = st-nibble
+  pollution candidate; v0.4 → PARSER/MPRED_VERSION kicks = H6 positive on v0.4).
+  VERDICT: no read feeds any branch ⇒ NO watermark gate ⇒ T3 + Dec-10 accumulation
+  DEAD verdicts stand on new grounds (no-gate not no-read; T3 1/3 = lottery).
+  NEW HAZARD: IMEM_DMA_CTRL bit15=DMA start (chewitt loader recipe) ⇒ golden class-2
+  store of watermark ≥0x8000 = spurious IMEM self-reload = fw self-corruption —
+  candidate mechanism for the mislabeled-golden 0/5 incident; our esparser feed hook
+  (esparser.c:405) is NOT gated on hevc_vendor_mc → mainline+golden pairing arms it —
+  ko one-liner flagged for board loop (NOT touched here: offline loop). H13 += 0xce00
+  watermark-witness note; H3 += v0.4 class-5 kick delta. No new board hypothesis
+  (queue hygiene R5); no board state touched.
 - 2026-12-11 06:35 (tick 27) — R23 DEEPENING executed (checklist R0-R22 closed →
   bounded deepening per loop rule; adjudicated the live R18/R19/R20 dump-guard
   identity collision: "LMEM[0x87] b4" vs "0xc438 bit 4" = same instruction under
