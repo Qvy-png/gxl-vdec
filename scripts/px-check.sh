@@ -141,7 +141,10 @@ N=$((HW < SW ? HW : SW))
 if [ "$N" -ge 1 ]; then
   head -c $((N*FRAMESIZE*3/2)) "$OUT/hw.nv12" > "$OUT/hw$N.nv12"
   head -c $((N*FRAMESIZE*3/2)) "$OUT/sw.nv12" > "$OUT/sw$N.nv12"
-  PSNR=$("$FFBIN/ffmpeg" -v error -f rawvideo -s 1920x1080 -pix_fmt nv12 -i "$OUT/hw$N.nv12" \
+  # NO -v error here: the psnr summary line is logged at INFO level — with -v error
+  # it never appears and PSNR parses empty => false QUALITY-BUG on a perfect decode
+  # (caught by tick-136 host-side dry-run).
+  PSNR=$("$FFBIN/ffmpeg" -f rawvideo -s 1920x1080 -pix_fmt nv12 -i "$OUT/hw$N.nv12" \
     -f rawvideo -s 1920x1080 -pix_fmt nv12 -i "$OUT/sw$N.nv12" \
     -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
 else

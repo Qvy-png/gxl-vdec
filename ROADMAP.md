@@ -604,8 +604,8 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       serial tap). Runs on the same healthy boot as the branch ladders; if .178 yields
       >35 dB average => banked 70/150 record is pixel-real; low PSNR with correct depth
       => decode-quality bug, new work item.
-      **SCRIPTED tick 132: scripts/px-check.sh (md5 3b2ae163, deployed copy
-      ~/hevc-unattended/px-check.sh) — one command end-to-end: hard .178-IP guard +
+      **SCRIPTED tick 132: scripts/px-check.sh (md5 3023c72e after tick-136 fix,
+      deployed copy ~/hevc-unattended/px-check.sh) — one command end-to-end: hard .178-IP guard +
       hostname gate (aml-4 family) + watchdog-holder gate (h10-ab pattern) + no-stray-gst
       + stream/ko md5 gates BOTH ends; live-deploys pinned p4off-5663e867 to /tmp with
       the validated ladder insmod cfg (vendor_mc=1 pswd=100 p4=0 p5=1 p8a=100); cap via
@@ -3862,3 +3862,36 @@ THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watc
 health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
 If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+
+- TICK 136 (2026-12-11 ~11:39-11:47): HOST-SIDE STEP — **PX dry-run caught PSNR-parse
+  DEADNESS (false QUALITY-BUG on perfect decode) — FIXED + end-to-end validated.**
+  (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN; .136 aml-2 factory-only boot ef76ef34
+  untouched; .178 aml-4 STILL poisoned — boot bcbff6f8 up 7h13 at check, fake-RPM class,
+  NO user cycle; POWER CYCLE OWED, ask #31, normal unplug suffices. Watcher pid 2546615
+  healthy single instance (3h00 into 12 h ceiling ~20:39), armed-unfired, chain logs
+  absent. RE loop: tick 35 (564c419) latest commit; untracked scripts/mc_r32_parserwindow.py
+  + mc_r32b_fetch.py = R32 in progress (shared-repo discipline: untouched). Forgejo
+  HEAD==master 8beecea.)
+  STEP: host-side queue nominally EMPTY, so pre-validated the PX harness half that runs
+  on fatbird (never exercised — tick 132 was static-only): (1) artifact gates OK (ko
+  5663e867, stream 320bacb1, ffmpeg 9.0.1 present); (2) truncated-input SW ref decode
+  works exactly as scripted: 250000 B -> 15 frames, rc=0; (3) depth-check python
+  returns OK on real frames; (4) **DEFECT FOUND: the PSNR ffmpeg call carried
+  `-v error`, but the psnr filter prints its summary at INFO level — the grep for
+  `average:` matched NOTHING, PSNR parsed empty, and the verdict awk scored 0 =>
+  EVERY run would have reported QUALITY-BUG even on a pixel-perfect decode.** Fix:
+  drop `-v error` from the PSNR call only (SW-decode call keeps it). Validated the
+  fixed block end-to-end: identical-input pair -> average:inf -> sentinel 999.0 ->
+  PIXEL-REAL; sw-vs-random-noise -> 8.18 -> QUALITY-BUG branch. bad-board guard
+  re-verified rc=1 (refuses .104 before any ssh). bash -n clean. New md5 3023c72e,
+  deployed copy ~/hevc-unattended/px-check.sh synced (repo==deployed verified).
+  Would have silently poisoned tonight's PX verdict — the whole point of PX was to
+  ground the 70/150 record.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — NOW v6); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (NOW md5 3023c72e, PSNR-parse fixed).
+If still hostile: idle-hold + watcher health-check (host-side queue EMPTY; do NOT
+retry filesink/dump pipelines on .104). If the watcher expires (~20:39) without a
+cycle, re-arm it (background+persist discipline, tick-97 lesson).
