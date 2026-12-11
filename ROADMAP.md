@@ -3467,3 +3467,28 @@ a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17 se
 EMPTY — H17 was the last queued pre-code candidate; remaining RE handoffs H12/H11/
 H10/H5/H1/H2/H3 all need the board itself). If the watcher expires (~20:39) without
 a cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 125 (2026-12-11 ~09:29-09:35): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY, per tick-124). (.104 aml-1 UP boot 83a68444 up9h23 — soak-lab probe CLEAN:
+  hevc-wd active, meson_vdec loaded, scaling_cur 1200000 (fleet cap holding), ring
+  quiet since 07:58 benign rc-remote line; .136 aml-2 UP factory-only ~11h44 untouched;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 5h03 at check = same tick-96 AO-toggle
+  boot, NO user cycle yet; POWER CYCLE OWED, ask #20, normal unplug suffices.)
+  WATCHER INTEGRITY RE-VERIFIED: pid 2546615 healthy single instance (~55 min into 12 h
+  ceiling ~20:39), no .watch-fired, chain logs not created — armed-unfired. NEW CHECK
+  this tick: a bare-ssh probe of .178 auth-failed (no default key) — confirmed the
+  watcher AND h11-ab.sh both carry the aml-4 deploy key explicitly
+  (-i ~/Code/gxl-venc/deploy_key, watcher line 7, ladder BOARD profile 178), so the
+  auto-chain WILL fire on return; my probe was the error, not the board. RE-HANDOFF
+  RE-CHECK: RE loop still tick 31 (R27 C-core dossier); scripts/mc_r28*.py untracked =
+  RE loop WIP (shared-repo discipline: untouched). Hypothesis queue H12 (top) + H11 +
+  H10 + H5 + H1/H2/H3 ALL .178-board-gated — nothing consumable host-side or on
+  .104/.136. Forgejo hygiene: HEAD 40e3b5c == forgejo/master, worktree clean (except
+  RE WIP files). No board touched beyond read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17 session
+(h13-session.sh qvy@192.168.1.178 — v4); THEN r0b3-h1.sh 178 (H1 probe). If still
+hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
+expires (~20:39) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).
