@@ -3772,3 +3772,29 @@ THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (scripted now — one command). If 
 hostile: idle-hold + watcher health-check (host-side queue now genuinely EMPTY — PX
 scripting was the last pre-codeable gap). If the watcher expires (~20:39) without a
 cycle, re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 133 (2026-12-11 ~11:08-11:15): IDLE-HOLD + **boot_id-slice pre-flight audit (chain
+  gate CONFIRMED correct)**. (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN: hevc-wd active,
+  1200MHz cap holding, no gst residue; .136 aml-2 factory-only boot ef76ef34 untouched;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up since 04:27 (~6h45 at check), NO user cycle;
+  POWER CYCLE OWED, ask #28, normal unplug suffices. Watcher pid 2546615 healthy single
+  instance (~2h31 into 12 h ceiling ~20:39), armed-unfired, no .watch-fired, chain logs
+  absent. Forwarder LIVE (offsets touched 11:10). RE loop: R31 in progress (untracked
+  mc_r31_fieldmap.py/mc_r31b_ctx.py/docs/re-r31-fieldmap.md — shared-repo discipline:
+  untouched). Forgejo HEAD==master 76a770c.)
+  AUDIT: an ad-hoc probe used `tail -c 9` on boot_id and saw 531af6a8 on .178 — false
+  alarm (bcbff6f8 is the HEAD slice; full id bcbff6f8-8850-...-2aea531af6a8, same poison
+  boot). Turned into a real pre-flight: verified EVERY chain script uses the head slice
+  consistently — return-watch-h11.sh BADBOOT="a688df68 bcbff6f8" + cut -c1-8 (fires only
+  on a boot that differs from BOTH hostile ids), h10-ab/h11-ab/p13-ab BID=cut -c1-8,
+  px-check.sh BID=cut -c1-8. Tonight's auto-chain cannot mis-fire on the poison boot.
+  Also confirmed on-board: fake-RPM 80008000 signature present in current dmesg (poison
+  persists as expected), /tmp ko still B2 build 37fb7c62, meson_vdec flash-loaded refcnt 0.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If still hostile: idle-hold + watcher
+health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines on .104).
+If the watcher expires (~20:39) without a cycle, re-arm it (background+persist
+discipline, tick-97 lesson).
