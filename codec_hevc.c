@@ -73,6 +73,24 @@ static int hevc_p8a_swait_ms = 100;
 module_param(hevc_p8a_swait_ms, int, 0644);
 MODULE_PARM_DESC(hevc_p8a_swait_ms, "search-wait grace after decode-done (0 = old kick)");
 
+/* B1 (Branch B1 pre-code, tick 92 — board-ready, gated on the P13 verdict):
+ * event-driven parse-next at the P8a FALLBACK point. RE ticks 20-21 named the
+ * wall spins at firmware level: the MCU hot-re-serves the CMD_FETCH parse
+ * service (observed mpc 0x1dc..0x1df) and the STREAM_RD-ack handler
+ * (0x3ef..0x3f1); the VLD shift-refill halt window [0x6e8,0x701] is the P4
+ * lesson. A host 4-kick landing while the MCU is inside one of these windows
+ * collides with the re-serve handshake (the a41f03e0 freeze class). When
+ * enabled: defer the FALLBACK kick while mpc is inside a window; kick when
+ * the MCU has left it (EXIT) or after hevc_b1_wait_ms of deferral (TIMEOUT =
+ * current behavior, no regression). 0 = off, reduces EXACTLY to current.
+ */
+static int hevc_b1_mpcgate;
+module_param(hevc_b1_mpcgate, int, 0644);
+MODULE_PARM_DESC(hevc_b1_mpcgate, "B1: defer parse-next kick while mpc is inside the named re-serve spin windows (0=off=current)");
+static int hevc_b1_wait_ms = 200;
+module_param(hevc_b1_wait_ms, int, 0644);
+MODULE_PARM_DESC(hevc_b1_wait_ms, "B1: max deferral past the swait deadline before the timeout kick");
+
 /* P9: parked-ack freshness via rd-advance. A level answer (no mbox pulse)
  * leaves ev_seq frozen, so parked_gen cannot tell a NEW answer to the
  * latest parse-next kick from the SAME stuck level still sitting there.
@@ -538,6 +556,12 @@ struct codec_hevc {
 	unsigned long swait_deadline;
 	u32 swait_autonomous;
 	u32 swait_fallback;
+
+	/* B1 mpc-gate deferral state (session-scoped) */
+	unsigned long b1_deadline;	/* 0 = not deferring */
+	u32 b1_defers;			/* deferrals taken */
+	u32 b1_exit_kicks;		/* kicks landed with mpc OUTSIDE */
+	u32 b1_timeout_kicks;		/* kicks landed still INSIDE after wait */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -2688,6 +2712,17 @@ static bool codec_hevc_h7_rekick(struct codec_hevc *hevc, u32 inq, u32 stq)
 	return true;
 }
 
+/* B1: the named MCU re-serve spin windows (RE ticks 20-21, blob_12 CFG
+ * model; mpc = DOS 0xcc18 — the same read the pswd SILENT line does,
+ * proven safe inside an active session).
+ */
+static bool codec_hevc_b1_in_spin(u32 mpc)
+{
+	return (mpc >= 0x1d5 && mpc <= 0x1e5) ||	/* CMD_FETCH parse-service re-serve */
+	       (mpc >= 0x3e6 && mpc <= 0x3f5) ||	/* STREAM_RD-ack handler re-serve */
+	       (mpc >= 0x6e8 && mpc <= 0x701);		/* VLD shift-refill halt window */
+}
+
 static void codec_hevc_decode_poll(struct work_struct *w)
 {
 	struct codec_hevc *hevc = container_of(to_delayed_work(w),
@@ -2729,6 +2764,36 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 			goto unlock;
 		}
 		if (time_after(jiffies, hevc->swait_deadline)) {
+			if (hevc_b1_mpcgate) {
+				u32 mpc = amvdec_read_dos(core, 0xcc18);
+
+				if (codec_hevc_b1_in_spin(mpc)) {
+					if (!hevc->b1_deadline)
+						hevc->b1_deadline = jiffies +
+							msecs_to_jiffies(hevc_b1_wait_ms);
+					if (!time_after(jiffies, hevc->b1_deadline)) {
+						hevc->b1_defers++;
+						dev_info(core->dev,
+							 "hevc-b1: mpc=%05x in re-serve spin -> defer parse-next n=%u\n",
+							 mpc, hevc->b1_defers);
+						schedule_delayed_work(&hevc->decode_poll,
+								      msecs_to_jiffies(20));
+						goto unlock;
+					}
+					hevc->b1_timeout_kicks++;
+					dev_info(core->dev,
+						 "hevc-b1: TIMEOUT kick mpc=%05x still-in-spin tout=%u exit=%u\n",
+						 mpc, hevc->b1_timeout_kicks,
+						 hevc->b1_exit_kicks);
+				} else {
+					hevc->b1_exit_kicks++;
+					dev_info(core->dev,
+						 "hevc-b1: EXIT kick mpc=%05x exit=%u tout=%u\n",
+						 mpc, hevc->b1_exit_kicks,
+						 hevc->b1_timeout_kicks);
+				}
+				hevc->b1_deadline = 0;
+			}
 			hevc->swait_armed = 0;
 			hevc->swait_fallback++;
 			dev_info(core->dev,

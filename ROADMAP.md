@@ -474,6 +474,23 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
             orthogonal follow-up arm if P13 shows effect. RE-PINNED: ko
             p13b-cad05477 (BTF-stripped, vermagic OK, p13 param intact), both
             ladder copies updated (md5 8186eec8), provenance chain re-verified.
+- [x] **B1 — Branch B1 mpc-gate skeleton PRE-CODED (tick 92, board-ready, awaits P13
+      verdict = Branch B)**: params `hevc_b1_mpcgate` (0644, default 0 = reduces
+      EXACTLY to current, no extra reg read when off) + `hevc_b1_wait_ms` (default
+      200). Hooked at the P8a FALLBACK point ONLY: while mpc (DOS 0xcc18 — same
+      read the pswd SILENT line does, proven safe inside an active session) sits
+      inside the named re-serve windows [0x1d5..0x1e5] CMD_FETCH / [0x3e6..0x3f5]
+      STREAM_RD-ack / [0x6e8..0x701] VLD-halt (RE ticks 20-21 + P4 lesson),
+      defer the parse-next 4-kick (20 ms re-poll, swait_armed kept); kick when
+      mpc exits (EXIT) or after wait_ms (TIMEOUT = old behavior floor).
+      Evidence lines `hevc-b1: defer/EXIT/TIMEOUT` + session counters. ko
+      b1-06e28d53 pinned (BTF-stripped, vermagic OK, full param superset incl.
+      p13/h10/h11 — verified via modinfo + strings). Ladder scripts/b1-ab.sh
+      (arms 1/0, fixed cfg p4=0 p5=1 p8a=100 h10=0 h11=0 p13=0, self-checks
+      baseline-silent + exit+tout==fb, tick-78 same-boot retry). Verdict space
+      in ladder header: EXIT-dominated+band-hold => collision theory lives;
+      TIMEOUT-dominated at the wall => re-serve waits on dead resource, B1 is
+      hygiene-only and B2/GET_DATA or the collision premise itself is next.
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2500,4 +2517,44 @@ boot. If still hostile: host-side only — queue empty (all kos pinned+reviewed,
 ladders chained+audited, design delta shipped); candidate: pre-code Branch B1
 mpc-window gate as a param-gated skeleton so it is board-ready the moment P13
 verdict lands (RE-queue items belong to hevc-re-loop).
+
+- TICK 92 (2026-12-11 ~03:08-03:25): HOST-SIDE TICK — **BRANCH B1 PRE-CODED:
+  mpc-gate skeleton IMPLEMENTED+BUILT+PINNED+ladder ready** (tick-91 queued step).
+  (.104 aml-1 UP boot 83a68444 untouched; .136 aml-2 UP factory-only; .178 STILL
+  on poisoned boot a688df68 up 4h23 at check — POWER CYCLE OWED, 15th ask stands,
+  normal cycle suffices; watcher pid 1869789 healthy single-instance, ~30 min into
+  12 h ceiling ~14:39, no .watch-fired, h11-ab178.log unchanged since 22:52.)
+  (1) WINDOWS SOURCED from RE docs, not guessed: CMD_FETCH re-serve spin
+      mpc 0x1dc..0x1df observed (re-r17 §4, chain head 0x111→0x130→0x2e6) ->
+      gate window [0x1d5,0x1e5]; STREAM_RD-ack spin 0x3ef..0x3f1 (vector 0x020→
+      0x3e1, squashed 0x3e6) -> [0x3e6,0x3f5]; VLD shift-refill halt
+      [0x6e8,0x701] (P4 proven). Margins cover the oscillation + one step.
+  (2) CODE (repo codec_hevc.c, worktree synced md5 113e11e4): params
+      `hevc_b1_mpcgate` (0644, 0=off reduces EXACTLY to current — the mpc read
+      itself is inside the gate) + `hevc_b1_wait_ms` (200). Hook at the P8a
+      FALLBACK branch of codec_hevc_decode_poll ONLY (the 'timed vendor-DONE
+      4-kick' per §6 B1): in-spin -> defer (swait_armed stays 1, 20 ms re-poll,
+      b1_deadline caps total deferral); outside -> EXIT kick; deadline ->
+      TIMEOUT kick = old behavior floor. Session counters b1_defers/
+      b1_exit_kicks/b1_timeout_kicks; three `hevc-b1:` dev_info evidence lines.
+      mpc read = amvdec_read_dos(core, 0xcc18), same register the pswd SILENT
+      line already reads in this exact work-context => no new silicon risk.
+  (3) BUILD: ~/hevc-bisect-wt (md5-verified == repo HEAD pre-copy 555f9a39),
+      podman armbian-build:59dc208d make modules (BUILD-RC=0), BTF stripped ->
+      ko PINNED b1-06e28d53-meson-vdec.ko (+md5 sidecar). Verified: vermagic
+      7.2.15-edge-meson64, NO BTF, param superset intact (b1 + p13 + h10 + h11 +
+      p4..p12 all present), evidence strings present in binary (hevc-b1 x3,
+      ff-arm, skip-engine-disarm). NOTE: the rouge 7.2 worktree is STALE for
+      this driver (no vendor_mc era code) — bisect-wt is the true build tree.
+  (4) LADDER scripts/b1-ab.sh (live + repo md5 6c715243, bash -n clean): arms
+      b1=1/0, fixed cfg p4=0 p5=1 p8a=100 h10=0 h11=0 p13=0 (isolates B1),
+      same-boot retry (tick-78), self-checks: baseline arm must show
+      exitk=toutk=0; gate arm exit+tout must equal fb. NOT chained into the
+      watcher — B1 runs only after the P13 verdict selects Branch B (design §6).
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), then decide Branch from P13 aut= counts;
+if Branch B -> run b1-ab.sh 2 178 on the same healthy boot. If still hostile:
+host-side only — candidates: (a) static review round 1 of the B1 diff (lock
+context, counter reset points, window overlap sanity), (b) B2 BUFEMPTY GET_DATA
+top-up diff vs vendor §1 row (pre-code skeleton like B1, param-gated).
 
