@@ -3238,3 +3238,39 @@ THEN r0b3-h1.sh 178 (H1 probe) on the same healthy boot once meson-vdec chain wo
 done. If still hostile: idle-hold + watcher health-check (host-side queue EMPTY again
 unless RE posts a new handoff). If the watcher expires (~16:43) without a cycle,
 re-arm it (background+persist discipline, tick-97 lesson).
+
+- TICK 117 (2026-12-11 ~08:05-08:12): HOST-SIDE STEP — **r0b3-h1.sh STATIC REVIEW
+  ROUND 1: CLEAN, no rebuild** (tick-116 artifact got pre-board review per B1/A12
+  precedent — B1's review caught a real defect, so every board-bound ladder gets one).
+  (.104 aml-1 UP boot 83a68444 up7h59 untouched; .136 aml-2 UP factory-only up10h20;
+  .178 aml-4 STILL poisoned — boot bcbff6f8 up 3h39 at check = same tick-96 AO-toggle
+  boot, NO user cycle yet; POWER CYCLE OWED, ask #16 stands, normal unplug suffices.
+  Watcher pid 2318945 healthy single instance, 3h23 into 12 h ceiling (~16:43), no
+  .watch-fired, chain logs not created — armed-unfired. NOTE: .178 ssh needs the
+  gxl-venc deploy_key (plain key auth refused — first probe false-alarmed, re-probe OK).)
+  Review findings: (1) DYNDBG FILENAME VERIFIED — ladder arms `file amvdec_helpers.c +p`;
+  the `done, ts` dev_dbg call site is amvdec_helpers.c:792 in external/chewitt-amvdec
+  (stateful tree uses vdec_helpers.c — different file, correct here), and the LOAD line
+  self-checks with a MISSING marker (tick-69 blindness trap covered). (2) FW-OVERRIDE
+  TIMING VERIFIED — request_firmware happens in amvdec_1_start (:334, session stream-on
+  path :399), NOT at probe/insmod, so the firmware_class.path write at :81 lands before
+  any firmware request; /lib/firmware never touched, reset on both normal + SKIP-ELEMENT
+  teardown paths. (3) ARTIFACT PROVENANCE: ko md5 a31f64a9 == ladder gate; vermagic
+  7.2.15-edge-meson64 == .178 running kernel; of_match includes amlogic,gxl-vdec alias
+  (co-existence hazard real — /tmp-only deploy correct, modules dir never touched).
+  (4) GATES: poison boot double-gated (host :112 + board :66 via POISON env), WD gate
+  = PID1 RuntimeWatchdog 'min' OR hevc-wd (.178: PID1 holds it — satisfied), gst-clean
+  + meson_vdec-loaded pre-rmmod state gate (:70-71 refuses unexpected states),
+  md5-gates all three artifacts board-side, SURVIVED/LOAD-FAIL classification intact,
+  $4 WD-gate quoting through sudo env verified sound, pkill -x (not -f) safe.
+  (5) NON-DEFECT NOTES: teardown failures print AFTER the RESULT line — host only
+  greps ^RESULT, but the watcher chain's own :71 gate refuses to roll on a board
+  missing meson_vdec, so a failed restore surfaces as LOAD-refuse, never a silent
+  bad roll; worst-case rmmod-meson-amvdec failure = manual check, flagged in log.
+  NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+  h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+  a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session;
+  THEN r0b3-h1.sh 178 (H1 probe, now review-cleared) on the same healthy boot. If
+  still hostile: idle-hold + watcher health-check (host-side queue EMPTY — r0b3 review
+  was the last pre-queueable item). If the watcher expires (~16:43) without a cycle,
+  re-arm it (background+persist discipline, tick-97 lesson).
