@@ -2401,3 +2401,38 @@ manual. If still hostile: host-side only (RE-queue items belong to hevc-re-loop)
   h11-ab178.log; else host-side only (queue: nothing pending — all kos pinned +
   reviewed; RE-queue items belong to hevc-re-loop).
 
+- TICK 89 (2026-12-11 ~02:35-02:50): HOST-SIDE TICK — **RETURN-AUTOMATION CHAIN AUDIT
+  (post tick-88 reorder) — CLEAN; watcher re-armed 12 h + duplicate watchers killed.**
+  (.104 aml-1 UP boot 83a68444 untouched, .136 aml-2 UP factory-only; .178 STILL on
+  poisoned boot a688df68 up 3h51 at check — POWER CYCLE OWED, 15th ask stands: normal
+  cycle suffices.)
+  (1) WATCHER LOGIC (return-watch-h11.sh): BADBOOT gate a688df68 correct (fires only on
+  boot_id != hostile); pgrep guard covers h11/h12 ladders; single-shot + .watch-fired
+  marker; ssh-true double-check before firing h11-ab.sh 2 178. Sound.
+  (2) PRE-CHAIN WIRING (h11-ab.sh tick-88 reorder): h10-ab -> p13-ab run BEFORE any H11
+  roll (.178 only), AFTER the ko+stream md5 gates (lines 44-50 precede the pre-chain) —
+  safe ladders bank first, hazardous skip arm last. Fail-safe verified: if h10-ab loses
+  the board, p13-ab aborts on unreachable and the H11 loop exits BOARD-LOST before
+  roll 1. No forced-reboot path anywhere (tick-78 same-boot retry rule holds).
+  (3) ARTIFACT INTEGRITY: all pinned kos match sidecars — h10-145a77f2, h11-f473d04b,
+  p4off-5663e867, p13b-cad05477b3de048350530285d95c8519 (NOTE: full-hash filename;
+  tick-86 shorthand 'p13b-cad05477-meson-vdec.ko' does NOT exist on disk — ladder
+  references the full name correctly, no action). p13b ko: vermagic OK, NO BTF,
+  hevc_p13_search + full param superset present. Stream md5 320bacb1 == all three
+  ladder gates.
+  (4) COUNTER-STRING vs ko VERIFIED: p13b ko emits 'ff-arm', 'skip engine disarmed',
+  'P8a AUTONOMOUS', 'P8a FALLBACK' (all 1 hit); H10 evidence path = wf=%08x on the
+  'hevc-pswd: SILENT' line (present in ko), ladder greps exactly that + bidirectional
+  self-check (sticky arm must park wf=3, baseline wf=1). All three ladders bash -n
+  clean, live == repo md5 (h10 ac11fc27, p13 8186eec8, h11 23e24b88).
+  (5) WATCHER HOUSEKEEPING FOUND NEEDED: old watcher (pid 1383896, 10 h ceiling) would
+  have EXPIRED ~09:30 — before a likely morning power cycle — and a leftover tick-78
+  'downwatch' (pid 1367211) would have armed a DUPLICATE watcher when the board goes
+  down (double-fire race on h11-ab). Both killed; single fresh watcher re-armed
+  (pid 1869789, tracked background, persist_on_release, 12 h ceiling -> ~14:40,
+  log ~/hevc-runs/return-watch-h11-20261211-0239.log).
+  NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+  (watcher auto-chain H10 -> P13 -> H11), then H13 v3 session manual on same healthy
+  boot (h13-session.sh qvy@192.168.1.178). If still hostile: host-side only; watcher
+  health-check (alive + single instance) each tick until the cycle lands.
+
