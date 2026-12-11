@@ -106,6 +106,19 @@ MODULE_PARM_DESC(hevc_b1_wait_ms, "B1: max deferral past the swait deadline befo
  * Deviation (documented): the ff/fd choice uses the ISR-latched st, not a
  * live re-read — our isr_body runs synchronously at the latch point, the
  * vendor re-reads asynchronously in work context.
+ * Deviation (tick-95 review): our gate reads HEVC_STREAM_LEVEL (hardware
+ * vififo level NOW) where the vendor gates on r = bytes vdec_sync_input
+ * just moved from the ring buffer; correlated "enough data" checks, not
+ * identical quantities — the below= counter measures fall-through rate.
+ * Semantics (tick-95 review): the B2 branch arms NO fallback timer — the
+ * ff/fd write presumes the MCU hot-polls DEC_STATUS (RE CFG model). If
+ * blob_12 is instead parked awaiting a command, the answer goes
+ * unconsumed and the session stalls until the harness kill: that is the
+ * Branch-B2 premise FAILING LOUD (band collapse on the b2=1 arm), not a
+ * hazard — do not mistake it for a new wall class. The below= counter is
+ * only emitted on the next answer line, so a roll with zero answers
+ * reads below=0 despite fall-throughs; the be>0/ans=0 ladder NOTE
+ * covers the ambiguity.
  */
 static int hevc_b2_getdata;
 module_param(hevc_b2_getdata, int, 0644);

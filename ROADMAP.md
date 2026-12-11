@@ -2681,3 +2681,51 @@ If still hostile: host-side only — candidates: (a) B2 static review round 1
 (lock context, fall-through path byte-identity vs old recipe, counter reset),
 (b) re-audit h13poll-v3 power-window gating against the H11 lesson (strobe
 drain/ack load-bearing).
+
+- TICK 95 (2026-12-11 ~03:53-04:15): HOST-SIDE TICK — **B2 STATIC REVIEW ROUND 1
+  DONE: CLEAN, no rebuild needed** (tick-94 queued candidate (a)). (.104 aml-1 UP
+  boot 83a68444 untouched; .136 aml-2 UP factory-only; .178 STILL on poisoned boot
+  a688df68 up 5h08 at check — POWER CYCLE OWED, 16th ask stands, normal cycle
+  suffices; watcher pid 1869789 healthy single-instance, ~1h14 into 12 h ceiling
+  ~14:39, no .watch-fired.)
+  (1) VENDOR EVIDENCE RE-VERIFIED DIRECT from vh265.c (not from the tick-94
+      worklog): work site :9109+ = `r=vdec_sync_input(); if (r>=0x200)
+      {HEVC_DECODE_SIZE += r; DEC_STATUS = (live==HEVC_DECODE_BUFEMPTY2 ?
+      HEVC_ACTION_DONE : HEVC_ACTION_DEC_CONT)}` else GET_DATA_RETRY reschedule;
+      ISR site :7449 just sets dec_result + schedules work. NO 0x5, NO kick,
+      NO bit1 clear at the response site — tick-94 diff CONFIRMED accurate.
+      Constants match: ACTION_DONE=0xff, DEC_CONT=0xfd (vh265.c:604), our
+      st==0x24->ff maps vendor live==BUFEMPTY2->ff.
+  (2) REVIEW ITEMS ALL CLEAN: lock context — B2 block runs in isr_body under
+      hevc->lock (threaded-IRQ/work ctx, same as old recipe at same site);
+      HEVC_STREAM_LEVEL read already done at 8+ sites in this context (no new
+      silicon access); config_decode_size uses spin_lock_irqsave(ts_spinlock)
+      = context-safe; goto unlock = bare return, lock released by caller —
+      same exit as old path. Fall-through byte-identity: b2=0 skips the whole
+      block -> old recipe at :3882-3888 byte-identical; 0x22 excluded from the
+      inner gate (vendor does not GET_DATA-answer SEARCH_BUFEMPTY); lvl<0x200
+      = counter++ then old recipe. Counter reset: b2_ff/fd/below are struct
+      codec_hevc fields, kzalloc'd per session (:1083) -> start 0. esparser
+      feed work still scheduled BEFORE the gate (async vdec_sync_input
+      equivalent preserved). Ladder math sound: runner does dmesg -C per roll
+      so be/ans/below are per-roll; be counts only st=(20|24) so ans+below==be
+      holds.
+  (3) DEVIATIONS FOUND + DOCUMENTED IN-CODE (comment-only edit, repo md5
+      883035c4, worktree synced identical; pinned ko b2-37fb7c62 UNAFFECTED —
+      comments do not change the binary, provenance chain intact):
+      (a) gate quantity: we read vififo LEVEL NOW vs vendor r = bytes JUST
+          synced from ring buffer — correlated, not identical; below= measures
+          fall-through rate.
+      (b) NO fallback timer on the B2 branch: ff/fd presumes MCU hot-polls
+          DEC_STATUS (RE CFG model). If blob_12 is parked awaiting a command
+          instead, the answer goes unconsumed and the session stalls to the
+          harness kill = Branch-B2 premise FAILING LOUD (band collapse on
+          b2=1 arm), NOT a new wall class — do not chase the stall itself.
+      (c) below= is only emitted on the next answer line: a zero-answer roll
+          reads below=0 despite fall-throughs; ladder be>0/ans=0 NOTE covers.
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), decide Branch from P13 aut= counts;
+if Branch B -> b1-ab.sh 2 178 then b2-ab.sh 2 178 on the same healthy boot.
+If still hostile: host-side only — candidate: re-audit h13poll-v3 power-window
+gating against the H11 lesson (strobe drain/ack load-bearing) — last queued
+host-side item before the loop is purely board-gated.
