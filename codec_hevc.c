@@ -2092,12 +2092,20 @@ static void codec_hevc_fetch_rpm(struct amvdec_session *sess)
 
 	if (hevc_vendor_mc && !hevc_h11_skip) {
 		/* Vendor mc dialect: the bulk of the RPM lands in the
-		 * DRAM block (as mainline mc) AND a sparse set of
-		 * per-event words arrives through RPM_CMD_REG
-		 * (SCRATCH_F) with bit16 = ready strobe. Read DRAM
-		 * first (below), then overlay every FIFO word that is
-		 * actually pending (short timeout: absent words are
-		 * simply not re-sent).
+		 * DRAM block (read below); a sparse set of per-event
+		 * words arrives through RPM_CMD_REG (SCRATCH_F) with
+		 * bit16 = ready strobe and is drained+acked here
+		 * (short timeout: absent words are simply not re-sent).
+		 * NOTE (tick-90 review): the DRAM read below overwrites
+		 * the whole rpm_param array, so the FIFO words stored
+		 * here never survive to the parse path — the only
+		 * lasting effect of this block is the drain/ack side
+		 * effect. H11 same-boot A/B (tick-88: skip => 2 vs 70
+		 * outputs) proves that drain is load-bearing for the
+		 * mc; the validated 70-band was measured with
+		 * DRAM-only data. Do NOT "fix" the order without a
+		 * fresh A/B — overlaying after the DRAM read changes
+		 * the known-best data path.
 		 */
 		struct amvdec_core *core = sess->core;
 		int got = 0, misses = 0;

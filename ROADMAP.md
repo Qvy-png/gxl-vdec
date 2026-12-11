@@ -2436,3 +2436,36 @@ manual. If still hostile: host-side only (RE-queue items belong to hevc-re-loop)
   boot (h13-session.sh qvy@192.168.1.178). If still hostile: host-side only; watcher
   health-check (alive + single instance) each tick until the cycle lands.
 
+- TICK 90 (2026-12-11 ~02:47-03:05): HOST-SIDE TICK — **H11 STATIC REVIEW ROUND 2:
+  OVERLAY-CLOBBER FINDING (comment-only fix, zero binary impact).** (.104 aml-1 UP
+  boot 83a68444 untouched; .136 aml-2 UP factory-only; .178 STILL on poisoned boot
+  a688df68 up 4h02 at check — POWER CYCLE OWED, 15th ask stands; watcher pid
+  1869789 healthy, single instance, 12 h ceiling ~14:39, no .watch-fired.)
+  (1) H11 = `hevc_h11_skip` gates TWO SCRATCH_F (RPM_CMD_REG) interactions: site A
+      (parse-done path, codec_hevc.c:3892) waits for the mc strobe then writes 0
+      (ack); site B (inside codec_hevc_fetch_rpm, :2093) drains pending bit16 FIFO
+      words (short timeout, ack each with 0).
+  (2) FINDING: site B stores the FIFO words into hevc->rpm_param.l.data[i], but the
+      DRAM read loop immediately below rewrites the ENTIRE RPM_SIZE array from the
+      workspace block — the overlay data NEVER reaches the parse path (the code
+      comment claimed the opposite order: "Read DRAM first (below), then overlay").
+      The only lasting effect of site B is the drain/ack side effect.
+  (3) RECONCILES THE BOARD EVIDENCE: tick-88 same-boot A/B (h11=0 -> 70/150 vs
+      h11=1 -> 2/150, strb=0) proves the SCRATCH_F drain/ack is LOAD-BEARING for
+      mc forward progress (the mc gates its next step on the host consuming the
+      strobe), while the validated 70-band was measured with DRAM-only data — the
+      FIFO words carry nothing the parse path needs. H11 PREDICTION for the board
+      leg: skip arm confirmed-dead on next healthy boot; ladder still banks the
+      2/arm confirmation (runs LAST in the reordered chain — correct priority).
+  (4) FIX: comment corrected in worktree + repo copy (both md5-verified identical
+      pre-edit: 6d4466f4 == git HEAD). Comment-only -> pinned ko binaries unaffected,
+      provenance chain intact. The reorder (overlay AFTER the DRAM read) is logged as
+      a NEW candidate but explicitly NOT done: it would change the known-best data
+      path and needs its own A/B before any board time.
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), then H13 v3 session manual on same healthy
+boot. If still hostile: host-side only — candidates: (a) verify p13-ab ladder
+counters still match the p13b-cad05477 disarm fix (tick-86 repointed md5s but the
+counter strings predate the IRAP fix), (b) chunk-feed port design delta for the
+post-P13 step (docs/chunk-feed-port-design.md §5).
+
