@@ -302,6 +302,11 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 Verdict case 2 in design doc §4: P8b/P8c premised on
                 autonomous chaining are MOOT; the host-driven skeleton is
                 architecturally required. No regression (38 in lottery band).
+                **TICK 84 RE-AUDIT: verdict CONFOUNDED — the mc was never
+                armed vendor-style (no 0xff session-arm; NAL_SEARCH_CTL 0x4
+                vs vendor 0xc/0x2 discipline). AUTONOMOUS=0 proves our
+                session-start, not blob_12. P8b/P8c REOPENED as P13 (see
+                docs/p13-session-start-delta.md).**
                 NEW LEAD from the tail wall (P9 candidate): after the pic-38
                 FALLBACK kick the MCU answers a FRESH intr=506/st=04 level
                 (rd advanced, mpc~0x1dc = class B, awaiting DECODE cmd) but
@@ -429,6 +434,14 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
                 totals. Lease guard + board profiles identical to p9-ab.sh. bash -n
                 clean, rc=3 lease abort verified. Run AFTER the P9 ladder completes:
                 `p10-ab.sh 2 104` (~20 min).**
+- [ ] **P13 — Session-start alignment port (REOPENED tick 84 from MOOT P8b):**
+      vendor arms the search engine ONCE per session (`DEC_STATUS=0xff` @
+      vh265.c run():9555) + `NAL_SEARCH_CTL=0xc` init (:7182) + `0x2` skip-disarm
+      after headers (:7741); our hybrid does none of the three (preroll 5-kick,
+      CTL=0x4 forever) — so P8a's AUTONOMOUS=0 is confounded evidence, not proof.
+      Full analysis + param-gated spec (hevc_p13_search bitmask 1/3/7 arms) in
+      docs/p13-session-start-delta.md. NEXT: implement P13a (CTL 0xc + 0xff
+      preroll) in ~/hevc-bisect-wt, build+pin, ladder behind H11/H10 on .178.
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2169,3 +2182,35 @@ from make line only).
   NEXT TICK: .178 normal boot -> watcher auto-runs h11-ab then chained h10-ab; H13 v3
   session stays manual-after-H11 (h13-session.sh qvy@192.168.1.178). If still hostile:
   host-side only (chunk-feed reading / RE-queue items belong to hevc-re-loop).
+
+- TICK 84 (2026-12-11 ~01:09-01:30): HOST-SIDE TICK — **P-CORE REOPENED: P8a verdict
+  found CONFOUNDED; P13 session-start-alignment spec written.** (.178 STILL hostile UART
+  boot a688df68, uptime 2h25 at check; watcher pid 1383896 gate holding; .104 aml-1 UP
+  boot 83a68444 untouched; .136 aml-2 UP factory-only.)
+  (1) LIVE .178 READ-ONLY DIAGNOSTICS: a post-ladder session (t+2828 s, RE-loop trace
+      roll) shows `rawA1/rawB1: 8000 x8` + `hevc-rpm ev=1 w0=80008000` FAKE-RPM at
+      session start — the .136/.197 dead-MCU class — while 4 ladder rolls (rmmod/insmod
+      per roll) never cleared it. => the MCU stuck-state is INHERITED ACROSS WARM BOOTS
+      (poisoned by the tick-77 hard hang); per-session loadmc does not reset it.
+      A soft reboot cannot fix a688df68 — POWER CYCLE IS THE ONLY PATH (11th ask),
+      and it gates H11+H10+H13+P13 board time in one shot.
+  (2) P13 ANALYSIS (docs/p13-session-start-delta.md): vendor run() arms the search
+      engine ONCE per session with DEC_STATUS=ACTION_DONE(0xff) (vh265.c:9555), inits
+      NAL_SEARCH_CTL=0xc (auto-parse + skip-until-first-I-slice, :7182), and DISARMS
+      the skip engine with 0x2 once vps+sps+pps+valid-start-slice are seen (:7741).
+      Our hybrid does NONE of the three: preroll commands decode(5) directly (:982-984),
+      CTL stays 0x4 (:1066). P8a's AUTONOMOUS=0/FALLBACK=38 was measured on an mc whose
+      search engine was never armed vendor-style => proves our session-start, NOT that
+      blob_12 can't chain decode->search. P8b/P8c MOOT call REVERSED.
+      NAL_SEARCH_CTL bit vocabulary decoded from vh265.c:700-725 header comment
+      (bit0 auto/manual, bit1 skip-engine on/off, bits[3:2] skip policy).
+  (3) P13 SPEC: param `hevc_p13_search` bitmask — 1=P13a (CTL 0xc at start + preroll
+      first-kick becomes 0xff search-arm), 3=+P13b (0x2 disarm at first-slice
+      parse-done, once per session), 7=+P13c (P8a reactive wait re-armed — now with
+      the engine actually armed; AUTONOMOUS counter is the discriminator). A/B-safe
+      (0 = current behavior exactly), vendor-native values only (lowest register-hazard
+      class), .178-only live-deploy. Ladder queues BEHIND H11/H10 (watcher chain).
+  NEXT TICK: implement P13a(+b) in ~/hevc-bisect-wt, build+pin ko, write p13-ab ladder
+  (rolls-per-boot model), chain after h10-ab in the watcher path. If .178 was
+  power-cycled: harvest h11-ab178.log + h10-ab178.log FIRST, then H13 v3 session
+  (manual), then P13 rolls on the same boot if queue is green.
