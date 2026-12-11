@@ -3615,3 +3615,40 @@ hostile: idle-hold + watcher health-check (host-side queue EMPTY — H12 ladder 
 the last known host-side gap; RE queue has no new consumable handoff since R29). If
 the watcher expires (~20:39) without a cycle, re-arm it (background+persist
 discipline, tick-97 lesson).
+
+- TICK 129 (2026-12-11 ~10:14-10:20): IDLE-HOLD + **LIVE-STREAM RECOVERY + return-pipeline
+  pre-flight**. (.104 aml-1 UP boot 83a68444 up10h08 soak-lab CLEAN: hevc-wd active,
+  meson_vdec loaded, scaling_cur 1200000 fleet cap holding; .136 aml-2 boot ef76ef34
+  up ~10min = the KNOWN tick-128 stray-roll reboot, not a new event — factory board
+  clean, hevc-wd active, meson_vdec loaded; .178 aml-4 STILL poisoned — boot bcbff6f8
+  up 5h47 at check, NO user cycle yet; POWER CYCLE OWED, ask #24, normal unplug
+  suffices. Watcher pid 2546615 healthy single instance (~1h45 into 12 h ceiling
+  ~20:39), no .watch-fired, chain logs not created — armed-unfired.)
+  FINDING+FIX: **action-journal-forwarder cron was PAUSED since 2026-12-10 11:43** —
+  collateral of the user's fleet-wide pause order (paused in the same minute as
+  enc-work-loop), but it silently killed the user's standing live per-action stream
+  while the HEVC loops kept journaling (~29 KB of hevc.log lines unforwarded).
+  RESUMED job 4f703d4c9678 + fast-forwarded .offsets.json to current file sizes so
+  the stale backlog (already covered by per-tick summaries) does NOT dump in one
+  burst — only new actions forward from now. LESSON: a fleet-pause order can sweep
+  shared infrastructure cron jobs — after any multi-loop pause, audit `hermes cron
+  list` for jobs whose function is cross-loop (forwarder, watchers).
+  PRE-FLIGHT (the .178 return must run flawlessly unattended tonight): all 9
+  chain/ladder scripts md5-verified deployed(~/hevc-unattended) == repo(scripts/):
+  h10-ab 4fa902df, p13-ab 2fa0d01c, h11-ab 891a7333, p10-ab e4bfe9f9 (tick-128 fix
+  landed on both sides), a12-ab 99e51769, b1-ab 82eac4da, b2-ab 0c49dd4c,
+  h13-session 27a971d5, r0b3-h1 7afbcf8f. Chain wiring re-confirmed:
+  return-watch-h11.sh -> h11-ab.sh which PRE-CHAINS h10-ab -> p13-ab (tick-88 order)
+  => full queue h10->p13->h11 auto-runs on board return. RE-HANDOFF RE-CHECK: RE
+  loop still tick 33 (R29); untracked scripts/mc_r30_residues.py = R30 in progress
+  (shared-repo discipline: untouched); hypothesis queue H17/H12/H11/H5/H10/H9/H1 ALL
+  .178-board-gated — host-side queue EMPTY. Forgejo hygiene: HEAD 6028f12 ==
+  forgejo/master at start; worktree clean except RE WIP file + this worklog.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12). If still hostile: idle-hold + watcher health-check
+(host-side queue EMPTY). If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson). Forwarder is LIVE again — journal
+lines now reach the user in near-real-time.
