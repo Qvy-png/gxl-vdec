@@ -257,6 +257,26 @@ Sources of truth (offline, on fatbird):
       Queued H15 (parser-window read-only tracer at park, settles op-0x18 direction +
       names the resource idx-34 waits on). Residue: op0/op8/opA exact semantics = parser
       RTL, offline-unreachable; substate lo-16 unmodeled.
+- [x] **R16 — full static CFG + runtime cross-check (DONE 2026-12-11 tick 20 →
+      docs/re-r16-cfg.md)**: deepening (R10-designated CFG gap). REFUTED the
+      boot-only entry picture: it reaches just 375/4096 blob_12 words and explains
+      4/40 observed mpc (2249-sample corpus). NEW: **SPIN-EXIT model** — the mcu
+      parks in tight backward/self op31 spin loops too, and the interrupt+RTI
+      resumes pc+1 of the spin branch (loop exit IS the interrupt); one added
+      edge rule lifts reach to 2601/4096 and covers 33/40 observed values
+      (golden 2636, v0.4 2805; ISA gate re-passed ×3 first). Residue 7/40
+      (cmd-poll 0x1db, idle-poll 0x3ef) sit at FORWARD-jump fall-throughs =
+      call/return via MSP emulation (op34 cluster @0x3fa-0x480), offline-open —
+      next deepening candidate. CONSEQUENCES: cascade 0x67-f6 statically dead +
+      zero runtime hits ⇒ live dispatch = vector entry0→0x738 + echo arms
+      0xb31-b4e (R15 §2 confirmed); R11 dump window now 207/207 reachable ⇒
+      entry-CONDITION-gated not reach-gated; MINT_VEC_BASE re-arm @0xf49 now
+      reachable (H14 strengthened); H13 expected-values CORRECTED (cmd-echo
+      @0x68, 0x08@0x7eb, 0x00@0x926 all in dead code — capture = positive
+      cascade-vector test, absence = model default); pcst wall substate proven
+      CONSTANT 0x3e0 ×1633 (with arg 0x1F saturation = parked loop cmd, not
+      rotating counter). v0.4: overflow 0x1000-0x10d6 fully reachable (H3
+      count=0x1100 re-confirmed).
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -430,6 +450,10 @@ Sources of truth (offline, on fatbird):
   (host-written NAL_SEARCH_CTL = mcu vector-base source — log it, do NOT write it).
   NEGATIVE CRITERION: bits 15:8 all-zero at 5 ms during service ⇒ dispatch head 0x68 not
   entered ⇒ R13 §4 vector-entry theory wrong.
+  R16 CORRECTION (tick 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
+  statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
+  byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
+  POSITIVE test that the cascade is vector-entered. Expect only dump-window 0x20 if it fires.
 - H14 (from R14, read-only tracer, gates H3): the vector base is re-armed from
   SCRATCH_I once per decoded picture (blob_12 0xf49, inside the decode-done
   handler), and the vendor mc OVERWRITES SCRATCH_I itself at 0x9ed/0xa01 — but the
@@ -444,6 +468,11 @@ Sources of truth (offline, on fatbird):
   if both stay constant, the re-arm never fires and v0.4's +0x40 table placement
   depends on host pre-writing the vector base = H3 PREFLIGHT FAIL, do not roll.
   Board: .178 (reads only, strictly in-session per the H13 idle-read hang rule).
+  R16 STRENGTHENING (tick 20): the re-arm site 0xf49 is now provably on a
+  spin-model-reachable path, and the cascade 0x67-f6 (zero static reach, zero mpc)
+  can ONLY be alive via hardware vectoring — H14's MINT_VEC_BASE readback is now the
+  direct discriminator between "vector-driven cascade" and "cascade superseded by
+  the 0x738 service path".
 - H15 (from R15, read-only tracer, informs H12): the parser core exposes a whole
   window the mcu shuttles through (SLICE_INFO 0xc444, LCU_INFO 0xc458, HEADER_INFO
   0xc45c, RESULT_0-3 0xc460-46c, QUANT_READ 0xc498, MANUAL_CMD 0xc4ac,
@@ -461,6 +490,30 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 01:58 (tick 20) — R16 DEEPENING executed (checklist R0-R15 closed →
+  bounded deepening per loop rule; R10-designated CFG gap: full static reachability
+  + runtime cross-check) → docs/re-r16-cfg.md + scripts/mc_r16_cfg.py. ISA gate
+  re-passed (top4==0 ×3) before decode. FINDINGS: (1) boot-only CFG (reproduces
+  R10's 391 exactly) explains just 4/40 observed mpc in the 2249-sample corpus —
+  entry picture REFUTED. (2) Reverse cones show every observed dead cluster rooted
+  at the fall-through AFTER an unconditional branch ⇒ NEW SPIN-EXIT MODEL: op31
+  with disp<=0 (self/backward spin loops; 73 sites blob_12) is a park whose exit
+  IS the interrupt (RTI resumes pc+1 past the branch). One edge rule: reach
+  375→2601/4096, observed 4→33/40 (golden 2636, v0.4 2805). All-op31-link
+  over-approx (4096/4096) rejected as non-explanatory. (3) Residue 7/40 (cmd-poll
+  0x1db-0x1df, idle-poll 0x3ef/0x3f0) sit at FORWARD-jump fall-throughs =
+  call/return via MSP emulation (op34 cluster 0x3fa-0x480, only 6 RTI words) —
+  offline-open, next deepening candidate. (4) CASCADE DEMOTED: 0x67-f6 0/242
+  reachable + zero mpc hits ⇒ live dispatch = vector entry0→0x738 + echo arms
+  0xb31-b4e→0x26a/0xb40 (reachable ✓, R15 §2 runtime-confirmed). (5) R11 dump
+  window now 207/207 reachable ⇒ never-fired is entry-CONDITION-gated (0xfd1),
+  not reachability-gated. (6) MINT_VEC_BASE re-arm @0xf49 reachable ✓ (H14
+  strengthened to direct discriminator). Queue: H13 expected-values CORRECTED
+  (cmd-echo/0x08/0x00 sites in dead code — all-zero byte-1 = model default,
+  capture = positive vector-entry test), H14 note added. pcst residue logged:
+  wall substate CONSTANT 0x3e0 ×1633 + arg 0x1F saturation = parked loop cmd with
+  pinned counter, not rotating internal counter; H15 stays the discriminator.
+  No board state touched.
 - 2026-12-11 01:25 (tick 19) — R15 DEEPENING executed (checklist R0-R14 closed →
   bounded deepening per loop rule; chose the wall-class attack: decode the 16-bit
   parser-command ISA) → docs/re-r15-parsercmd.md + scripts/mc_r15_parsercmd.py.
