@@ -3545,3 +3545,27 @@ THEN r0b3-h1.sh 178 (H1 probe). If still hostile: idle-hold + watcher health-che
 (host-side queue EMPTY — H15/H16 were the last pre-codeable handoffs). If the watcher
 expires (~20:39) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 127 (2026-12-11 ~09:50-09:58): IDLE-HOLD + health-check tick (host-side queue
+  EMPTY, per tick-126). (.104 aml-1 UP boot 83a68444 up9h45 — soak-lab probe CLEAN:
+  hevc-wd active, meson_vdec loaded, scaling_cur 1200000 (fleet cap holding); .136
+  aml-2 UP factory-only ~12h untouched; .178 aml-4 STILL poisoned — boot bcbff6f8
+  up 5h24 at check = same tick-96 AO-toggle boot, NO user cycle yet; POWER CYCLE
+  OWED, ask #22, normal unplug suffices.) Watcher pid 2546615 healthy single instance
+  (~79 min into 12 h ceiling ~20:39), no .watch-fired, chain logs not created —
+  armed-unfired as expected. ARTIFACT INTEGRITY spot-check: h13poll-v5.ko md5 ==
+  sidecar (15293d68), h13-session.sh deployed == repo copy (27a971d5 both sides).
+  RE-HANDOFF RE-CHECK: RE loop still tick 32 (R28 read-class census); untracked
+  scripts/mc_r29_shiftcmd.py = RE loop WIP on SHIFT_COMMAND (shared-repo discipline:
+  untouched; if R29 lands a new discriminator it folds into h13poll v6 next).
+  Hypothesis queue H12 (top) + H11 + H10 + H5 + H1/H2/H3 ALL .178-board-gated —
+  nothing consumable host-side or on .104/.136. Forgejo hygiene: HEAD 7371adc ==
+  forgejo/master, worktree clean (except RE WIP file). No board touched beyond
+  read-only probes; nothing built, nothing deployed.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — now v5, one window covers all four);
+THEN r0b3-h1.sh 178 (H1 probe). If still hostile: idle-hold + watcher health-check
+(host-side queue EMPTY). If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).
