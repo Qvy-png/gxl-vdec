@@ -375,6 +375,30 @@ Sources of truth (offline, on fatbird):
   CPU_TRACE stamp + MEM shuttle), ONLY delta = gates redirect into ACC service.
   H3 re-pointed: risk DOWNGRADED; park predictions §4 (0x43f-0x441 = same wall
   relocated; 0x87a/0x87c = ACC path fired = real delta; 0x10ac/0x10d6 = dump).
+- [x] **R22 — op24/25 staging encoding + DMEM cell map (DONE 2026-12-11 tick 26 →
+      docs/re-r22-staging.md)**: deepening (R18 §7 + R9 §2 designated residue). ISA
+      gate re-passed ×3. **Address model RESOLVED: byte = 0xc000 + (imm16 & 0x7fff)**
+      for all data-movement ops — pinned by 3 anchors (DEC_STATUS read op20[0x300] ↔
+      echo write op29[0x8300]; H13 byte-1 0x8301→0xc301; IPP_TOP_CNTL 0x9000→0xd000);
+      bit15 = per-op MODE flag with hard invariants (op26/27 never set, op28/2f always
+      set, op24/25 mixed), NOT address, NOT direction (r9 double-store dataflow).
+      BAND MAP: LMEM latches 0xc218-0xc2ff (op26/27 B14) | shared regs 0xc300-0xc4ff |
+      **SKIP_CFG resume-index cells 0xc3fa-0xc3ff replayed to STREAM_START_ADDR
+      0xc408 = R2-F2 mechanism found** | mcu-private context latches 0xc500-0xcfff
+      (R2-F5 "undefined window" = mcu scratch — host-poke futility explained) |
+      engine 0xd000-dfff | **DMEM staging band 0xe000-0x13fff**: VLD/CABAC mirrors
+      0x13049/0x13849, progress 0xfe00/0xfe01, event snapshots 0xff01/0xfd01,
+      readbacks 0x13c90/0x13cbc (only 4 read sites, cells never fw-written). Staging
+      = FLIGHT RECORDER not datapath (189-196 stash pairs/image; dump handler is the
+      only export) — closes R9 §2 + R18 §7. CORRECTIONS: golden's 2nd wf-cache =
+      0x9002→0xd002 not 0xf02 (per-fw cells, H10 note holds); R9 "word index" →
+      masked BYTE model in DMEM band; Dec-10 "DRAM window = workspace" WRONG (RPM
+      chain is multi-MB; DMEM is VDEC-internal). Runtime corpus: VLD window
+      2083/2249, dump 0 ✓. v0.4: same vocabulary, new cells only in cold ACC/park
+      block + preamble ⇒ H3 unchanged. DMEM band host-unreadable ⇒ **no new board
+      hypothesis (R5); H13 poll set stands**. Residues: bit15 mode semantics
+      (window-select vs strobe, op24/25 only), who populates 0x13c90/cbc, op2c-e
+      lane encoding.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
       expected observable + which board should test it (crash-lottery .178 vs safe .104).
 
@@ -648,6 +672,24 @@ Sources of truth (offline, on fatbird):
   driver as 2nd module), H1 is its test.
 
 ## Worklog
+- 2026-12-11 05:25 (tick 26) — R22 DEEPENING executed (checklist R0-R21 closed →
+  bounded deepening per loop rule; R18 §7 + R9 §2 designated residue: op24/25
+  staging encoding) → docs/re-r22-staging.md + scripts/mc_r22_staging.py. ISA gate
+  re-passed (file(1)=data, top4==0 ×3) before decode. ADDRESS MODEL RESOLVED:
+  masked byte (0xc000 + imm&0x7fff) for ALL data-movement ops — 3 independent
+  anchors (DEC_STATUS read↔echo pair, H13 byte-1 channel, IPP_TOP_CNTL); bit15 =
+  per-op mode flag (op26/27 never set, op28/2f always set, op24/25 mixed), not
+  address, not direction (r9 double-store dataflow kills both alternatives).
+  BAND MAP delivered (§2): LMEM latches / shared regs / SKIP_CFG resume-index
+  cells→STREAM_START_ADDR replay (R2-F2 mechanism) / mcu-private 0xc500-0xcfff
+  (R2-F5 explained) / engine / DMEM staging band 0xe000-0x13fff (VLD+CABAC
+  mirrors, progress, event snapshots, 4 orphan readbacks). VERDICT: staging =
+  write-mostly flight recorder, not a datapath — dump handler is the only export
+  ⇒ R9 §2 + R18 §7 CLOSED. Corrections: golden wf-cache-B = 0xd002 not 0xf02
+  (per-fw cells); Dec-10 DRAM=workspace claim retracted (RPM chain multi-MB).
+  Corpus: VLD window 2083/2249, dump 0 ✓. v0.4 delta = cold-region cells only ⇒
+  H3 unchanged. No new board hypothesis (DMEM host-unreadable; R5 hygiene; H13
+  poll set stands). No board state touched.
 - 2026-12-11 05:00 (tick 25) — R21 DEEPENING executed (checklist R0-R20 closed →
   bounded deepening per loop rule; R19 §3/R20 §3-designated: v0.4 MAC/ACC delta +
   parser-init preamble = H3 first-suspects, never exactly disassembled) →
