@@ -604,7 +604,7 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       serial tap). Runs on the same healthy boot as the branch ladders; if .178 yields
       >35 dB average => banked 70/150 record is pixel-real; low PSNR with correct depth
       => decode-quality bug, new work item.
-      **SCRIPTED tick 132: scripts/px-check.sh (md5 3023c72e after tick-136 fix,
+      **SCRIPTED tick 132: scripts/px-check.sh (md5 aebb2332 after tick-140 fix,
       deployed copy ~/hevc-unattended/px-check.sh) — one command end-to-end: hard .178-IP guard +
       hostname gate (aml-4 family) + watchdog-holder gate (h10-ab pattern) + no-stray-gst
       + stream/ko md5 gates BOTH ends; live-deploys pinned p4off-5663e867 to /tmp with
@@ -4000,6 +4000,42 @@ a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H1
 session (h13-session.sh qvy@192.168.1.178 — NOW v8, carries R31+R32+R33 discriminators);
 THEN r0b3-h1.sh 178 (H1 probe); THEN p10-ab.sh 2 178 (H12); THEN px-check.sh. If
 still hostile: idle-hold + watcher health-check + check whether RE loop landed R34
+(-> h13poll v9 fold-in if it carries a new discriminator); do NOT retry filesink/dump
+pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
+(background+persist discipline, tick-97 lesson).
+
+- TICK 140 (2026-12-11 ~12:30-12:40): HOST-SIDE STEP — **FULL-CHAIN MD5-GATE PREFLIGHT
+  AUDIT + px-check /root PERMISSION DEFECT FOUND+FIXED** (tick-139 stale-gate bug class,
+  swept across the whole .178 queue). (.104 aml-1 UP boot 68f1ba73 soak-lab CLEAN
+  (hevc-wd active); .136 aml-2 factory-only boot ef76ef34 untouched; .178 aml-4 STILL
+  poisoned — boot bcbff6f8 up 8h04 at check, fake-RPM class, NO user cycle; POWER CYCLE
+  OWED, ask #35, normal unplug suffices. Watcher pid 2546615 healthy single instance
+  (3h54 into 12 h ceiling ~20:39), armed-unfired, no .watch-fired, chain logs absent.
+  RE loop: tick 37 (26edd21, R33) latest landed — already folded into h13poll v8;
+  untracked scripts/mc_r34_cmdstatus.py = R34 IN PROGRESS (shared-repo discipline:
+  untouched, fold-in candidate next tick if it lands).)
+  AUDIT RESULT: (1) all 7 ladder/session kos (h10-145a77f2, h11-f473d04b,
+  p13b-cad05477, a12-c8bf5704, b1-f9874fad, b2-37fb7c62, p4off-5663e867) present with
+  sidecars matching; r0b3-h1's artifacts/meson-amvdec.ko a31f64a9 + FW_GOLDEN 3a18630b
+  verified; stream fixtures match gates (orig 320bacb1, idr30 de4be8f2); h13-session
+  POLLER_MD5 + remote gate both v8 (6a308146) — tick-139 fix holding; repo==deployed
+  md5-identical for all 10 chain scripts; p4off ko carries hevc_p10_recover (p10-ab
+  insmod cfg will not LOAD-FAIL). (2) **DEFECT FOUND: px-check.sh board-side stream gate
+  + truncation read /root/hevc_1080p30.h265 as qvy — /root is 0700 on .178 (live probe:
+  md5sum Permission denied as qvy, 320bacb1 via sudo). The tick-132 'qvy-readable,
+  verified' claim was static-only and WRONG; tonight's PX would have died at the gate.
+  FIX: stage stream host->/tmp/px_stream.h265 md5-gated (same pattern as ko staging,
+  idempotent), truncate from /tmp copy. Validated LIVE on .178 poison boot via the safe
+  subset only (scp + md5 + head -c as qvy — zero codec access, zero rolls): gate passes,
+  250000-B truncation works. New md5 aebb2332, deployed copy synced (repo==deployed).**
+  (3) Watcher chain re-verified: return-watch-h11.sh BADBOOT gate (a688df68 bcbff6f8,
+  cut -c1-8) + chains h11-ab (which internally chains h10-ab -> p13-ab) — correct.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v8); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (NOW md5 aebb2332, /tmp-staged stream).
+If still hostile: idle-hold + watcher health-check + check whether RE loop landed R34
 (-> h13poll v9 fold-in if it carries a new discriminator); do NOT retry filesink/dump
 pipelines on .104. If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).

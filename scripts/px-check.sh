@@ -57,9 +57,17 @@ timeout 12 $SSH 'systemctl show -p RuntimeWatchdogUSec --value | grep -q min || 
   || die "no watchdog holder on board — refuse risky ops"
 timeout 12 $SSH 'pgrep -x gst-launch-1.0 >/dev/null && exit 1 || exit 0' \
   || die "stray gst running on board — refuse"
-# board stream md5 gate (qvy-readable, verified tick-132)
-BMD=$(timeout 12 $SSH "md5sum /root/hevc_1080p30.h265 | awk '{print \$1}'" | tr -d '\r')
-[ "$BMD" = "$STREAM_MD5" ] || die "board stream md5 $BMD != $STREAM_MD5"
+# board stream: stage from host to /tmp, md5-gated (tick-140: /root is 0700 on .178 —
+# qvy CANNOT read /root/hevc_1080p30.h265; the tick-132 'qvy-readable' claim was wrong,
+# audit caught it live: md5sum Permission denied as qvy, 320bacb1 via sudo).
+BMD=$(timeout 12 $SSH 'md5sum /tmp/px_stream.h265 2>/dev/null | awk "{print \$1}"' | tr -d '\r')
+if [ "$BMD" != "$STREAM_MD5" ]; then
+  timeout 30 scp -i "$KEY" -o StrictHostKeyChecking=accept-new -q "$STREAM" "$BOARD:/tmp/px_stream.h265" \
+    || die "stream scp failed"
+  BMD=$(timeout 12 $SSH 'md5sum /tmp/px_stream.h265 | awk "{print \$1}"' | tr -d '\r')
+  [ "$BMD" = "$STREAM_MD5" ] || die "board stream md5 $BMD != $STREAM_MD5 after scp"
+  echo "PX: stream staged to /tmp/px_stream.h265"
+fi
 echo "PX: board $HN boot=$BID gates OK"
 
 # --- stage + live-deploy known-best ko (md5-gated, /tmp only) ----------------
@@ -94,7 +102,7 @@ echo "PX: $LOADOUT"
 echo "$LOADOUT" | grep -q '^LOAD: OK' || die "ko load failed"
 
 # --- HW decode: truncated input cap, NV12 dump to tmpfs ---------------------
-timeout 30 $SSH "head -c $TRUNC /root/hevc_1080p30.h265 > /tmp/px_first.h265 && ls -la /tmp/px_first.h265" | tr -d '\r' \
+timeout 30 $SSH "head -c $TRUNC /tmp/px_stream.h265 > /tmp/px_first.h265 && ls -la /tmp/px_first.h265" | tr -d '\r' \
   || die "truncate failed"
 echo "PX: HW decode run (45 s KILL budget, capped input)..."
 RUNOUT=$(timeout 90 $SSH 'timeout -s KILL 45 gst-launch-1.0 -q filesrc location=/tmp/px_first.h265 ! h265parse ! v4l2h265dec ! "video/x-raw,format=NV12" ! filesink location=/tmp/px_hw.nv12 > /tmp/px_run.log 2>&1; echo RC=$?; tail -4 /tmp/px_run.log' | tr -d '\r')
