@@ -22,6 +22,7 @@ module_param(hevc_settle_ms, int, 0644);
 MODULE_PARM_DESC(hevc_settle_ms, "min ms after 5-kick before silent decode-done fires");
 
 #define HEVC_ACTION_DONE	0xff
+#define HEVC_ACTION_DEC_CONT	0xfd	/* vendor vh265.c:604 */
 #define HEVC_RPM_BUFFER		HEVC_ASSIST_SCRATCH_1
 #define HEVC_SHORT_TERM_RPS	HEVC_ASSIST_SCRATCH_2
 #define HEVC_VPS_BUFFER		HEVC_ASSIST_SCRATCH_3
@@ -90,6 +91,25 @@ MODULE_PARM_DESC(hevc_b1_mpcgate, "B1: defer parse-next kick while mpc is inside
 static int hevc_b1_wait_ms = 200;
 module_param(hevc_b1_wait_ms, int, 0644);
 MODULE_PARM_DESC(hevc_b1_wait_ms, "B1: max deferral past the swait deadline before the timeout kick");
+
+/* B2: vendor BUFEMPTY GET_DATA top-up response (design §6 Branch B2).
+ * Vendor stream-based mode answers 0x20/0x24 (vh265.c:9109-9145) with:
+ * r = vdec_sync_input(); if (r >= 0x200) { DECODE_SIZE += r;
+ * DEC_STATUS = (live==0x24 ? 0xff ACTION_DONE : 0xfd DEC_CONT); } — NO
+ * decode re-command (0x5), NO AMRISC_MAIN_REQ kick (the MCU hot-polls
+ * DEC_STATUS), NO WAIT_FLAG bit1 clear (that is the skip-path only).
+ * Our current branch re-commands 0x5 + kick + bit1 clear — a different
+ * dialect. Gate: 0 = current exactly. When on and lvl >= 0x200, respond
+ * with the vendor dialect; below the vendor retry threshold fall through
+ * to the old recipe (behavior floor). 0x22 SEARCH_BUFEMPTY keeps the old
+ * path (vendor single-instance does not GET_DATA-answer it).
+ * Deviation (documented): the ff/fd choice uses the ISR-latched st, not a
+ * live re-read — our isr_body runs synchronously at the latch point, the
+ * vendor re-reads asynchronously in work context.
+ */
+static int hevc_b2_getdata;
+module_param(hevc_b2_getdata, int, 0644);
+MODULE_PARM_DESC(hevc_b2_getdata, "B2: answer BUFEMPTY with vendor DECODE_SIZE top-up + ff/fd instead of decode re-command (0=off=current)");
 
 /* P9: parked-ack freshness via rd-advance. A level answer (no mbox pulse)
  * leaves ev_seq frozen, so parked_gen cannot tell a NEW answer to the
@@ -562,6 +582,11 @@ struct codec_hevc {
 	u32 b1_defers;			/* deferrals taken */
 	u32 b1_exit_kicks;		/* kicks landed with mpc OUTSIDE */
 	u32 b1_timeout_kicks;		/* kicks landed still INSIDE after wait */
+
+	/* B2 BUFEMPTY GET_DATA response state (session-scoped) */
+	u32 b2_ff;			/* 0xff ACTION_DONE answers (st==0x24) */
+	u32 b2_fd;			/* 0xfd DEC_CONT answers (st==0x20) */
+	u32 b2_below;			/* lvl < 0x200: fell through to old recipe */
 
 	/* Common part of the HEVC decoder */
 	struct codec_hevc_common common;
@@ -3826,6 +3851,34 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		 * context and only re-command the decode inline.
 		 */
 		schedule_delayed_work(&sess->esparser_queue_work, 0);
+		if (hevc_b2_getdata && hevc_vendor_mc &&
+		    (dec_status == 0x20 || dec_status == 0x24)) {
+			u32 lvl = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
+
+			if (lvl >= 0x200) {
+				/* vendor dialect: top-up + ff/fd, no 0x5,
+				 * no kick, no WAIT_FLAG bit1 clear
+				 */
+				u32 resp = (dec_status == 0x24) ?
+					   HEVC_ACTION_DONE :
+					   HEVC_ACTION_DEC_CONT;
+
+				codec_hevc_config_decode_size(sess);
+				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+						 resp);
+				if (resp == HEVC_ACTION_DONE)
+					hevc->b2_ff++;
+				else
+					hevc->b2_fd++;
+				dev_info(core->dev_dec,
+					 "hevc-b2: GET_DATA st=%02x lvl=%x resp=%02x ff=%u fd=%u below=%u\n",
+					 dec_status, lvl, resp,
+					 hevc->b2_ff, hevc->b2_fd,
+					 hevc->b2_below);
+				goto unlock;
+			}
+			hevc->b2_below++;
+		}
 		amvdec_write_dos(core, HEVC_WAIT_FLAG,
 				 amvdec_read_dos(core, HEVC_WAIT_FLAG) & ~BIT(1));
 		codec_hevc_config_decode_size(sess);

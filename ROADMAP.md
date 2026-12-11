@@ -501,6 +501,27 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       in ladder header: EXIT-dominated+band-hold => collision theory lives;
       TIMEOUT-dominated at the wall => re-serve waits on dead resource, B1 is
       hygiene-only and B2/GET_DATA or the collision premise itself is next.
+- [x] **B2 — Branch B2 BUFEMPTY GET_DATA top-up PRE-CODED (tick 94, board-ready,
+      awaits P13 verdict = Branch B)**: param `hevc_b2_getdata` (0644, default
+      0 = reduces EXACTLY to current). At the isr_body BUFEMPTY branch, when
+      vendor_mc && st in {0x20,0x24} && live vififo LEVEL >= 0x200 (vendor retry
+      threshold): DECODE_SIZE top-up (existing config_decode_size) + DEC_STATUS
+      = (st==0x24 ? 0xff ACTION_DONE : 0xfd DEC_CONT) — vendor vh265.c:9109-9145
+      dialect: NO 0x5 re-command, NO MAIN_REQ kick (MCU hot-polls DEC_STATUS),
+      NO WAIT_FLAG bit1 clear (skip-path only). Below threshold falls through to
+      the old recipe (behavior floor). 0x22 SEARCH_BUFEMPTY keeps old path
+      (vendor single-instance does not GET_DATA-answer it). Deviation documented:
+      ff/fd choice uses ISR-latched st, not vendor's async live re-read. ko
+      b2-37fb7c62 pinned (BTF-stripped IN container, vermagic OK, full param
+      superset b1/p13/h10/h11/p4..p12 verified via modinfo, hevc-b2 string x1).
+      Ladder scripts/b2-ab.sh (live+repo md5 db9bdba5, bash -n clean, bad-board
+      gate rc=1 verified): arms 1/0, fixed cfg p4=0 p5=1 p8a=100 h10=0 h11=0
+      p13=0 b1=0 (isolates B2), RESULT carries be=/ans=/ff=/fd=/below=,
+      self-checks: baseline-silent + ans+below==be. Verdict space in header:
+      band-hold => dialect harmless; improvement => fold into known-best;
+      ans=0 on good rolls => untestable on this stream; drop => old dialect
+      correct, B2 dead. NOT chained into the watcher — runs only after P13
+      selects Branch B (design §6), same healthy .178 boot as b1-ab.
 - [x] **D — Fleet clock policy on .104** — SATISFIED 2026-12-10 tick 59, mechanism
       DIFFERENT from the rest of the fleet. Tick-58 `patched=0` re-diagnosed with the
       FIXED derate script on the live board: `dtb-scan: seen=365 boost-nodes=0` —
@@ -2612,3 +2633,51 @@ if Branch B -> run b1-ab.sh 2 178 on the same healthy boot (now with the fixed k
 If still hostile: host-side only — candidates: (a) B2 BUFEMPTY GET_DATA top-up diff
 vs vendor §1 row (pre-code skeleton like B1, param-gated), (b) re-audit h13poll-v3
 power-window gating against the H11 lesson (strobe drain/ack load-bearing).
+
+- TICK 94 (2026-12-11 ~03:36-04:00): HOST-SIDE TICK — **B2 BUFEMPTY GET_DATA
+  TOP-UP: VENDOR DIFF DONE + SKELETON PRE-CODED+BUILT+PINNED+LADDER READY**
+  (tick-93 queued candidate (a)). (.104 aml-1 UP boot 83a68444 untouched; .136
+  aml-2 UP factory-only; .178 STILL on poisoned boot a688df68 up 4h51 at check —
+  POWER CYCLE OWED, 15th ask stands, normal cycle suffices; watcher pid 1869789
+  healthy single-instance, ~57 min into 12 h ceiling ~14:39, no .watch-fired,
+  h11-ab178.log unchanged since 22:52.)
+  (1) VENDOR DIFF (vh265.c:9109-9145 stream-based GET_DATA, ISR site :7449):
+      response = r=vdec_sync_input(); if (r>=0x200) { DECODE_SIZE += r;
+      DEC_STATUS = (live==0x24 ? ff : fd); } — NO 0x5 re-command, NO
+      AMRISC_MAIN_REQ kick at this site (MCU hot-polls DEC_STATUS — consistent
+      with the RE CFG model: the wall spin IS hot-polling), NO WAIT_FLAG bit1
+      clear; r<0x200 -> retry. Our current branch (isr_body :3848) differs on
+      ALL FOUR: answers 0x5+kick+bit1-clear, lumps 0x22 in, no threshold.
+      0x22 SEARCH_BUFEMPTY: vendor single-instance does NOT GET_DATA-answer it
+      (ISR :7472 just schedules work) -> excluded from the B2 arm.
+  (2) CODE (repo codec_hevc.c, worktree synced md5 c6dfee40, pre-edit provenance
+      verified ec4e60b5 == git HEAD): param `hevc_b2_getdata` (0644, 0=off
+      reduces EXACTLY to current — gate is inside the existing BUFEMPTY branch,
+      no new reg read when off: LEVEL read is inside `if (hevc_b2_getdata...)`).
+      When on + vendor_mc + st in {20,24} + LEVEL>=0x200: config_decode_size
+      (our +r equivalent, kept from old recipe = isolates the RESPONSE dialect
+      as the single variable) + DEC_STATUS ff/fd per st; else fall through to
+      old recipe (floor). Counters b2_ff/b2_fd/b2_below session-scoped (kzalloc
+      struct), evidence line `hevc-b2: GET_DATA st= lvl= resp= ff= fd= below=`.
+      Deviation documented in-code: ff/fd from ISR-latched st (sync context),
+      not vendor's async live re-read.
+  (3) BUILD+PIN: podman armbian-build:59dc208d make modules + BTF strip IN
+      CONTAINER (host lacks objcopy — tick-93 note), BUILD-RC=0, ko PINNED
+      b2-37fb7c62-meson-vdec.ko (+md5 sidecar). Verified: vermagic
+      7.2.15-edge-meson64, BTF sections=0, modinfo shows hevc_b2_getdata +
+      FULL param superset (b1/p13/h10/h11/p4..p12/pswd/vendor_mc), hevc-b2
+      string x1.
+  (4) LADDER scripts/b2-ab.sh (live+repo md5 db9bdba5, bash -n clean, bad-board
+      gate rc=1 verified): arms b2=1/0, fixed cfg p4=0 p5=1 p8a=100 h10=0
+      h11=0 p13=0 b1=0 (isolates B2), rolls-per-boot + same-boot retry (tick-78),
+      sysfs-flip fallback under zombie ref, RESULT be=/ans=/ff=/fd=/below=,
+      self-checks baseline-silent + ans+below==be, per-roll evidence persisted.
+      NOT chained into the watcher — B2 runs only after P13 selects Branch B
+      (design §6), same healthy .178 boot as b1-ab.
+NEXT TICK: if .178 cycled -> harvest h10-ab178.log + p13-ab178.log + h11-ab178.log
+(watcher auto-chain H10 -> P13 -> H11), decide Branch from P13 aut= counts;
+if Branch B -> b1-ab.sh 2 178 then b2-ab.sh 2 178 on the same healthy boot.
+If still hostile: host-side only — candidates: (a) B2 static review round 1
+(lock context, fall-through path byte-identity vs old recipe, counter reset),
+(b) re-audit h13poll-v3 power-window gating against the H11 lesson (strobe
+drain/ack load-bearing).
