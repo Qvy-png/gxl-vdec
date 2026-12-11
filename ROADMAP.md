@@ -604,6 +604,18 @@ uncertain — that is accepted; make steady bounded steps, no shotgunning.
       serial tap). Runs on the same healthy boot as the branch ladders; if .178 yields
       >35 dB average => banked 70/150 record is pixel-real; low PSNR with correct depth
       => decode-quality bug, new work item.
+      **SCRIPTED tick 132: scripts/px-check.sh (md5 3b2ae163, deployed copy
+      ~/hevc-unattended/px-check.sh) — one command end-to-end: hard .178-IP guard +
+      hostname gate (aml-4 family) + watchdog-holder gate (h10-ab pattern) + no-stray-gst
+      + stream/ko md5 gates BOTH ends; live-deploys pinned p4off-5663e867 to /tmp with
+      the validated ladder insmod cfg (vendor_mc=1 pswd=100 p4=0 p5=1 p8a=100); cap via
+      TRUNCATED INPUT (head -c 250000 ~12 frames — tick-130 lesson, no num-buffers
+      reliance); gst NV12 filesink dump to tmpfs -> scp back -> depth-check every frame
+      (last nonzero luma row == 1080) BEFORE PSNR vs fatbird ffmpeg 9.0.1 SW ref on the
+      same truncated file; RESULT line `PX boot= hw_frames= sw_frames= depth= psnr=
+      verdict=PIXEL-REAL|QUALITY-BUG|TRUNCATED-OUTPUT|DEAD-DUMP`. bash -n clean,
+      bad-board rc=1 verified. NOT yet run — .178 poison boot bcbff6f8; run in the
+      post-chain healthy-boot window (after p10-ab per queue order).**
 - [ ] **C — Code hygiene**: commit each step, push to forgejo master (`git push forgejo master` — remote is named `forgejo`, URL-embedded token works), worklog updated.
 
 ## Hard safety rules (violating any = board brick / user anger)
@@ -3726,3 +3738,37 @@ THEN p10-ab.sh 2 178 (H12); THEN PX pixel-check on .178. If still hostile: idle-
 + watcher health-check (host-side queue EMPTY; do NOT retry filesink/dump pipelines
 on .104). If the watcher expires (~20:39) without a cycle, re-arm it
 (background+persist discipline, tick-97 lesson).
+
+- TICK 132 (2026-12-11 ~10:55-11:05): HOST-SIDE STEP — **PX pixel-check SCRIPTED
+  (px-check.sh) — the last prose-recipe item on the .178 queue is now one command.**
+  (.104 aml-1 UP boot 68f1ba73 up 22 min soak-lab CLEAN (hevc-wd active, flash ko);
+  .136 aml-2 factory-only boot ef76ef34 up 51 min untouched; .178 aml-4 STILL poisoned
+  — boot bcbff6f8 up 6h29 at check, NO user cycle yet; POWER CYCLE OWED, ask #27,
+  normal unplug suffices. Watcher pid 2546615 healthy single instance (2h16 into 12 h
+  ceiling ~20:39), armed-unfired, no .watch-fired, chain logs absent (h11-ab178.log
+  on disk is the stale Dec-10 22:52 pre-poison one). RE loop: tick 34 landed
+  (3a938d6), untracked mc_r31_fieldmap.py + mc_r31b_ctx.py = R31 in progress
+  (shared-repo discipline: untouched).)
+  STEP: wrote scripts/px-check.sh (md5 3b2ae163, synced to ~/hevc-unattended/) —
+  full gate stack per doctrine: hard .178-IP refusal for any other board, hostname
+  identity gate (aml-4|aml-p295-test|aml-rouge-p295 — watcher-compatible), watchdog-
+  holder gate (h10-ab .178 pattern: PID1 RuntimeWatchdogUSec OR hevc-wd), no-stray-gst,
+  ko+stream md5 gates host AND board side (found: board /tmp ko is the B2 build
+  37fb7c62, stream /root copy verified 320bacb1). Live-deploys pinned p4off-5663e867
+  with the validated ladder insmod cfg; dump cap = TRUNCATED INPUT 250 KB (~12 frames,
+  tick-130 lesson honored — no num-buffers reliance); depth-check (last nonzero luma
+  row == 1080, every frame) BEFORE PSNR vs fatbird ffmpeg 9.0.1 SW ref on the identical
+  truncated file; machine-readable `PX boot= hw_frames= sw_frames= depth= psnr=
+  verdict=` line; board tmpfs cleaned after fetch. Static review caught 1 defect:
+  RC=$? after a pipe reported tail's status not gst's (skill pitfall) — fixed to
+  redirect-then-echo. bash -n clean; bad-board rc=1 path verified live. NOT executed
+  against .178 this tick — poison boot, rolls forbidden; runs in tonight's healthy
+  window after the ladder chain. No board touched beyond read-only probes.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13+H17+H15+H16
+session (h13-session.sh qvy@192.168.1.178 — v5); THEN r0b3-h1.sh 178 (H1 probe);
+THEN p10-ab.sh 2 178 (H12); THEN px-check.sh (scripted now — one command). If still
+hostile: idle-hold + watcher health-check (host-side queue now genuinely EMPTY — PX
+scripting was the last pre-codeable gap). If the watcher expires (~20:39) without a
+cycle, re-arm it (background+persist discipline, tick-97 lesson).
