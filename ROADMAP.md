@@ -3318,3 +3318,32 @@ THEN r0b3-h1.sh 178 (H1 probe, review-cleared) on the same healthy boot. If stil
 hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
 expires (~16:43) without a cycle, re-arm it (background+persist discipline,
 tick-97 lesson).
+
+- TICK 120 (2026-12-11 ~08:34-08:45): BOARD-IDENTITY FALSE ALARM RESOLVED + WATCHER
+  HARDENED. A root@ probe on .178 was refused (root login disabled on that box — qvy@
+  is the valid user, which ALL harnesses already use). Initial "aml-4 vanished / p295
+  took the lease" theory was WRONG: aml-4 IS the p295 box (live hostname
+  aml-p295-test; the hostnamectl rename to aml-4 is PENDING per the fleet roster;
+  h10-ab.sh's own header already documents "178 = p295 crash-lottery"). Poison boot
+  bcbff6f8 (first logged tick 96 ~04:30) = this box's boot at ~04:26 — tick 96..119
+  uptime progression matches exactly, so the poison diagnosis and ask #16 STAND
+  UNCHANGED, no board was ever mis-observed. (.104 aml-1 UP boot 83a68444 up8h34 —
+  soak-lab probe CLEAN: hevc-wd active, scaling_cur 1200000 fleet cap holding; .136
+  aml-2 UP factory-only; .178 aml-4 STILL poisoned boot bcbff6f8 up4h12, NO user
+  cycle yet — normal unplug suffices.) WATCHER: old pid 2318945 killed during the
+  false alarm (it was actually safe — BADBOOT blocklist bcbff6f8 prevented any
+  fire); hardened then re-armed: hostname identity gate added (accepts
+  aml-4|aml-p295-test|aml-rouge-p295 BEFORE the boot check — doctrine "identify by
+  hostname, never IP alone" now enforced in the watcher itself). New pid 2546615,
+  12 h ceiling → ~20:39, persist_on_release, single instance verified, log
+  return-watch-h11-20261211-0839.log. RE-HANDOFF RE-CHECK: RE loop landed tick 30
+  (R26 lane-op family census — analysis/doc, no new board hypothesis); hypothesis
+  queue H12 (top) + H11 + H10 + H5 + H1/H2/H3 ALL .178-gated — host-side queue EMPTY.
+  Forgejo hygiene: HEAD 4a5917d (RE tick-30) == forgejo/master, worktree clean.
+NEXT TICK: unchanged — if .178 cycled -> harvest h10-ab178.log + p13-ab178.log +
+h11-ab178.log (watcher auto-chain), decide Branch from P13 aut= counts; Branch A ->
+a12-ab.sh 2 178 same healthy boot; Branch B -> b1-ab then b2-ab; then H13 v3 session;
+THEN r0b3-h1.sh 178 (H1 probe, review-cleared) on the same healthy boot. If still
+hostile: idle-hold + watcher health-check (host-side queue EMPTY). If the watcher
+expires (~20:39) without a cycle, re-arm it (background+persist discipline,
+tick-97 lesson).
