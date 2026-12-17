@@ -14,6 +14,9 @@
 #include "vdec_helpers.h"
 #include "dos_regs.h"
 
+/* merged coexistence helper, defined in enc/encoder.c */
+int hcodec_enc_is_powered(void);
+
 /* AO Registers */
 #define AO_RTI_GEN_PWR_SLEEP0	0xe8
 #define AO_RTI_GEN_PWR_ISO0	0xec
@@ -197,11 +200,16 @@ static int vdec_1_start(struct amvdec_session *sess)
 				   GEN_PWR_VDEC_1, 0);
 	usleep_range(10, 20);
 
-	/* Reset VDEC1 */
-	/* merged: scope to VDEC_1 RISC bits (was a full-DOS 0xfffffffc pulse
-	 * that reset the co-resident HCODEC encoder mid-frame)
+	/* Reset VDEC1 — conditional full pulse: full SW_RESET0 when the
+	 * encoder is idle (clears decode sub-unit state so repeat sessions
+	 * work — scoped version made session 2+ stall after the 2nd AU),
+	 * RISC-only bits while the encoder is powered (full pulse -> -5
+	 * storm on the encoder, verified 2026-12-17).
 	 */
-	amvdec_write_dos(core, DOS_SW_RESET0, BIT(12) | BIT(11));
+	if (hcodec_enc_is_powered())
+		amvdec_write_dos(core, DOS_SW_RESET0, BIT(12) | BIT(11));
+	else
+		amvdec_write_dos(core, DOS_SW_RESET0, 0xfffffffc);
 	amvdec_write_dos(core, DOS_SW_RESET0, 0x00000000);
 
 	/* merged: RMW — blind 0x3ff cleared the encoder's GCLK bits 12..26 */

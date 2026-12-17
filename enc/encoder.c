@@ -723,6 +723,20 @@ static u32 enc_reset1_sub_mask = 0x000341C4;	/* SW_RESET1 HCODEC sub-unit bits p
 module_param(enc_reset1_sub_mask, uint, 0664);
 MODULE_PARM_DESC(enc_reset1_sub_mask, "SW_RESET1 sub-unit reset bits (0 = RISC-only; coexistence experiments)");
 
+/* Merged-driver coexistence: HCODEC power state, consulted by the decoder's
+ * stream-on reset. SW_RESET0's full pulse clears decode sub-unit state that
+ * later sessions need, but it also hits units the running encoder depends
+ * on — so the decoder only fires the full pulse when the encoder is powered
+ * off (verified: full pulse during encoder activity -> -5 storm).
+ */
+static atomic_t hcodec_enc_powered;
+int hcodec_enc_is_powered(void);
+int hcodec_enc_is_powered(void)
+{
+	return atomic_read(&hcodec_enc_powered);
+}
+EXPORT_SYMBOL_GPL(hcodec_enc_is_powered);
+
 static u32 qdct_mb_ctrl =
 	(1U << 29) | (1U << 28) | (1U << 20) | (1U << 19) | (1U << 18) |
 	(1U << 17) | (1U << 14) | (1U << 13) | (1U << 12) | (1U << 10);
@@ -2935,6 +2949,7 @@ static s32 avc_poweron(u32 clock)
 	spin_unlock_irqrestore(&lock, flags);
 	mdelay(10);
 
+	atomic_set(&hcodec_enc_powered, 1);
 	return 0;
 }
 
@@ -2995,6 +3010,7 @@ static s32 avc_poweroff(void)
 
 	/* release DOS clk81 clock gating */
 	amports_switch_gate("vdec", 0);
+	atomic_set(&hcodec_enc_powered, 0);
 	return 0;
 }
 
