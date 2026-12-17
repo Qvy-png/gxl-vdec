@@ -557,6 +557,7 @@ struct codec_hevc {
 	 */
 	bool decode_pending;
 	int rpm_dumped;
+	int zeroe_rescues;	/* search-error (0x0e) rescues this session */
 	struct delayed_work decode_poll;
 	u32 poll_plcu;
 	u32 poll_shift;
@@ -4093,6 +4094,31 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		dev_info(core->dev, "hevc-ev: vendor NAL st=%02x\n",
 			 dec_status);
 		dec_status = HEVC_NAL_UNIT_CODED_SLICE_SEGMENT;
+	}
+	/* 0x0e: mc search-failure/NAL_DONE signal (see the bufempty-branch
+	 * comment at the top of this function — documented since Dec-10 but
+	 * never actually handled, so it fell through to the abort gate).
+	 * The vendor ISR (h265ko.dis vh265_isr_thread_fn @0x10744) pairs
+	 * 0x0e with 0x22 SEARCH_BUFEMPTY and recovers via amhevc_stop +
+	 * restore_decode_state — it NEVER aborts the session on it.
+	 * Equivalent here: p12 PFIFO re-anchor (threaded-IRQ context, the
+	 * msleep inside is safe) + re-command per phase + MBOX0 doorbell
+	 * to wake the mc wait loop. Capped per session; beyond the cap we
+	 * fall through to the old abort behavior.
+	 */
+	if (dec_status == 0x0e && hevc->zeroe_rescues < 8) {
+		hevc->zeroe_rescues++;
+		dev_info(core->dev,
+			 "hevc-0e: search-error -> PFIFO rescue %d/8 (dp=%d)\n",
+			 hevc->zeroe_rescues, hevc->decode_pending);
+		codec_hevc_p12_pfifo_reset(hevc);
+		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+				 hevc->decode_pending ?
+				 HEVC_CODED_SLICE_SEGMENT_DAT :
+				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+		codec_hevc_pswd_arm(hevc);
+		goto unlock;
 	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
 	    dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT) {
