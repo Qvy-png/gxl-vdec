@@ -1,7 +1,7 @@
 # R27 — C-core identity dossier (AMRISC debug band, second context)
 
-Tick 31 deepening (checklist R0–R26 closed; R26 §6 designated residue: "C-core
-identity open"). Fatbird-only; no board state touched. ISA gate re-passed first
+Entry 31 deepening (checklist R0–R26 closed; R26 §6 designated residue: "C-core
+identity open"). workstation-only; no board state touched. ISA gate re-passed first
 (file(1)=data ×3, top4==0: golden 4096 / blob_12 4096 / v0.4 4311 words).
 Script: `scripts/mc_r27_ccore.py`, raw census: scratch `r27-out.txt`.
 
@@ -91,14 +91,14 @@ window) — the "read parser PC via CPC_P" hope is NOT supported by statics.
 Residual ambiguity that statics cannot close: whether the C-band registers are
 RO mirrors (writes ignored) or writable latches holding the staged values, and
 whether CINDEX5/6 reads return live hardware state. Both are settled by ONE
-cheap runtime readback ⇒ **H17 queued** (.178, in-session reads only, same
+cheap runtime readback ⇒ **H17 queued** (board-D-wifi, in-session reads only, same
 safety class as the proven 0xcc18 mpc read).
 
 Consequences recorded:
 - H13/H15 poll-set guidance: C band worth sampling (H17) — if the staged values
   read back, CSP = free per-LCU CABAC_LEFT_INFO witness and CINT_VEC_BASE =
   MPC_W witness at park.
-- R19 dual-window model: CONFIRMED (§4) — small-imm sites in ALL prior ticks
+- R19 dual-window model: CONFIRMED (§4) — small-imm sites in ALL prior entries
   (M-block latch bank 0xc048+, CPU_TRACE 0xc200+, DMA 0xc100+) keep their
   debug-block reading; H13 expected-values unchanged.
 - R26 residue "C-core identity": CLOSED (vestigial twin bank, not a live core).

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# R11 (RE tick 15 deepening) — EXACTLY DISASSEMBLE THE v0.4 OVERFLOW REGION
+# R11 (RE entry 15 deepening) — EXACTLY DISASSEMBLE THE v0.4 OVERFLOW REGION
 # (words 0x1000-0x10d6: the code that physically cannot execute today because
 # IMEM_DMA_COUNT loads only 0x1000 words). H3 addendum designated this as the
-# next offline tick: predict which handlers the region feeds so the H3 board
-# roll has sharp park-signature expectations BEFORE burning .178 boots.
+# next offline entry: predict which handlers the region feeds so the H3 board
+# roll has sharp park-signature expectations BEFORE burning board-D-wifi boots.
 #
 # Prereqs consumed: R10 branch model (disp = bits 18:6, s13, words, pc+disp),
 # R9 address model (imm16 = byte offset from 0xc000, global word = 0x3000+imm/4,
@@ -13,13 +13,13 @@
 # CRITICAL RULE: ISA re-verified (top4==0 over every word) BEFORE disassembling.
 import re, struct, sys, glob, collections
 
-REGDIR = "/home/qvy/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
+REGDIR = "~/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
 HEADERS = ["hevc_regs.h", "dos_regs.h", "parser_regs.h", "vdec_regs.h", "vdec2_regs.h", "hcodec_regs.h"]
 
 IMGS = {
-    'golden':  '/home/qvy/Code/amrisc-re/gxl_hevc.bin',
-    'blob_12': sorted(glob.glob('/home/qvy/Code/tvbox-extract/mc_blobs/blob_12*'))[0],
-    'v0.4':    '/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
+    'golden':  '~/Code/amrisc-re/gxl_hevc.bin',
+    'blob_12': sorted(glob.glob('~/Code/tvbox-extract/mc_blobs/blob_12*'))[0],
+    'v0.4':    '~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
 }
 OVF_LO, OVF_HI = 0x1000, 0x10d6   # overflow extent (R1': last nonzero word 0x10d6)
 

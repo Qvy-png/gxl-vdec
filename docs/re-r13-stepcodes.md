@@ -1,10 +1,10 @@
-# R13 — H13 step-code decode table: byte-1 channel anatomy, sibling trace slots, vector-driven dispatch entry (RE tick 17)
+# R13 — H13 step-code decode table: byte-1 channel anatomy, sibling trace slots, vector-driven dispatch entry (RE entry 17)
 
 Checklist R0–R12 closed → bounded DEEPENING step (R5 queue hygiene). H13 arms a
 read-only kthread polling DEC_STATUS (SCRATCH_0) every ≤5 ms to catch the mcu's
 transient byte-1 step codes; R12 said the stores sit in the dispatch arms but the
 value→meaning vocabulary was missing. This doc publishes it. Script:
-`scripts/mc_r13_stepcodes.py`. Fatbird-only; no board state touched.
+`scripts/mc_r13_stepcodes.py`. workstation-only; no board state touched.
 
 ## 0. ISA gate (critical rule)
 

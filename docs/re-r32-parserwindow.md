@@ -2,7 +2,7 @@
 
 Deepening step (checklist R0-R31 closed). Target: the parser-core window is
 exactly the resource set H15 wants to sample at the wall, but until now its
-registers had only fragmentary semantics (R8/R15/R28 partial). This tick
+registers had only fragmentary semantics (R8/R15/R28 partial). This entry
 censuses EVERY mcu access to the window across the 3 fw images under the
 corrected M1 masked-byte model + R28/R30 opcode classes, names each register
 via vendor hevc_regs.h + TXHD secure_apb field map, classifies direction and

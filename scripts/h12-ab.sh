@@ -1,15 +1,15 @@
 #!/bin/bash
-# H12 A/B ladder v2 (tick 75): P10 vendor-style one-shot recovery on the CLEAN p4off
-# base, idr30 stream. ROLLS-PER-BOOT discipline (tick-74 CONT fix): the v1
-# reboot-per-roll design burned 2 physical power cycles on .178's warm-reboot
+# H12 A/B ladder v2 (entry 75): P10 vendor-style one-shot recovery on the CLEAN p4off
+# base, idr30 stream. ROLLS-PER-BOOT discipline (entry-74 CONT fix): the v1
+# reboot-per-roll design burned 2 physical power cycles on board-D-wifi's warm-reboot
 # unreliability (4th loss). v2 runs every roll on one boot:
-#   - primary: rmmod + insmod per roll (fresh module session, tick-70 p45 model —
+#   - primary: rmmod + insmod per roll (fresh module session, entry-70 p45 model —
 #     proven 4 arms on one boot)
 #   - fallback: if rmmod is blocked (KILL-zombie holds ref), flip
 #     hevc_p10_recover via sysfs (0644; p10_n is per-context so a new gst
 #     session gets a fresh one-shot budget regardless)
-#   - AGED-SESSION death (rc=1 outputs<=2 fast SEARCHTIMEOUT, tick-71 class):
-#     ONE forced reboot (sync; reboot -f, tick-65 discipline) then retry the roll
+#   - AGED-SESSION death (rc=1 outputs<=2 fast SEARCHTIMEOUT, entry-71 class):
+#     ONE forced reboot (sync; reboot -f, entry-65 discipline) then retry the roll
 #   - HUNG: wait for watchdog reboot, continue
 # Arms: p10=1 vs p10=0 alternating, config p4=0 p5=1 p8a=100 fixed.
 # Verdict space (RE-ROADMAP H12): p10=1 roll fires 'hevc-p10: recovery done' AND
@@ -17,33 +17,33 @@
 # parser reset works -> prevention follow-up. done but pcst unchanged / outputs
 # same => P10 dead -> full chunk-feed port.
 # Usage: h12-ab.sh [rolls_per_arm] [board]   (default 2 rolls/arm, board 178)
-#   board: 178 = qvy@192.168.1.178 p295 crash-lottery (deploy_key, sudo 'q')
-#          104 = qvy@192.168.1.104 wall panel (sudo 'q', gate=hevc-wd)
+#   board: 178 = root@board-D-wifi board-D crash-lottery (deploy_key, sudo 'q')
+#          104 = root@board-A wall panel (sudo 'q', gate=hevc-wd)
 # Output: one AB line per roll:
 #   AB roll=N p10=X boot=<bid> status=SURVIVED|LOAD-FAIL|HUNG reload=ko|sysfs outputs=Y recover=R done=D pcst=<last>
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/p4off-5663e867-meson-vdec.ko
 KEYOPT=""
 SUDO="echo q | sudo -S -p ''"
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
-  *) echo "h12-ab: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
+  *) echo "h12-ab: only boards 104/178 sanctioned (board-B VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
 LOG=$DIR/h12-ab${BOARD_ID}.log
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30_idr30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30_idr30.h265
 STREAM_MD5=de4be8f209717738984f0171f9e601a4
 
 [ -f "$KO" ] || { echo "ABORT: ko not pinned: $KO"; exit 1; }
@@ -56,7 +56,7 @@ EXPECT_SMD5=$(md5sum "$STREAM" | awk '{print $1}')
 
 # board-side per-roll runner. $1=p10 val, $2=ko md5, $3=stream md5, $4=wd gate cmd.
 # Rolls-per-boot: fresh rmmod/insmod when possible, sysfs toggle when the module
-# ref is held by a KILL-zombie (tick-32 class).
+# ref is held by a KILL-zombie (entry-32 class).
 BOARD_RUN=$(mktemp /tmp/hevc-run-h12.XXXXXX.sh)
 cat > "$BOARD_RUN" <<'EOF'
 #!/bin/bash
@@ -139,7 +139,7 @@ for i in $(seq 1 "$N_ARM"); do
       echo "   $PCST" >> "$LOG"
       echo "$RUN" | grep -E 'LOAD:|hevc-p10|hevc-pswd|hevc-strb|PARKED-ACK|search timeout|NOREF|BUFEMPTY' | tail -20 | sed 's/^/   /' >> "$LOG"
       if [ "$OUT" -ge 150 ]; then log "SUCCESS 150/150 on p10=$P10 — stopping"; exit 0; fi
-      # AGED-SESSION class (tick-71): fast SEARCHTIMEOUT death — module session
+      # AGED-SESSION class (entry-71): fast SEARCHTIMEOUT death — module session
       # poisoned by the previous roll; one forced reboot heals, retry same roll.
       if [ "$RC" = "1" ] && [ "$OUT" -le 2 ]; then
         AGED_STREAK=$((AGED_STREAK+1))

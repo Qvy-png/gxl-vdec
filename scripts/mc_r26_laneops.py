@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R26 (RE tick 30 deepening) — full op10-0x16 byte-lane MMIO family census
+# R26 (RE entry 30 deepening) — full op10-0x16 byte-lane MMIO family census
 # (closes R25 §6 residues: op15/16 variant semantics, op12/13 class, 0xc1cc
 # unnamed cell, v0.4 (B,r)=(10,14) outlier, bit15@0x72 mode-vs-address).
 #   A. ISA gate x3 (critical rule)
@@ -12,7 +12,7 @@
 #   F. v0.4 (B,r)=(10,14) outlier context
 #   G. v0.4 preamble 0x6a-0x76 disasm + bit15@0x72 adjudication + nop-field check
 #   H. MAC-block host mirror naming (hevc_regs.h 0x3360-0x3373 -> 0xcd80-0xcdcc)
-# Fatbird-only; no board access; no board state touched.
+# workstation-only; no board access; no board state touched.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -160,8 +160,8 @@ for k in IMGS:
 mpc = collections.Counter()
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", "~/Code/meson-vdec-hevc/testdata",
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 for d in LOGDIRS:
     for f in glob.glob(os.path.join(d, "**"), recursive=True):
         if not os.path.isfile(f): continue

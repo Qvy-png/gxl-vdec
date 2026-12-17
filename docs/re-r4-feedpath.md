@@ -1,7 +1,7 @@
 # R4 — feed-path diff: vendor mcu feed/handshake vs our mainline port
 
-Executed 2026-12-10 (hevc-re-loop tick 8), offline on fatbird.
-Sources: vendor `vh265.c` (khadas 1bd6972c, scratch `~/.hermes/cache/scratch/hevc-re/`),
+Executed 2026-12-10 (hevc-re work log entry 8), offline on workstation.
+Sources: vendor `vh265.c` (khadas 1bd6972c, scratch `~/scratch/hevc-re/`),
 `decoder_common.ko` disasm (`~/Code/tvbox-extract/deccom.dis`), blob_12 fw via
 `scripts/mc_r4_waitflag.py`, our `codec_hevc.c` @ HEAD.
 
@@ -76,7 +76,7 @@ queued as H7 (ko built: h7-7bb9177f).
   both match prot-init) — the diff is the **lifecycle timing of bit1**, invisible to
   a park-time snapshot: vendor would show wf=3 at the same park.
 - Feed path (esparser write_data) has zero mcu-handshake content on BOTH sides —
-  the lvl=12B .136 stall was board-level VDEC fault (board dropped for HEVC), not
+  the lvl=12B board-B stall was board-level VDEC fault (board dropped for HEVC), not
   a feed-protocol delta.
 
 ## 5. Published hypothesis

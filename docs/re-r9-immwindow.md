@@ -1,4 +1,4 @@
-# R9 — imm≥0x1000 out-of-window class RESOLVED: engine-block reads + two store families (tick 12, 2026-12-10)
+# R9 — imm≥0x1000 out-of-window class RESOLVED: engine-block reads + two store families (entry 12, 2026-12-10)
 
 Deepening step closing R8 §4 (the designated next candidate). Inputs: blob_12, mainline
 golden (md5 3a18630b, verified == meson-firmware copy), v0.4 fw, vendor global-word

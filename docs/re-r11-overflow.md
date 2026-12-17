@@ -1,4 +1,4 @@
-# R11 — v0.4 overflow region 0x1000–0x10d6: exact disassembly + provenance (RE tick 15)
+# R11 — v0.4 overflow region 0x1000–0x10d6: exact disassembly + provenance (RE entry 15)
 
 H3-addendum-designated deepening step ("the 0x1000-0x10d6 overflow region can now be
 exactly disassembled offline BEFORE the roll — predict which handlers it feeds, sharpen
@@ -60,7 +60,7 @@ The dump path exists in blob_12 (and golden) but our host protocol never trigger
 entry condition. It is a vendor diagnostic/recovery dump the vendor host arms via
 discipline we don't replicate.
 
-## 5. H3 corrections (sharpened expectations BEFORE burning .178 boots)
+## 5. H3 corrections (sharpened expectations BEFORE burning board-D-wifi boots)
 
 1. **Truncated load is provably insufficient**: the dispatch-loop tail 0x1000–0x1002
    (DEC_STATUS read + branch to dispatch head) lies in the overflow. If that indirect

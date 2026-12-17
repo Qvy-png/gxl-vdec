@@ -1,4 +1,4 @@
-# R24 — DECODE_SIZE (0xc35c) full-access re-audit (tick 28 deepening)
+# R24 — DECODE_SIZE (0xc35c) full-access re-audit (entry 28 deepening)
 
 R23 §7 designated residue: the Dec-10 claim "uCode never reads DECODE_SIZE 0xc35c
 (ISA-scanned)" died when R23 found golden 0x3ee reading it under the M1 masked-byte

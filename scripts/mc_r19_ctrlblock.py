@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R19 (RE tick 23 deepening) — FULL AMRISC CONTROL-BLOCK CENSUS + CLUSTER SEMANTICS.
+# R19 (RE entry 23 deepening) — FULL AMRISC CONTROL-BLOCK CENSUS + CLUSTER SEMANTICS.
 # Designated by R14 §6 ("v0.4-ONLY cluster MPSR/MPC_*/CPC_*/CINT_VEC_BASE at
 # 0xb50-0x10b4 = H3 first-suspect delta surface"). The quick census with the
 # corrected R14 class-rule shows the claim is WRONG: the sites exist in ALL 3
@@ -155,8 +155,8 @@ def corpus(C):
     print('== 6. mpc corpus cross-check ==')
     LOGDIRS = [os.path.expanduser(p) for p in
                ('~/hevc-runs', '~/hevc-unattended', '~/Code/meson-vdec-hevc/testdata',
-                '~/.hermes/cache/scratch/hevc-re', '~/.hermes/cache/scratch/hevc-t69',
-                '~/work-journals')]
+                '~/scratch/hevc-re', '~/scratch/hevc-t69',
+                '~/journals')]
     mpc = collections.Counter()
     for d in LOGDIRS:
         for f in glob.glob(os.path.join(d, '**'), recursive=True):

@@ -1,6 +1,6 @@
 # R29 — SHIFT_COMMAND LD-fed audit closed: fw never reads 0xc438 ⇒ H16 fully proven; replay cluster = cold NAL_DECODE_DONE tail
 
-RE tick 33 (2026-12-11), offline deepening (checklist R0–R28 closed; R28 §7 designated
+RE entry 33 (2026-12-11), offline deepening (checklist R0–R28 closed; R28 §7 designated
 residue "op18 LD-fed ×5 SHIFT_COMMAND stores: bit-20 check incomplete"). Scripts:
 `scripts/mc_r29_shiftcmd.py` (per-site provenance trace + DECODE_SIZE exhaustive scan),
 `scripts/mc_r29b_shiftctx.py` (cluster context, op26 direction test, corpus hits,
@@ -87,4 +87,4 @@ model, not census-level). R24's "writes ZERO ×3" now fully re-proven post-R28.
 
 No new board hypothesis (R5): H16 re-confirmed with stronger grounds (§3) + one
 in-place correction (§4); H13 note amended (0xcc48 = r8 telemetry, not bit-20 echo).
-No board state touched; fatbird-only analysis.
+No board state touched; workstation-only analysis.

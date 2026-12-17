@@ -1,7 +1,7 @@
-# R16 — full static CFG + runtime cross-check: the SPIN-EXIT entry model (tick 20, 2026-12-11)
+# R16 — full static CFG + runtime cross-check: the SPIN-EXIT entry model (entry 20, 2026-12-11)
 
 Deepening step (checklist R0–R15 closed; R10-designated CFG gap). Script:
-`scripts/mc_r16_cfg.py`. Fatbird-only; no board state touched.
+`scripts/mc_r16_cfg.py`. workstation-only; no board state touched.
 
 ## 0. ISA gate (critical rule)
 
@@ -52,7 +52,7 @@ H14's vector-base telemetry + any future mpc log in 0x1db/0x3ef discriminates.
 Do NOT over-model: treating ALL op31 as linking trivially reaches 4096/4096
 and explains nothing — the spin rule is the minimal model that fits.
 
-## 4. Consequences for prior ticks
+## 4. Consequences for prior entries
 
 - **R12/R13 CASCADE DEMOTED**: phase-2 arms 0x67–0xf6 are 0/242 reachable under
   the spin model AND have ZERO observed mpc in 2249 samples. The live dispatch

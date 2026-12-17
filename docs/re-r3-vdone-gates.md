@@ -1,6 +1,6 @@
 # R3 — vdone-without-output: the gate is host-side, plus the mcu's decode-done echo proven
 
-Executed 2026-12-10 (hevc-re-loop tick 5, fatbird-only). Question: which mcu state
+Executed 2026-12-10 (hevc-re work log entry 5, workstation-only). Question: which mcu state
 emits vdone but never triggers pic output (our `outputs=0 vdone=195 dpb=0` wall)?
 Answer from combined static-fw + vendor-host + archived-log analysis: **no mcu state
 does** — `vdone` in our harness is a host-side arbiter acceptance of the INTR_REQ
@@ -25,7 +25,7 @@ single DPB entry.
 | signature | count | runs |
 |---|--:|---|
 | `intr=504 st=05` | **292** | storm-class logs only (p5-roll7, p3b, p6×2, p7, pswd) |
-| `intr=500 st=05` | 159 | healthy-class (rouge-dmesg-34945259-p2-fullfeed: 30 done = 30 DPB = 30 outputs, 1:1) |
+| `intr=500 st=05` | 159 | healthy-class (board-dmesg-34945259-p2-fullfeed: 30 done = 30 DPB = 30 outputs, 1:1) |
 | `intr=502/506 st=05` | 4 | mixed |
 
 The nibble is the command the mcu last ACKed (4 = parse-echo ack, per P3(b) notes);
@@ -40,7 +40,7 @@ Mechanistic chain of the storm: P4's ungated parked STARVE takeover commands a
 decode (5-kick) while the mcu is mid-parse → mcu never services it (nibble stays 4)
 → poll sees 0x504 → hollow "vendor done" → `codec_hevc_vendor_done` → parse-next
 4-kick → repeat at poll cadence → vdone climbs past the clip length, dpb=0.
-This is consistent with the tick-61 bisect note (live-vs-flash regression pointing
+This is consistent with the entry-61 bisect note (live-vs-flash regression pointing
 at the two UNGATED parked-side mechanisms).
 
 ## 3. Firmware proof: the mcu's real decode-done echo is DEC_STATUS=0xe

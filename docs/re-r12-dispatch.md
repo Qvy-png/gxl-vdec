@@ -1,7 +1,7 @@
-# R12 — DEC_STATUS dispatch model: linear compare chain, branch cc field pinned, empirical (st,mpc) correlation (RE tick 16)
+# R12 — DEC_STATUS dispatch model: linear compare chain, branch cc field pinned, empirical (st,mpc) correlation (RE entry 16)
 
 R10/R11-designated next CFG step: "model the indirect DEC_STATUS dispatch to complete
-the CFG". Script: `scripts/mc_r12_dispatch.py`. Fatbird-only; no board state touched.
+the CFG". Script: `scripts/mc_r12_dispatch.py`. workstation-only; no board state touched.
 
 ## 0. ISA gate (critical rule)
 
@@ -125,7 +125,7 @@ Step-code stores to DEC_STATUS byte-1 sit INSIDE the dispatch arms (blob_12
 0x68/0x73/0x78/0x7e/0xbf/0xcd/0xde/0xe6/0xea + the 0x652–0x670 dump-handler
 cluster) ⇒ the ≤5 ms read-only poll proposed in H13 captures WHICH DISPATCH ARM
 was taken, not just service progress. Premise unchanged, value up; board
-preference unchanged (.178 when back, .104 acceptable — pure reads).
+preference unchanged (board-D-wifi when back, board-A acceptable — pure reads).
 
 ## 7. Residue / open
 

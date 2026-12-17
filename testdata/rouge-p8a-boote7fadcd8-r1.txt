@@ -1,5 +1,5 @@
 P8a reactive decode-done — ko 26019b6f (BTF-stripped deploy artifact 81dbcd0e)
-Board aml-q96x-rouge (.104), boot e7fadcd8 (fresh), hevc_p8a_swait_ms=100
+Board aml-q96x-board (board-A), boot e7fadcd8 (fresh), hevc_p8a_swait_ms=100
 
 RESULT rid=p8a-r1-sw100 boot=e7fadcd8 rc=137 elapsed=120 outputs=38 vdone=38 dpb=38 vf=38 aborts=0 nomatch=0 stall=,SEARCHTIMEOUT,NOREF
 
@@ -20,8 +20,8 @@ Tail wall (last lines of run):
 [  152.731294] (same x5)
 [  153.194934] hevc-pswd: exhausted, park (silent=1)
 
-OBSERVATION for next tick: after the FALLBACK kick at pic 38 the MCU answers
-with a FRESH intr=506/st=04 level (rd advanced, mpc~0x1dc = tick-27 class B:
+OBSERVATION for next entry: after the FALLBACK kick at pic 38 the MCU answers
+with a FRESH intr=506/st=04 level (rd advanced, mpc~0x1dc = entry-27 class B:
 parse completed, awaiting the DECODE command) but parked_gen refuses to
 re-consume because ev_seq did not move between the two 506 answers (level
 delivery without mbox pulse => generation indistinguishable). Candidate P9:

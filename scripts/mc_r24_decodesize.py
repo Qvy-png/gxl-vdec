@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# R24 (RE tick 28 deepening) — DECODE_SIZE (0xc35c) full-access re-audit (R23 §7 residue).
-# History: Dec-10 tick-46 claimed "DECODE_SIZE never read" (old A-convention scan);
+# R24 (RE entry 28 deepening) — DECODE_SIZE (0xc35c) full-access re-audit (R23 §7 residue).
+# History: Dec-10 entry-46 claimed "DECODE_SIZE never read" (old A-convention scan);
 # R23 found golden 0x3ee op19 [0x35c] under M1 masked-byte -> claim dead. T3 board
 # experiment (host DECODE_SIZE=lvl per 5-kick) REGRESSED (1/3) and was filed DEAD on
 # the "never reads" premise. This step re-audits ALL accesses under the final model:
@@ -11,7 +11,7 @@
 #   D. Reachability under the R17 final model per image
 #   E. mpc corpus hits near each site
 #   F. Vendor-host + our-port write discipline (vh265.c / h265ko.dis / codec_hevc.c)
-# Fatbird-only; no board access. Harness reused from mc_r22_staging.py / mc_r17_callreturn.py.
+# workstation-only; no board access. Harness reused from mc_r22_staging.py / mc_r17_callreturn.py.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -102,8 +102,8 @@ def reach(words, n, roots, squash):
 
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", os.path.join(ROOT, "testdata"),
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 def mine():
     mpc = collections.Counter()
     for d in LOGDIRS:
@@ -173,7 +173,7 @@ for (pc, o, lane) in sites['blob_12'][0] + sites['blob_12'][1]:
     print(f'  blob_12 site {pc:#06x}: corpus hits within +/-12: {hits if hits else "none"}')
 
 print('\n== F. host-side DECODE_SIZE discipline ==')
-vh = os.path.expanduser('~/.hermes/cache/scratch/hevc-re/vh265.c')
+vh = os.path.expanduser('~/scratch/hevc-re/vh265.c')
 if os.path.exists(vh):
     txt = open(vh, errors='ignore').read().splitlines()
     hits = [(i+1, l.strip()) for i, l in enumerate(txt) if re.search(r'DECODE_SIZE|SCRATCH_N', l)]

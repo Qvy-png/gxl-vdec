@@ -1,5 +1,5 @@
 #!/bin/bash
-# H13 step-code capture session — v2 ordering (tick 80 lesson).
+# H13 step-code capture session — v2 ordering (entry 80 lesson).
 # ONE powered window now covers H13 (step codes) + H17 (C band, cband=1)
 # + H15/H16 (parser window + shift regs, parserwin=1) via h13poll v9
 # (v6 = R31 fold-in: ELEMENT_RESULT 0xc43c + PARSER_INT_STATUS 0xc484
@@ -15,31 +15,31 @@
 # gate, R33 correction), MANUAL_CMD[20:16]-vs-CMD_STATUS[4:0] equality
 # arbiter + decodeBin[31]/cabac_ready[21] starvation arbiter at the wall
 # + R34-VERDICT line, docs/re-r34-cmdstatus.md.
-# TICK 139 FIX: remote md5 gate was stale at v6 while scp shipped v7 —
+# ENTRY 139 FIX: remote md5 gate was stale at v6 while scp shipped v7 —
 # would have aborted every session; all three sites now v9.)
 # CRITICAL: hevc-assist register reads are ONLY safe while a decode session
 # holds the VDEC block powered. A read while idle/clock-gated SILENTLY
-# HARD-HUNG .104 (no pstore). So: start the roll FIRST, insmod the poller
+# HARD-HUNG board-A (no pstore). So: start the roll FIRST, insmod the poller
 # 3 s in with duration ending BEFORE the gst KILL, rmmod while session alive.
-# Usage: h13-session.sh <board-ssh> <ko-dir-on-board>   (run from fatbird)
-# Board must be aml-4 (.178, UART-recoverable) — NOT .104 (production).
+# Usage: h13-session.sh <board-ssh> <ko-dir-on-board>   (run from workstation)
+# Board must be board-D (board-D-wifi, UART-recoverable) — NOT board-A (production).
 set -u
-SSH_BASE=${1:?"ssh target e.g. qvy@192.168.1.178"}
-SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -i /home/qvy/Code/gxl-venc/deploy_key $SSH_BASE"
+SSH_BASE=${1:?"ssh target e.g. root@board-D-wifi"}
+SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -i ~/Code/gxl-venc/deploy_key $SSH_BASE"
 POLLER_MD5=2c0585ba769021027632e965488d445e
 ROLL_S=50; POLL_DELAY=3; POLL_DUR_MS=40000
 
 timeout 12 $SSH true || { echo "H13: board unreachable"; exit 1; }
-# BOARD ALLOWLIST (doctrine): aml-4 only — never .104 production, never others.
+# BOARD ALLOWLIST (doctrine): board-D only — never board-A production, never others.
 HN=$(timeout 10 $SSH 'hostname' 2>/dev/null)
 case "$HN" in
-  aml-4|aml-p295-test) ;;
-  *) echo "H13: board hostname '$HN' NOT ALLOWED (aml-4/.178 only) — refusing"; exit 1 ;;
+  board-D|board-D) ;;
+  *) echo "H13: board hostname '$HN' NOT ALLOWED (board-D/board-D-wifi only) — refusing"; exit 1 ;;
 esac
 BID=$(timeout 10 $SSH 'cut -c1-8 /proc/sys/kernel/random/boot_id')
 echo "H13: boot=$BID"
-timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v9.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
-timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko "$SSH_BASE:/tmp/meson-vdec-live.ko" || { echo "H13: scp ko failed"; exit 1; }
+timeout 20 scp -q -i ~/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/h13poll-v9.ko "$SSH_BASE:/tmp/h13poll.ko" || { echo "H13: scp poller failed"; exit 1; }
+timeout 20 scp -q -i ~/Code/gxl-venc/deploy_key ~/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko "$SSH_BASE:/tmp/meson-vdec-live.ko" || { echo "H13: scp ko failed"; exit 1; }
 
 timeout 15 $SSH 'cat > /tmp/h13-run.sh' <<'REMOTE'
 #!/bin/bash
@@ -56,7 +56,7 @@ RSTART=$(date +%s)
 timeout -s KILL 50 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false >/tmp/h13.gst.log 2>&1 &
 GPID=$!
 sleep 3
-# SESSION-POWER GATE (tick-80 hang class): the assist block is read-safe ONLY
+# SESSION-POWER GATE (entry-80 hang class): the assist block is read-safe ONLY
 # while a live decode session holds it powered. Wait up to 10 s for proof of
 # vdec activity in dmesg; no proof => kill roll, SKIP the poller entirely.
 GATED=0
@@ -69,9 +69,9 @@ if [ "$GATED" != 1 ]; then
   kill $GPID 2>/dev/null; wait $GPID 2>/dev/null
   exit 0
 fi
-# DURATION MATH (tick-97 audit fix): the gate wait above can burn up to 10 s,
+# DURATION MATH (entry-97 audit fix): the gate wait above can burn up to 10 s,
 # so a FIXED duration_ms=40000 could push the last readl to T~53 s — PAST the
-# 50 s gst KILL, i.e. reading a torn-down (clock-gated) block = tick-80 hang
+# 50 s gst KILL, i.e. reading a torn-down (clock-gated) block = entry-80 hang
 # class. Compute the window to END at T=45 s (5 s teardown margin); if less
 # than 5 s remain, skip the poller entirely.
 NOW=$(date +%s); DUR=$(( (45 - (NOW - RSTART)) * 1000 ))
@@ -82,7 +82,7 @@ if [ "$DUR" -lt 5000 ]; then
 fi
 # RESIDUAL (accepted): on a NATURAL early gst exit (full-150 roll EOS ~20 s)
 # the poller can do <=1 extra readl (~2.4 ms interval) between streamoff and
-# the rmmod below — ms-scale, on the UART-recoverable .178 only (allowlist).
+# the rmmod below — ms-scale, on the UART-recoverable board-D-wifi only (allowlist).
 insmod /tmp/h13poll.ko duration_ms=$DUR interval_us=2000 delay_ms=0 cband=1 parserwin=1 || { echo "H13: insmod poller failed (session may be dead already)"; exit 1; }
 wait $GPID; RC=$?
 rmmod h13poll 2>/dev/null
@@ -93,4 +93,4 @@ grep "h13: STEP" /tmp/h13-evidence.log | head -25
 REMOTE
 timeout 15 $SSH 'md5sum /tmp/h13-run.sh'
 timeout 120 $SSH 'echo q | sudo -S bash /tmp/h13-run.sh 2>&1' | grep -v password
-echo "H13: fetch evidence:"; timeout 20 scp -q -i /home/qvy/Code/gxl-venc/deploy_key "$SSH_BASE:/tmp/h13-evidence.log" ~/hevc-unattended/h11-evidence/h13-evidence-boot${BID}-$(date +%H%M%S).log && echo "H13: evidence saved"
+echo "H13: fetch evidence:"; timeout 20 scp -q -i ~/Code/gxl-venc/deploy_key "$SSH_BASE:/tmp/h13-evidence.log" ~/hevc-unattended/h11-evidence/h13-evidence-boot${BID}-$(date +%H%M%S).log && echo "H13: evidence saved"

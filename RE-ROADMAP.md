@@ -1,34 +1,34 @@
 # HEVC vendor-MCU reverse engineering — offline work roadmap
 
-Loop: `hevc-re-loop` (fatbird-only, NO board access). Each tick: read this + skill
+Loop: `hevc-re work log` (workstation-only, NO board access). Each entry: read this + skill
 `v4l2-vpu-benchmarking` (references/gxl-hevc-mcu-bringup.md, gxl-hevc-dec8-state.md),
 do ONE bounded RE step, update checklist + worklog, commit. Append one line per
-meaningful action to /home/qvy/work-journals/hevc-re.log.
+meaningful action to ~/journals/hevc-re.log.
 
-Sources of truth (offline, on fatbird):
+Sources of truth (offline, on workstation):
 - Vendor modules: ~/Code/tvbox-extract/{amvdec_h265.ko, decoder_common.ko, vpu.ko}
 - Vendor mcu firmware blobs: the blob_12 family (deployed fw; originals in tvbox-extract)
 - Our port: ~/Code/meson-vdec-hevc (mainline meson-vdec hevc path, best 43/150)
-- Current wall (2026-12-10, UPDATED tick 13 from board-loop ROADMAP ticks 70-73): the
+- Current wall (2026-12-10, UPDATED entry 13 from board-loop ROADMAP entries 70-73): the
   outputs=0/vdone=195 storm class is ROOT-CAUSED = P4 parked-side STARVE recipe regression
   (pswd grace 100ms < ~130ms/frame; STARVE mpc window [0x6e8,0x701] is healthy VLD
   shift-refill transit) — fixed by default hevc_p4_starve=0 (p4off ko 5663e867 = known-best,
-  70-band sustains on .178, 3/3 validated on .104). H7 (nibble-4 arbiter) and H8 (0xa/0xe
+  70-band sustains on board-D-wifi, 3/3 validated on board-A). H7 (nibble-4 arbiter) and H8 (0xa/0xe
   routing) both DEAD for this class per board loop. Remaining wall = parser-core freeze class
   (pcst=a41f03e0, rd frozen); H12 (P10 on clean p4off base) is the armed board rung —
-  TICK 74 UPDATE: zero-touch fired on returning .178 but INCONCLUSIVE (P10 never fired;
+  ENTRY 74 UPDATE: zero-touch fired on returning board-D-wifi but INCONCLUSIVE (P10 never fired;
   early fc000000 stall ~59 frames; h12 outputs-counter harness bug fixed — was grepping
-  gst-log for dev_dbg, always 0, now dmesg per run); .178 lost on per-roll reboot again
+  gst-log for dev_dbg, always 0, now dmesg per run); board-D-wifi lost on per-roll reboot again
   (power cycle needed).
 
 ## Checklist
-- [x] **R0 — EVALUATE CHEWITT PATH (DONE 2026-12-10 tick 2 → docs/re-chewitt-eval.md)**: verdict MERGE —
+- [x] **R0 — EVALUATE CHEWITT PATH (DONE 2026-12-10 entry 2 → docs/re-chewitt-eval.md)**: verdict MERGE —
       his gxl_hevc.bin == mainline golden (no new open fw) BUT his video_ucode.bin carries a NEW vendor
       gxl_hevc v0.4 (2025-08, fw/gxl_hevc_v0.4_2025.bin); GXLX HEVC claimed; stateless request-endpoint
       model (DECODE_SIZE per-request end, park 0x0a, resume 0xff-no-IRQ) bypasses our parse-event wall;
       his stall watchdog also aborts (same wall class). Adopt wholesale as 2nd driver → R0b below.
 - [ ] **R0b — INTEGRATE chewitt amvdec as second driver (top priority now)**:
-      R0b-1 DONE (tick 6): meson-amvdec.ko builds clean in rouge 7.2 worktree — snapshot
+      R0b-1 DONE (entry 6): meson-amvdec.ko builds clean in board 7.2 worktree — snapshot
       completed to all 39 upstream files; COMPAT(7.2) edits: dropped codec_vc1.o (7.3-only
       VC1 stateless uAPI, 212 errors) + codec_h264.o (board kernel has no CONFIG_V4L2_H264
       lib; esparser call sites unreachable, WARN stubs in codec_h264_stub.c); new
@@ -37,8 +37,8 @@ Sources of truth (offline, on fatbird):
       gxlx table = HEVC(gxl_hevc.bin)+MPEG2. ~~ko is INERT on current board DT~~ CORRECTED by
       R0b-2 below: it MATCHES the live DT ("amlogic,gxl-vdec" alias) — never install to the
       modules dir, /tmp staging only.
-      R0b-2 RESOLVED (tick 7, NO DTB WORK NEEDED): tick-6 claim "our tree lacks the &vdec
-      clocks" was WRONG — our rouge 7.2 meson-gxl.dtsi:971 already carries the byte-identical
+      R0b-2 RESOLVED (entry 7, NO DTB WORK NEEDED): entry-6 claim "our tree lacks the &vdec
+      clocks" was WRONG — our board 7.2 meson-gxl.dtsi:971 already carries the byte-identical
       override (compatible "amlogic,gxl-vdec","amlogic,gx-vdec" + clocks dos_parser/dos/
       vdec_1/vdec_hevc from &clkc + resets RESET_PARSER/esparser — mainline meson-vdec needs
       the same esparser reset). Verified in the SHIPPED deb DTB
@@ -48,18 +48,18 @@ Sources of truth (offline, on fatbird):
       esparser reset exclusive ✓). CONSEQUENCE: the ko is NOT inert — modinfo shows alias
       of:N*T*Camlogic,gxl-vdec, so installing it in the modules dir would AUTO-LOAD-RACE
       meson-vdec for the device (first driver registered wins) and silently break
-      hevc-work-loop. DEPLOY RECIPE for .178: stage artifacts/meson-amvdec.ko to /tmp only
+      hevc work log. DEPLOY RECIPE for board-D-wifi: stage artifacts/meson-amvdec.ko to /tmp only
       (doctrine), stop all players, rmmod meson-vdec, insmod /tmp/meson-amvdec.ko, test,
       rmmod meson-amvdec, modprobe meson-vdec to restore. CAVEAT: "amlogic,gxl-vdec" selects
       his amvdec_formats_gxl which ADVERTISES VP9 — S905W (GXLX2) has no VP9; ignore VP9
       negotiation on this board (HEVC+MPEG2 tables are correct). POLICY FLAG unchanged:
       amvdec_hevc.c:420 clk_set_rate(vdec_hevc_clk, 666666666) — decoder-clock vote; board
       loop must diff clk_summary before/after insmod and surface to user.
-      R0b-3 (READY NOW, no DTB step): deploy ko to /tmp on .178 per R0b-2 recipe, test
+      R0b-3 (READY NOW, no DTB step): deploy ko to /tmp on board-D-wifi per R0b-2 recipe, test
       `h265parse ! v4l2slh265dec` hevc_1080p30.h265, PASS = outputs>0 (H1).
 - [x] **R0 (original scope)**: superseded by the two entries above + docs/re-chewitt-eval.md (full
       original task text preserved in git history at commit 5bace8f).
-- [x] **R1 — mcu blob inventory** (DONE 2026-12-10 tick 3 → docs/re-mcu-blobs.md): ISA
+- [x] **R1 — mcu blob inventory** (DONE 2026-12-10 entry 3 → docs/re-mcu-blobs.md): ISA
       PROVEN AMRISC not MIPS (capstone garbage-rate 99.7-100% for MIPS/ARM/AArch64/RV32 vs
       0 bad words + top4==0 invariant under AMRISC model; scripts/isa_check.py). All 20
       mc_blobs identified via header decode (name string at code_offset−0x300 in
@@ -68,7 +68,7 @@ Sources of truth (offline, on fatbird):
       seg1 sc2_mmu, seg2 tl1_mmu — carved to fw/). v0.4 = new build (4025/4096 words differ
       vs golden) sharing the skeleton (2× CMD_FETCH poll sites preserved) BUT its code
       overflows 16KiB by 0x35c bytes → needs IMEM_DMA_COUNT raise (hw max 8192 words) — H3.
-- [x] **R2 — register-write trace extraction** (DONE 2026-12-10 tick 4 → docs/re-mcu-regwrites.md):
+- [x] **R2 — register-write trace extraction** (DONE 2026-12-10 entry 4 → docs/re-mcu-regwrites.md):
       212 MMIO stores + 300 loads inventoried under the corrected imm16 address model
       (LI value = A field; ISA.md's A=0x1060→DRAM reading was a superseded artifact).
       Per-state write graph over 64 wait-segments; DEC_STATUS echo=4 statically pinned at
@@ -78,7 +78,7 @@ Sources of truth (offline, on fatbird):
       poll sites — skill claim corrected, F4); 0xc500-0xc7fc/0xca00 windows are
       mcu-private, undefined in every vendor header — stop register-poking them (F5);
       CPU_TRACE hooks live in shipping fw (F7). R3 unblocked.
-- [x] **R3 — vdone-without-output hypothesis** (DONE 2026-12-10 tick 5 → docs/re-r3-vdone-gates.md):
+- [x] **R3 — vdone-without-output hypothesis** (DONE 2026-12-10 entry 5 → docs/re-r3-vdone-gates.md):
       ANSWER: no mcu state does — vdone is our HOST arbiter accepting the INTR_REQ 0x5xy
       LEVEL. Storm logs = `intr=504 st=05` ×292 (stale parse-ack, 5-kick never consumed)
       vs healthy `intr=500 st=05` ×159 (1:1 with DPB+outputs on record boot). Second gate:
@@ -86,9 +86,9 @@ Sources of truth (offline, on fatbird):
       which vendor vh265.c:7441-7510 routes to pic_done but our ISR coerces to parse path.
       H4 mechanism REFUTED (vendor never programs MPRED_INT_EN either — CTRL1 bit24 is in
       the dead clk-forced-on knob). Gates published as H7/H8/H9. R4 pre-answered at §6.
-- [x] **R4 — feed-path diff** (DONE 2026-12-10 tick 8 → docs/re-r4-feedpath.md +
+- [x] **R4 — feed-path diff** (DONE 2026-12-10 entry 8 → docs/re-r4-feedpath.md +
       scripts/mc_r4_waitflag.py): INT_CONTROL + esparser feed provably IDENTICAL
-      (0x69400091; feed has zero handshake content on both sides; .136 lvl=12B was
+      (0x69400091; feed has zero handshake content on both sides; board-B lvl=12B was
       board fault). REAL DIFF FOUND: WAIT_FLAG(SCRATCH_E) bit1 lifecycle — vendor sets
       it at slice-header and NEVER clears on normal parse-next/5-kick (steady state 0x3;
       clear+ACTION_DONE = skip-AU signal), while our parse_next_kick (:2541) and ff-ladder
@@ -100,7 +100,7 @@ Sources of truth (offline, on fatbird):
       SCRATCH_D=SCALELUT (word-indexed header 0x30cd→byte 0xc334), NOT WAIT_FLAG;
       true SCRATCH_E/WAIT_FLAG (0xc338) reads = fw 0x7c6/0xf2d (snapshot-to-cell in
       decode-service). The bit1 lifecycle delta itself STANDS (H10 rewritten).
-- [x] **R8 — parser fetch-halt (DONE 2026-12-10 tick 11 → docs/re-r8-parser-halt.md)**:
+- [x] **R8 — parser fetch-halt (DONE 2026-12-10 entry 11 → docs/re-r8-parser-halt.md)**:
       deepening. CMD_FETCH (0xc450) polled at exactly 2 mcu sites/blob (mask LI 0x1000,
       fetched cmd decoded → DEC_STATUS echo = the st=4/8 parse-event generator);
       CMD_STATUS (0xc454) has ZERO mcu refs — pcst is a host-only mirror, poll-theories
@@ -113,7 +113,7 @@ Sources of truth (offline, on fatbird):
       → H12. Vendor watchdog condition parity confirmed (10 ms timer, PARSER_INT_STATUS
       bit6==0 + LEVEL>0x200 + receiver-inactive = our wall signature). ~~OPEN: imm≥0x1000
       out-of-window class~~ RESOLVED by R9 below.
-- [x] **R9 — imm≥0x1000 out-of-window class (DONE 2026-12-10 tick 12 → docs/re-r9-immwindow.md)**:
+- [x] **R9 — imm≥0x1000 out-of-window class (DONE 2026-12-10 entry 12 → docs/re-r9-immwindow.md)**:
       deepening, closes R8 §4. LOADS: byte model proven out-of-window — 110 sites/46 distinct,
       108 name against vendor headers, ALL in VDEC_HEVC engine block (IPP TOP/DBLK/MPP-weight/
       SAO/IQIT-SCALELUT; global word = 0x3000+imm/4). Pre-WAIT staging = LOAD SAO_INT_STATUS
@@ -127,7 +127,7 @@ Sources of truth (offline, on fatbird):
       incomplete. v0.4 read-set identical (46 distinct) ⇒ H3 skeleton parity. Residue open,
       non-blocking: unaligned 0x3f80-0x3fff DOS writes (debug/trace area candidate), 4-5
       bit15-set load anomalies. Do NOT poke either from boards.
-- [x] **R1' — hot-loop / WAIT-site diff (DONE 2026-12-10 tick 13 → docs/re-r1p-hotloop.md)**:
+- [x] **R1' — hot-loop / WAIT-site diff (DONE 2026-12-10 entry 13 → docs/re-r1p-hotloop.md)**:
       H3-designated prereq, deepening step (checklist R0-R4/R8/R9 already closed; R0b-3/H12
       are board-loop items). ISA re-verified (top4==0, all 3 images) before disasm. FINDINGS:
       (1) v0.4 code extent 0x10d6 (image 0x10d7 words = 0x358B overflow past 16KiB; R1's 0x35c
@@ -145,24 +145,24 @@ Sources of truth (offline, on fatbird):
       +4 new in-window WAITs) — do NOT map blob_12 mpc values 1:1 onto a v0.4 roll.
       SCOPE LIMIT: branch-displacement model UNVERIFIED (ISA.md known pairs fail both
       conventions) — no CFG/loop analysis this step; resolving it = next deepening candidate.
-      → RESOLVED by R10 (tick 14): field was bits 18:6 not A[21:9]; anchors were right.
-- [x] **R10 — branch-displacement model (DONE 2026-12-10 tick 14 → docs/re-r10-branchmodel.md)**:
+      → RESOLVED by R10 (entry 14): field was bits 18:6 not A[21:9]; anchors were right.
+- [x] **R10 — branch-displacement model (DONE 2026-12-10 entry 14 → docs/re-r10-branchmodel.md)**:
       deepening (R1'-designated). Full-grid brute force (every bitfield x sign x base x scale,
       scored over ALL 417 golden branch sites) pins a UNIQUE winner: **disp = bits 18:6,
       13-bit signed, word units, target = pc + disp** (0 anomalies golden/blob_12/v0.4 =
       417/405/448 sites; runner-up 16). Three independent runtime anchors pass: 0x3e7->0x273
       (dispatch head, in-degree 28), 0x3fe->0x26 (WAIT), 0x771->0x771 SELF-POLL (= Dec-9
       "branch-if-zero self"). ISA.md was right on width/sign, WRONG on position (claimed
-      A[21:9]) — tick 13's "both conventions fail" was that field-position error. dis3.py +
+      A[21:9]) — entry 13's "both conventions fail" was that field-position error. dis3.py +
       ISA.md + cfg_entries.txt corrected in amrisc-re (local repo, no remote). CFG first
       fruits: live hot regions (idle 0x1ea, VLD 0x6e8-0x701, done 0xf2f-0xf33) have ZERO
       branch in-degree ⇒ entered by WAIT-resume fall-through, not branches; static reach
       from 0x0 = 391/3992 (indirect DEC_STATUS dispatch unmodeled = next offline step).
-      DEAD ENDS closed same tick: image-truncation theory + wrap-mod-4096 were artifacts
+      DEAD ENDS closed same entry: image-truncation theory + wrap-mod-4096 were artifacts
       of a mid-analysis 11-bit field truncation, retracted — shipped images complete as
       loaded. op30 condition-selector (B[8:6]) semantics OPEN. No new board hypothesis
       (queue hygiene R5); H3 gains: v0.4 overflow region now exactly disassemblable.
-- [x] **R11 — v0.4 overflow region exact disassembly (DONE 2026-12-10 tick 15 →
+- [x] **R11 — v0.4 overflow region exact disassembly (DONE 2026-12-10 entry 15 →
       docs/re-r11-overflow.md)**: H3-designated deepening. ISA re-verified (top4==0 ×3,
       file(1)=raw data) before disasm. Overflow anatomy: 0x1000-0x1002 = DISPATCH-LOOP TAIL
       (LOAD DEC_STATUS → b→0x2a6 dispatch head; block has zero static branch in-degree ⇒
@@ -180,7 +180,7 @@ Sources of truth (offline, on fatbird):
       as mcu progress staging). DEC_STATUS byte-1 step-code channel found + audited
       (transient — host full-word writes wipe it) → H13. Residue: op30 polarity still
       open; indirect-dispatch table model = next CFG step.
-- [x] **R12 — DEC_STATUS dispatch model (DONE 2026-12-10 tick 16 → docs/re-r12-dispatch.md)**:
+- [x] **R12 — DEC_STATUS dispatch model (DONE 2026-12-10 entry 16 → docs/re-r12-dispatch.md)**:
       R10/R11-designated CFG step. The "indirect dispatch" is NOT a jump table: blob_12
       router = two-phase WAIT-resume **linear compare chain** (phase-1 LD DEC_STATUS@0x2f,
       phase-2 head LD@0x62, arms 0x67–0xf6 each = LD SCRATCH_3/SHIFTED_DATA → ST step-code
@@ -198,7 +198,7 @@ Sources of truth (offline, on fatbird):
       cc=2 branch @0x73 (parser-init block) = new class, H3 first-suspect if parser-init
       misbehaves. H13 strengthened: step codes mark WHICH DISPATCH ARM ran → router-level
       telemetry. No new board hypothesis (queue hygiene R5).
-- [x] **R13 — H13 step-code decode table (DONE 2026-12-10 tick 17 → docs/re-r13-stepcodes.md)**:
+- [x] **R13 — H13 step-code decode table (DONE 2026-12-10 entry 17 → docs/re-r13-stepcodes.md)**:
       deepening (checklist closed). Byte-1 (0xc301) channel = 5 staging classes,
       identical skeleton all 3 images: cmd-echo ×1 (blob_12 0x68: dispatch head
       echoes the host command into bits 15:8), const ×3 (0x08 SLICE_SEGMENT_DONE
@@ -216,7 +216,7 @@ Sources of truth (offline, on fatbird):
       criterion: byte-1 all-zero at 5 ms poll ⇒ vector-entry theory wrong.
       v0.4: vocabulary SAME (dump cluster relocated to overflow 0x1074-0x1092,
       11 sites byte-parallel) ⇒ table ports to H3 roll unchanged.
-- [x] **R14 — AMRISC vector table + MINT_VEC_BASE (DONE 2026-12-11 tick 18 →
+- [x] **R14 — AMRISC vector table + MINT_VEC_BASE (DONE 2026-12-11 entry 18 →
       docs/re-r14-vectors.md)**: deepening (R13 §4-designated). Vendor
       `amrisc_regs.h` recovered from scratch → `external/vendor-regs/` NAMES the
       mcu control block: MINT_VEC_BASE=0xcc08, MCPU_INTR_MSK/REQ=0xcc10/14,
@@ -240,7 +240,7 @@ Sources of truth (offline, on fatbird):
       parser-core inspection path blob_12 lacks (H3 delta surface); mcu writes
       IMEM_DMA_CTRL ×4-5 = fw self-reload path exists. Open: vector formula +
       mcu's SCRATCH_I value ⇒ H14.
-- [x] **R15 — parser-cmd program ISA (DONE 2026-12-11 tick 19 → docs/re-r15-parsercmd.md)**:
+- [x] **R15 — parser-cmd program ISA (DONE 2026-12-11 entry 19 → docs/re-r15-parsercmd.md)**:
       deepening (checklist closed; attacks the wall class directly). Field model
       **cmd16 = op[15:12] | svc=bit12 | sm[11:10] | arg[9:0]** proven by mcu LI-0x1000
       mask + 341 pcst samples mapping 3/4 classes onto table words EXACTLY (idx 1/26/35);
@@ -257,7 +257,7 @@ Sources of truth (offline, on fatbird):
       Queued H15 (parser-window read-only tracer at park, settles op-0x18 direction +
       names the resource idx-34 waits on). Residue: op0/op8/opA exact semantics = parser
       RTL, offline-unreachable; substate lo-16 unmodeled.
-- [x] **R16 — full static CFG + runtime cross-check (DONE 2026-12-11 tick 20 →
+- [x] **R16 — full static CFG + runtime cross-check (DONE 2026-12-11 entry 20 →
       docs/re-r16-cfg.md)**: deepening (R10-designated CFG gap). REFUTED the
       boot-only entry picture: it reaches just 375/4096 blob_12 words and explains
       4/40 observed mpc (2249-sample corpus). NEW: **SPIN-EXIT model** — the mcu
@@ -277,7 +277,7 @@ Sources of truth (offline, on fatbird):
       CONSTANT 0x3e0 ×1633 (with arg 0x1F saturation = parked loop cmd, not
       rotating counter). v0.4: overflow 0x1000-0x10d6 fully reachable (H3
       count=0x1100 re-confirmed).
-- [x] **R17 — call/return model (DONE 2026-12-11 tick 21 → docs/re-r17-callreturn.md)**:
+- [x] **R17 — call/return model (DONE 2026-12-11 entry 21 → docs/re-r17-callreturn.md)**:
       deepening (R16-designated residue). VERDICT: **NO call/return mechanism exists** —
       op34 = MSP push/pop register save (imm bits18:6 negative, pre-WAIT cluster; boot
       op34 = MSP init; MSP never via LOAD/STORE, 0 hits ×3 images) and the 6 RTI words
@@ -297,7 +297,7 @@ Sources of truth (offline, on fatbird):
       pcst=84100013, rd/lvl frozen) ⇒ mcu faithfully re-serves dead upstream resources;
       H12/P10 stands. H14 expected-values SHARPENED (base must arm 0x67/0x111 family —
       else model reopens); H3 v0.4 heads noted. No new board hypothesis (R5 hygiene).
-- [x] **R18 — dump-handler entry condition + op30 polarity audit (DONE 2026-12-11 tick 22
+- [x] **R18 — dump-handler entry condition + op30 polarity audit (DONE 2026-12-11 entry 22
       → docs/re-r18-dumpgate.md)**: deepening (R11 §7 + R16-designated). Entry-arm census
       corrected: golden/blob_12 have FOUR arms into the dump window (main + 3 secondary
       sub-entries), v0.4 only TWO — secondary arms folded into its reorganized preamble
@@ -318,7 +318,7 @@ Sources of truth (offline, on fatbird):
       op11 A=9 family semantics. No new board hypothesis (guard cell is LMEM =
       host-unreadable; mpc park remains the only observable). ~~guard cell LMEM~~
       CORRECTED by R23: guard = 0xc438 SHIFT_COMMAND bit 20 = HOST-READABLE.
-- [x] **R19 — full AMRISC control-block census + cluster semantics (DONE 2026-12-11 tick 23
+- [x] **R19 — full AMRISC control-block census + cluster semantics (DONE 2026-12-11 entry 23
   → docs/re-r19-ctrlblock.md)**: deepening (R14 §6-designated "v0.4-only inspection
   cluster = H3 delta surface"). ISA gate re-passed ×3. **R14 §6 CORRECTED: the cluster
   is NOT v0.4-only** — golden 62/blob_12 60/v0.4 70 control-block sites, byte-parallel
@@ -339,7 +339,7 @@ Sources of truth (offline, on fatbird):
   zero mpc corpus hits at any site (fast telemetry, not parks — no falsification).
   Queue: H13 += CPU_TRACE 0xce00 poll; H14 witness moved to CPU_TRACE; H3 suspects
   re-pointed (ACC/op1e + preamble, not the shared cluster); H15 += 0xc438 read.
-- [x] **R20 — residue sweep (DONE 2026-12-11 tick 24 → docs/re-r20-residues.md)**:
+- [x] **R20 — residue sweep (DONE 2026-12-11 entry 24 → docs/re-r20-residues.md)**:
       deepening (R19 §7/R18 queued residues). ISA gate re-passed ×3. METHOD FIX:
       R19's exact-imm census MISSED byte-lane-offset sites — with lane masking +
       dual-view name priority (amrisc wins imm≤0x214 + mirror 0xc00-0xe14), all
@@ -359,7 +359,7 @@ Sources of truth (offline, on fatbird):
       0xd58 = dead under R17 model (0 corpus hits, unreachable; blob_12/v0.4
       have ZERO MPSR writes) — vestigial self-park, CLOSED. No new board
       hypothesis (queue hygiene R5).
-- [x] **R21 — v0.4 delta surface exact analysis (DONE 2026-12-11 tick 25 →
+- [x] **R21 — v0.4 delta surface exact analysis (DONE 2026-12-11 entry 25 →
   docs/re-r21-v04delta.md)**: deepening (R19/R20-designated H3 first-suspects).
   ISA gate re-passed ×3. **MAC/ACC delta = telemetry + latch reads, NOT a new
   compute datapath**: v0.4 9 read sites (MAC_CTRL1×1+ACC0REG1×7+MAC_CTRL2×1 vs
@@ -377,7 +377,7 @@ Sources of truth (offline, on fatbird):
   CPU_TRACE stamp + MEM shuttle), ONLY delta = gates redirect into ACC service.
   H3 re-pointed: risk DOWNGRADED; park predictions §4 (0x43f-0x441 = same wall
   relocated; 0x87a/0x87c = ACC path fired = real delta; 0x10ac/0x10d6 = dump).
-- [x] **R22 — op24/25 staging encoding + DMEM cell map (DONE 2026-12-11 tick 26 →
+- [x] **R22 — op24/25 staging encoding + DMEM cell map (DONE 2026-12-11 entry 26 →
       docs/re-r22-staging.md)**: deepening (R18 §7 + R9 §2 designated residue). ISA
       gate re-passed ×3. **Address model RESOLVED: byte = 0xc000 + (imm16 & 0x7fff)**
       for all data-movement ops — pinned by 3 anchors (DEC_STATUS read op20[0x300] ↔
@@ -401,7 +401,7 @@ Sources of truth (offline, on fatbird):
       hypothesis (R5); H13 poll set stands**. Residues: bit15 mode semantics
       (window-select vs strobe, op24/25 only), who populates 0x13c90/cbc, op2c-e
       lane encoding.
-- [x] **R23 — dump-guard cell identity adjudication (DONE 2026-12-11 tick 27 →
+- [x] **R23 — dump-guard cell identity adjudication (DONE 2026-12-11 entry 27 →
   docs/re-r23-guardcell.md)**: deepening (checklist closed; R18/R19/R20 live
   identity collision: "LMEM[0x87] b4" vs "0xc438 bit 4" — same instruction under
   two field conventions, ×8 apart). ISA gate re-passed ×3. **M1 (masked-byte,
@@ -424,7 +424,7 @@ Sources of truth (offline, on fatbird):
   REWRITTEN (bit 20 observable); H3 dump-park trigger now named. Residues:
   op11 A=9 predicate semantics, op20 bit-order assumption, TXHD→GXL field
   transfer, DECODE_SIZE re-audit. No board state touched.
-- [x] **R24 — DECODE_SIZE (0xc35c) full-access re-audit (DONE 2026-12-11 tick 28 →
+- [x] **R24 — DECODE_SIZE (0xc35c) full-access re-audit (DONE 2026-12-11 entry 28 →
   docs/re-r24-decodesize.md)**: deepening (R23 §7-designated). ISA gate re-passed ×3.
   Census under M1: reads 5/5/6 (golden/blob_12/v0.4), writes ZERO ×3 — old-A-convention
   control = 0 hits ⇒ Dec-10 "never reads" claim fully explained as scan artifact.
@@ -447,7 +447,7 @@ Sources of truth (offline, on fatbird):
   runs. Residues: golden +0x15 firing under mainline protocol unmeasured; op11 A=9
   (carried); class-5 arming command unknown. No new board hypothesis (R5 hygiene);
   no board state touched.
-- [x] **R25 — op11 A=9 family semantics (DONE 2026-12-11 tick 29 → docs/re-r25-op11.md)**:
+- [x] **R25 — op11 A=9 family semantics (DONE 2026-12-11 entry 29 → docs/re-r25-op11.md)**:
       deepening (R18/R23/R24 carried residue). VERDICT: op11 is NOT an ALU/CMP — A13=9 is
       the byte ADDRESS 0xc048 under M1; family ops 0x10-0x16 = byte-lane MMIO (lane↔reg
       convention 0xc048+k ↔ r8+k), **op10 = LOAD, op11 = STORE** (3 independent anchors:
@@ -466,7 +466,7 @@ Sources of truth (offline, on fatbird):
       nops = dead on first IRQ). Residues: op15/16 variant widths, op12/13 class, 0xc1cc
       unnamed ACC-adjacent cell (17 op15 sites), v0.4 (B,r)=(10,14) outlier. No new board
       hypothesis (R5 hygiene; H13/H14/H16/H3 notes updated in place); no board state touched.
-- [x] **R26 — op10-0x16 lane-op family census (DONE 2026-12-11 tick 30 →
+- [x] **R26 — op10-0x16 lane-op family census (DONE 2026-12-11 entry 30 →
       docs/re-r26-laneops.md)**: deepening (R25 §6 residue bundle). ISA gate re-passed ×3.
       FAMILY MAP: op10=LD, op11=ST spill/replay (lane↔r8+lane idiom), op12/13=rare ST
       variants (≤6 sites, same pc ×3 = ancient), **op14/17/21/22/23 unused ×3** (coherent
@@ -489,7 +489,7 @@ Sources of truth (offline, on fatbird):
       ST-variant microarch (RTL), 0xc1cc/0xc3c8 consumers, C-core identity, op1a/1c/1d/1e
       read variants, op12@0x71 r21 direction. No new board hypothesis (R5 hygiene); no
       board state touched.
-- [x] **R27 — C-core identity dossier (DONE 2026-12-11 tick 31 → docs/re-r27-ccore.md)**:
+- [x] **R27 — C-core identity dossier (DONE 2026-12-11 entry 31 → docs/re-r27-ccore.md)**:
       deepening (R26 §6 designated residue "C-core identity open"). ISA gate
       re-passed ×3. C block = FULL AMRISC debug-unit twin context (CSP/CPSR/
       CINT_VEC_BASE/CCPU_INTR_GRP/MSK/REQ/CPC_P/D/E/W/CINDEX0-7/CMIN/CMAX/
@@ -514,7 +514,7 @@ Sources of truth (offline, on fatbird):
       in-session readback settles both). H3 note: v0.4 +3 CBREAK_CTRL writes =
       staging class, no new risk. Residues: op2a ST CPC_W live-in feeder,
       vector-entry C-bit tests semantics (both H17-discriminated).
-- [x] **R28 — read-class opcode family 0x18-0x20 census (DONE 2026-12-11 tick 32 →
+- [x] **R28 — read-class opcode family 0x18-0x20 census (DONE 2026-12-11 entry 32 →
       docs/re-r28-readops.md)**: deepening (R26 §6 residue "op1a/1c/1d/1e read
       variants"; completes the opcode usage map). ISA gate re-passed ×3. **THE FLIP:
       op18 = ST word, op19 = LD word** (direction test: op18 r live-in 131/194 +
@@ -539,7 +539,7 @@ Sources of truth (offline, on fatbird):
       byte-lane (feeds ST ×126), op1f = bit-test byte-lane (branch-next 44/287,
       R20 ✓). Residues: op32 singleton, op1f@MSP boot, op1c-vs-1d polarity, 5 LD-fed
       SHIFT_COMMAND values. No new board hypothesis (R5 hygiene); no board state touched.
-- [x] **R29 — SHIFT_COMMAND LD-fed audit (DONE 2026-12-11 tick 33 → docs/re-r29-shiftcmd.md)**:
+- [x] **R29 — SHIFT_COMMAND LD-fed audit (DONE 2026-12-11 entry 33 → docs/re-r29-shiftcmd.md)**:
       deepening (R28 §7 designated residue). All 20 op18 ST sites/image on 0xc438-3b fully
       classified, byte-parallel ×3. **THE DECISIVE CHECK: the fw NEVER reads SHIFT_COMMAND
       as a value** — 133/133/135 read-class sites are ALL op20/op1f bit-tests (flag only),
@@ -559,7 +559,7 @@ Sources of truth (offline, on fatbird):
       census-only residue). Residues: op1e/op10 B-lane encoding (moot for bit 20),
       r13/r12 live-in provenance (byte-lane scale, no risk), op32/op1c-1d/op1f@MSP (carried).
       No new board hypothesis (R5 hygiene); no board state touched.
-- [x] **R30 — ISA micro-residue sweep #2 (DONE 2026-12-11 tick 34 → docs/re-r30-residues.md)**:
+- [x] **R30 — ISA micro-residue sweep #2 (DONE 2026-12-11 entry 34 → docs/re-r30-residues.md)**:
       deepening (checklist R0-R29 closed; carried residues R28 §7/R18 §7/R22 §6/R26 §6/
       R29 §6). ISA gate re-passed ×3. METHOD FIX: first-pass WAIT predicate was broken
       (opcode bits inside the zero-mask ⇒ 0 matches); corrected op33-zero re-census
@@ -588,7 +588,7 @@ Sources of truth (offline, on fatbird):
       (7) **op1e/op10 B-lane encoding: B = (cell&3)<<1 + optional bit3 mode** (~94%
       sites ×3 images, both ops) — R29 residue closed at primary level. No new board
       hypothesis (R5 hygiene; H14 amended in place); no board state touched.
-- [x] **R31 — TXHD→GXL field-transfer audit + op20 bit-order pinning (DONE 2026-12-11 tick 35 →
+- [x] **R31 — TXHD→GXL field-transfer audit + op20 bit-order pinning (DONE 2026-12-11 entry 35 →
       docs/re-r31-fieldmap.md)**: deepening (R19/R23 carried residues). ISA gate re-passed ×3.
       (1) TXHD "map contradiction" = two ADJACENT registers (0x310e SHIFT_COMMAND vs 0x310f
       ELEMENT_RESULT) — R23 naming stands; 32-bit element result split [27:20] high byte /
@@ -610,7 +610,7 @@ Sources of truth (offline, on fatbird):
       survives at 133/135 ⇒ H15 += PARSER_INT_STATUS 0xc484 full-word read (bit 0 vs bit 8
       toggling = runtime arbiter) + ELEMENT_RESULT 0xc43c read. No new board hypothesis
       (queue hygiene R5; H15/H16 amended in place); no board state touched.
-- [x] **R32 — parser-core window full census (DONE 2026-12-11 tick 36 →
+- [x] **R32 — parser-core window full census (DONE 2026-12-11 entry 36 →
       docs/re-r32-parserwindow.md)**: deepening (checklist R0-R31 closed); converts
       H15 from "read the window" into a per-register expectation table (41 words
       touched ×3 images, TXHD-named, ISA gate re-passed ×3). KEY VERDICTS:
@@ -641,7 +641,7 @@ Sources of truth (offline, on fatbird):
       queued into H15 (read 0xc424 at park). STREAM_WR_PTR read by blob_12/v0.4
       done-tail, never golden. No new board hypothesis (R5 hygiene); no board
       state touched.
-- [x] **R33 — TXHD HEVC_PARSER field map applied (DONE 2026-12-11 tick 37 →
+- [x] **R33 — TXHD HEVC_PARSER field map applied (DONE 2026-12-11 entry 37 →
       docs/re-r33-parserfields.md)**: deepening (checklist R0-R32 closed). The
       parser block 0x3110-0x313f in the TXHD header (word-index parity with GXL
       re-confirmed) names the whole parser-core register set. VERDICTS: (1) **pcst
@@ -675,8 +675,8 @@ Sources of truth (offline, on fatbird):
       cmd_status code semantics, ctx0-token purpose, cmd_mem cell 64 identity.
       No new board hypothesis (R5 hygiene); no board state touched.
 - [x] **R34 — MANUAL_CMD consumer audit + cmd_status/parser_function vocabulary (DONE
-  2026-12-11 tick 38 → docs/re-r34-cmdstatus.md)**: deepening (R33 §8 residue). ISA gate
-  re-passed ×3 (harness bug caught in-tick: gate tested bits 27:24 not 31:28 AND annotate
+  2026-12-11 entry 38 → docs/re-r34-cmdstatus.md)**: deepening (R33 §8 residue). ISA gate
+  re-passed ×3 (harness bug caught in-entry: gate tested bits 27:24 not 31:28 AND annotate
   compared op==30 decimal vs 0x30 — first pass mislabeled every op30 CONDITIONAL branch as
   unconditional; corrected before analysis). CORRECTIONS to R33 §2: the injection arms
   end in **op30 BRcc gated by TSTW CABAC_LEFT_INFO 0xc478 bit0** (byte-parallel ×3), and
@@ -699,7 +699,7 @@ Sources of truth (offline, on fatbird):
   board loop). Residues: fn enumeration, op30 polarity at arm2, SLICE_INFO poke
   side-effect, r30 provenance @0x2df. No new board hypothesis (R5 hygiene); no board
   state touched.
-- [x] **R35 — AMRISC IRQ id ↔ vector-slot ↔ source map (DONE 2026-12-11 tick 39 →
+- [x] **R35 — AMRISC IRQ id ↔ vector-slot ↔ source map (DONE 2026-12-11 entry 39 →
   docs/re-r35-irqmap.md)**: deepening (checklist R0-R34 closed; R14 §5(a) residual).
   ISA gate re-passed ×3. **Vector model CONFIRMED: slot = table+id, zero words =
   NOP fall-through** (slot 0x18 LD PARSER_INT_STATUS → slot 0x19 b→V4 only works
@@ -728,7 +728,7 @@ Sources of truth (offline, on fatbird):
   assumption, WAIT/ACK cross-pair order. No new board hypothesis (R5 hygiene; H15/
   H14/H3 amended in place); no board state touched.
 - [ ] **R5 — ongoing**: keep HYPOTHESIS QUEUE fed; every entry = one testable sentence +
-      expected observable + which board should test it (crash-lottery .178 vs safe .104).
+      expected observable + which board should test it (crash-lottery board-D-wifi vs safe board-A).
 
 ## HYPOTHESIS QUEUE
 - H17 (from R27, read-only tracer, cheap — extends the armed h13-session v2 poller):
@@ -744,7 +744,7 @@ Sources of truth (offline, on fatbird):
   GXL, drop it from all future expectations (and R27 §5 verdict stands either way —
   no live second core is the default). Observable: per-address value histogram +
   change-count in the h13 RESULT line. Safety: same block as the proven-safe 0xcc18
-  mpc read; strictly in-session per the H13 idle-read hang rule. Board: .178.
+  mpc read; strictly in-session per the H13 idle-read hang rule. Board: board-D-wifi.
 - H12 (from R8, TOP PRIORITY after the P4-fixed rebuild): the wall is parser-core-side
   (mcu provably parked at a WAIT, pcst frozen mid last-command despite lvl=2.16MB), and
   P10 (codec_hevc_p10_recover — vendor hevc_recover port with SW_RESET3 pulse + parser
@@ -753,8 +753,8 @@ Sources of truth (offline, on fatbird):
   (hevc_p4_starve=0 default) with hevc_p10_recover=1, a p9-class wall roll fires
   `hevc-p10: recovery done` and the post-recovery pcst readback CHANGES from 0xa41f03e0
   (parser unfrozen) with the run advancing past the pic-31/43 wall (outputs > 43) or
-  degrading to a clean error-marked skip, on .178. Observable: hevc-p10 lines + pcst
-  before/after + RESULT outputs/vdone on 3-run medians. Board: .178 (crash-lottery —
+  degrading to a clean error-marked skip, on board-D-wifi. Observable: hevc-p10 lines + pcst
+  before/after + RESULT outputs/vdone on 3-run medians. Board: board-D-wifi (crash-lottery —
   SW_RESET3 pulse + MPSR reboot is the riskiest rung; /tmp ko deploy per doctrine).
   NOTE: P10 fires only after P11/P12 rungs in the hook order — keep those defaults,
   one variable per roll means also pinning hevc_p11/p12 to their fixed-build defaults.
@@ -766,23 +766,23 @@ Sources of truth (offline, on fatbird):
   session (fw scan: mcu NEVER writes SCRATCH_F, 0 write sites both blobs;
   vendor get_rpm_param is debug-flag-only vh265.c:7805). Every later event burns
   the full 50000-iter dead spin (logs: f=0 left=0, ~150 ms intervals). Testable
-  sentence: on .178 a ko variant DELETING the :3814 strobe block + the :2028
+  sentence: on board-D-wifi a ko variant DELETING the :3814 strobe block + the :2028
   RPM_CMD_REG FIFO drain keeps park-time SCRATCH_F readback nonzero
   (= wkaddr+LMEM_OFFSET), removes the per-event dead spin, and changes the wall
   class (outputs>43 or different park signature vs 43/150 baseline). Observable:
   absence of hevc-strb/hevc-rpmF lines + park SCRATCH_F value + RESULT line.
   CAVEAT: settle/ladder timings were tuned with the spin present — judge on
-  3-run medians, expect settle re-tune if rolls regress. Board: .178 (live /tmp
+  3-run medians, expect settle re-tune if rolls regress. Board: board-D-wifi (live /tmp
   ko deploy per doctrine). Cheap ko-only deletion; pair with H7/H10 ladder.
 - H5 (from R2-F4, FRAMING CORRECTED by R7 §4): the LMEM_DMA triple is read-only
   for BOTH host and mcu (vendor host never programs it either — not a
   host-vs-vendor delta); the mcu's done-region reads interleave SCRATCH_F with
   ADR/COUNT reads, consistent with HW auto-arming from SCRATCH_F. Testable
   sentence: reading HEVC_LMEM_DMA_CTRL/ADR/COUNT (0xcd40/44/48) + SCRATCH_F at
-  the park on .178: ADR==wkaddr+LMEM_OFFSET confirms the auto-copy; ADR==0 +
-  SCRATCH_F==0 confirms the H11 ack-corruption path is live. Board: .178.
+  the park on board-D-wifi: ADR==wkaddr+LMEM_OFFSET confirms the auto-copy; ADR==0 +
+  SCRATCH_F==0 confirms the H11 ack-corruption path is live. Board: board-D-wifi.
   NOTE: reads only — never WRITE these regs (skill hang warning).
-  R28 MECHANISM RENAMED (tick 32, docs/re-r28-readops.md §3): "HW auto-arm" was a
+  R28 MECHANISM RENAMED (entry 32, docs/re-r28-readops.md §3): "HW auto-arm" was a
   census artifact — the mcu PROGRAMS ADR/COUNT/CTRL itself via op18 STs (×14-16
   each, dump preamble + done-region); observable unchanged (ADR readback still
   confirms the SCRATCH_F→ADR copy, just mcu-copied not HW-copied).
@@ -794,14 +794,14 @@ Sources of truth (offline, on fatbird):
   its two TRUE SCRATCH_E reads (fw 0x7c6/0xf2d: LOAD[0x338] → snapshot into local
   cell 0x702/0xf02 during decode-service; mainline golden same skeleton at
   0x7e8/0xf64 ⇒ discipline matters per-fw, keep the change vendor-mode-gated) —
-  testable sentence: on .178 a p9-class vendor-mc roll with sticky bit1 changes the
+  testable sentence: on board-D-wifi a p9-class vendor-mc roll with sticky bit1 changes the
   stall class: park-time HEVC_ASSIST_SCRATCH_E readback == 0x3 (vs 0x1 today) and
   either outputs>43 or a clean stall with vdone==real-decode-count; hollow intr=504
   nibble-4 dones drop (interaction with H7: test H7-first, then H7+H10 — one variable
   per roll). Observable: dmesg wf readback at park (add one print at the existing
-  :2408 trace) + RESULT line outputs/vdone. Board: .178 (live /tmp ko deploy per
+  :2408 trace) + RESULT line outputs/vdone. Board: board-D-wifi (live /tmp ko deploy per
   doctrine).
-  TICK-13 NOTE (R1', docs/re-r1p-hotloop.md): if the loaded fw is v0.4 (H3), its WAIT_FLAG
+  ENTRY-13 NOTE (R1', docs/re-r1p-hotloop.md): if the loaded fw is v0.4 (H3), its WAIT_FLAG
   sampling surface is 4 sites — 0x7df/0xfd3 decode-service (= blob_12 0x7c6/0xf2d) PLUS 2
   early debug/trace reads 0xb0/0xb5 (with SCRATCH_G/H) — the sticky-bit1 premise was derived
   from the 2-site blob_12 model; re-verify site coverage before rolling on a v0.4 base.
@@ -812,19 +812,19 @@ Sources of truth (offline, on fatbird):
   1:1 with outputs) — testable sentence: ko variant requiring `(inq & 0x0f) != 4` at the
   vendor-done gate, and on nibble==4 + st==5 instead ringing MBOX0 doorbell + re-writing
   DEC_STATUS=5+MAIN_REQ (bounded 5 retries), turns p9-class storm rolls into either
-  outputs>0 or a clean diagnosable stall (vdone <= real decode count) on .178.
+  outputs>0 or a clean diagnosable stall (vdone <= real decode count) on board-D-wifi.
   Observable: RESULT verdict line + `vendor done intr=` nibble distribution in dmesg
-  (expect zero nibble-4 dones). Board: .178 (live /tmp ko deploy per doctrine).
-  BOARD VERDICT (ROADMAP tick 70, cited): DEAD for the storm class — 618 re-kicks, no
+  (expect zero nibble-4 dones). Board: board-D-wifi (live /tmp ko deploy per doctrine).
+  BOARD VERDICT (ROADMAP entry 70, cited): DEAD for the storm class — 618 re-kicks, no
   rescue; the storm itself was the P4 STARVE regression (fixed, hevc_p4_starve=0 default).
 - H8 (from R3-G-C): the mcu emits DEC_STATUS echo 0xe (NAL_DECODE_DONE; staged via
   LI+DMEM at fw seg 0xc92, proven) which our ISR/PARKED-ACK paths coerce into the parse
   path (codec_hevc.c:3647 maps all st<=0x27 except 4/5/8 to parse-done) — testable
   sentence: a trace-only ko variant logging the raw stq/dec_status nibble histogram at
-  ISR entry + parked gate during a p9-class run on .178 shows 0xa/0xe values present at
+  ISR entry + parked gate during a p9-class run on board-D-wifi shows 0xa/0xe values present at
   the wall; if confirmed, route 0xa/0xe to codec_hevc_vendor_done bookkeeping instead.
-  Observable: histogram lines; no behavior change in step 1 (pure observation). Board: .178.
-  BOARD VERDICT (ROADMAP tick 71, cited): DEAD — st histogram shows only 04/05/08 buckets at
+  Observable: histogram lines; no behavior change in step 1 (pure observation). Board: board-D-wifi.
+  BOARD VERDICT (ROADMAP entry 71, cited): DEAD — st histogram shows only 04/05/08 buckets at
   any gate, no 0xa/0xe present; routing fix moot for this class.
 - H9 (from R3-G-B, REPLACES H4 premise; ADDRESSES PINNED by R9): with MPRED_INT_EN proven
   unprogrammed by BOTH vendor host and mcu (R3 §4), the mcu's MPRED/SAO INT_STATUS polls
@@ -833,49 +833,49 @@ Sources of truth (offline, on fatbird):
   samples MPRED_INT_STATUS (0xc810), SAO_INT_STATUS (0xd810) and IPP_TOP_STATUS (0xd004)
   every 5 ms during a run; expected observable: SAO done-bit SET while the mcu parks
   (poll satisfiable ⇒ gate is elsewhere, i.e. H7/H8 class) vs never-set ⇒ engine stage
-  never completed ⇒ parser-starvation upstream (H12 class). Board: .178 (reads only).
+  never completed ⇒ parser-starvation upstream (H12 class). Board: board-D-wifi (reads only).
 - H4 (from R2-F3/R3-gate2, PRIORITY for the vdone=195/outputs=0 wall): the mcu's decode-done
   poll segment (0x16e: MPRED_INT_STATUS) can never be satisfied because mainline meson-vdec
-  never programs HEVC_MPRED_INT_EN (0xc80c) — testable sentence: on .178 at the wall, tracer
+  never programs HEVC_MPRED_INT_EN (0xc80c) — testable sentence: on board-D-wifi at the wall, tracer
   module reads MPRED_INT_STATUS + MPRED_INT_EN (0xc810/0xc80c) every 5 ms during a run;
   expected observable: INT_EN==0 while INT_STATUS shows done-bits set-and-stuck (or never set
-  while mpc parks in the 0x16e poll window). Board: .178 (read-only tracer, safe).
+  while mpc parks in the 0x16e poll window). Board: board-D-wifi (read-only tracer, safe).
   SUPERSEDED by H9 (R3 §4: INT_EN==0 is vendor-normal, premise refuted; keep the read,
   drop the "gap" expectation).
-- H6 (from R2-F6, cheap add-on to any .178 tracer run): PARSER_VERSION/MPRED_VERSION writes
+- H6 (from R2-F6, cheap add-on to any board-D-wifi tracer run): PARSER_VERSION/MPRED_VERSION writes
   by the mcu are live alias-kicks, not dead stores — observable: 0xc400/0xc800 readback
   differs from reset default after a decode run.
-- H1 (from R0, TOP PRIORITY — UNBLOCKED tick 7: no DTB glue needed, ko binds live DT as-is):
+- H1 (from R0, TOP PRIORITY — UNBLOCKED entry 7: no DTB glue needed, ko binds live DT as-is):
   chewitt's stateless request-endpoint model
   (DECODE_SIZE per-request endpoint, park DEC_STATUS=0x0a, resume 0xff without MCPU IRQ) does NOT
   hit our parser-core freeze — testable sentence: meson-amvdec.ko decoding hevc_1080p30.h265 via
-  `h265parse ! v4l2slh265dec` on .178 yields dst_buf_done > 100 (vs our stateful wall at 43).
-  Observable: driver trace lines + Buffer-done ts count; pixel depth-check per doctrine. Board: .178.
+  `h265parse ! v4l2slh265dec` on board-D-wifi yields dst_buf_done > 100 (vs our stateful wall at 43).
+  Observable: driver trace lines + Buffer-done ts count; pixel depth-check per doctrine. Board: board-D-wifi.
 - H2 (from R0 fw find): vendor mc v0.4 (fw/gxl_hevc_v0.4_2025.bin, 2025-08) behaves differently
   from blob_12 on our hevc_vendor_mc=1 path — testable sentence: swapping only the fw file on the
-  current ko changes the event/output profile on .178 (outputs != 0-43 band, or different stall
-  class). Observable: hevc-ev count + park signature vs blob_12 baseline. Board: .178. GATE
+  current ko changes the event/output profile on board-D-wifi (outputs != 0-43 band, or different stall
+  class). Observable: hevc-ev count + park signature vs blob_12 baseline. Board: board-D-wifi. GATE
   RESOLVED by R1 but REPLACED by H3: v0.4 first-16K IS a loadable AMRISC image (top4==0, HEVC
   fingerprint) BUT code overflows 16KiB by 0x35c B — a plain file swap truncates mid-body
   (poisoning risk); do NOT blind-swap, use H3 instead.
 - H3 (from R1, PRIORITY over H2): v0.4 becomes loadable and changes the parse-handoff stall
   class when the IMEM DMA count is raised from 0x1000 to 0x1100 words (image = 0x10d6 words;
   hw counter maxes at 8192 words / 32KiB physical IMEM) — testable sentence: ko variant that
-  reads image size and sets IMEM_DMA_COUNT=fw_words (capped 8192) + v0.4 fw on .178 yields a
+  reads image size and sets IMEM_DMA_COUNT=fw_words (capped 8192) + v0.4 fw on board-D-wifi yields a
   different park signature or outputs>43 vs the blob_12 baseline. Observable: dmesg IMEM
   readback count == fw word count, hevc-ev count, mpc/pcst park values at the wall. Board: .178
   (crash-lottery; risky fw + reg change). ~~Prereq: R1' hot-loop diff (below) to predict which
-  wait sites moved — cheap, do first~~ PREREQ RESOLVED (tick 13 → docs/re-r1p-hotloop.md):
+  wait sites moved — cheap, do first~~ PREREQ RESOLVED (entry 13 → docs/re-r1p-hotloop.md):
   image = 0x10d7 WORDS (last-nonzero 0x10d6; 0x1100 covers it) — size IMEM_DMA_COUNT from the
   IMAGE extent, NOT the file word count (file = 9216 words > 8192 cap, tail is zero padding).
   PREDICTIONS for the roll: v0.4 WAITs at 0x10ac/0x10d6 (overflow region) are NEW park points
   blob_12 cannot reach — parking at mpc≈0x10ac/0x10d6 = new stall class = overflow code
   executed; CMD_FETCH parse-echo sites relocated +63/+80 words (parse-side mpc drift expected);
   in-window WAIT sites re-laid-out (early +64 cluster, +4 new) — do NOT map blob_12 mpc 1:1.
-  R10 ADDENDUM (tick 14): branch model resolved → the 0x1000-0x10d6 overflow region can now be
+  R10 ADDENDUM (entry 14): branch model resolved → the 0x1000-0x10d6 overflow region can now be
   exactly disassembled offline BEFORE the roll (predict which handlers it feeds, sharpen the
-  park-signature expectations); next offline tick candidate.
-  R11 ADDENDUM (tick 15, docs/re-r11-overflow.md) — PREDICTIONS CORRECTED: (a) do NOT roll
+  park-signature expectations); next offline entry candidate.
+  R11 ADDENDUM (entry 15, docs/re-r11-overflow.md) — PREDICTIONS CORRECTED: (a) do NOT roll
   v0.4 at count=0x1000 — the dispatch-loop tail (0x1000-0x1002: LOAD DEC_STATUS + b→0x2a6
   dispatch head) lies in the overflow, truncated load = provably broken; go straight to
   0x1100. (b) mpc=0x10ac/0x10d6 park is NOT a relocated-normal-park: the blob_12 equivalents
@@ -884,7 +884,7 @@ Sources of truth (offline, on fatbird):
   the dump path NEWLY FIRED = genuine behavior delta (chase the 0xfd1 entry condition).
   (c) events=0 + mpc garbage >0x1000 = count-too-small artifact — verify IMEM_DMA_COUNT
   readback before blaming the fw. (d) overflow region adds no LMEM_DMA write risk (reads only).
-  R14 ADDENDUM (tick 18, docs/re-r14-vectors.md): v0.4's whole boot preamble+vector
+  R14 ADDENDUM (entry 18, docs/re-r14-vectors.md): v0.4's whole boot preamble+vector
   table is shifted +0x40 (boot @0x40, table @0x4b, 0x00-0x3f = nops) — park/trace
   expectations from blob_12 must add the block shift; v0.4 gained a UNIQUE
   MPSR/MPC_*/CPC_*/CINT_VEC_BASE parser-core inspection cluster (0xb50-0x10b4) that
@@ -892,25 +892,25 @@ Sources of truth (offline, on fatbird):
   if a v0.4 roll misbehaves; and RUN H14 FIRST — if the vector-base re-arm does not
   fire on the blob_12 baseline, v0.4's relocated table may never be armed by the host
   protocol = PREFLIGHT GATE before spending a roll.
-  R18 ADDENDUM (tick 22, docs/re-r18-dumpgate.md): park at 0x10ac/0x10d6 = dump path
+  R18 ADDENDUM (entry 22, docs/re-r18-dumpgate.md): park at 0x10ac/0x10d6 = dump path
   executed under EITHER op30 polarity (park is inside the handler) — signal stands;
   but the dump guard is LMEM[0x87] b4 = mcu-internal staging (no host command reaches
   it), so if it fires, chase v0.4's NEW preamble staging (op28 r=21 @0x10a1, LI 0x1620
   @0x10a3), not our DEC_STATUS discipline.
-  R19 CORRECTION (tick 23, docs/re-r19-ctrlblock.md): the inspection cluster is NOT a
+  R19 CORRECTION (entry 23, docs/re-r19-ctrlblock.md): the inspection cluster is NOT a
   v0.4 delta (shared ×3 images, relocated) — first-suspect surface is instead v0.4's
   MAC/ACC usage (ACC0REG1 ×7, branch gates 0x2cc/0x321/0x884, exports SCRATCH_1+
   CPU_TRACE; op1e↔MAC hypothesis) and its parser-init preamble block (0x6f-0x7f:
   SHIFT_STARTCODE/PARSER_INT_CONTROL reads + cc=2 branch @0x73). Guard cell [0x87]
   re-reads as 0xc438 SHIFT_COMMAND under the dual-window model (see H16;
   R23: register RIGHT, bit WRONG — guard tests word bit 20, not bit 4).
-  R20 CORRECTION (tick 24, docs/re-r20-residues.md §3): op1e↔MAC REFUTED (blob_12
+  R20 CORRECTION (entry 24, docs/re-r20-residues.md §3): op1e↔MAC REFUTED (blob_12
   runs 418 op1e sites with zero ACC reads; adjacency only 3/9) — the delta is 8 NEW
   ACC/MAC READS (ACC0REG1 ×7 + MAC_CTRL1 ×1), 3 feeding branch gates (@0x2c8/0x31d/
   0x878) with no blob_12 counterpart; ACC1REG1/2 lane WRITES are shared ×3 (R19
   census missed them: byte-lane imm). Host witness on a v0.4 roll = SCRATCH_1
   (0xc304) carrying ACC-derived values; the MAC block itself is mcu-private.
-  R21 ADDENDUM (tick 25, docs/re-r21-v04delta.md) — RISK DOWNGRADED + PARK PREDICTIONS:
+  R21 ADDENDUM (entry 25, docs/re-r21-v04delta.md) — RISK DOWNGRADED + PARK PREDICTIONS:
   the ACC reads are telemetry/latch reads in cold regions (the 0x878 "service" is the
   SHARED park block golden 0x882/blob_12 0x85f, 0/2249 corpus hits; the only
   functional gate @0x321 is statically unreachable; SCRATCH_1 witness claim
@@ -920,24 +920,24 @@ Sources of truth (offline, on fatbird):
   same-wall-relocated park = mpc 0x43f-0x441-class; ACC path fired (real delta) =
   park 0x87a/0x87c; dump = 0x10ac/0x10d6 (R11/R18 unchanged). Preamble cc=2 block =
   inspection-only (zero host-visible writes) — not a risk. H13 poll set += 0xce04.
-  R24 ADDENDUM (tick 28, docs/re-r24-decodesize.md §5): v0.4's class-5 cold handler
+  R24 ADDENDUM (entry 28, docs/re-r24-decodesize.md §5): v0.4's class-5 cold handler
   writes PARSER_VERSION/MPRED_VERSION alias kicks where blob_12 echoes DECODE_SIZE
   into DEC_STATUS ⇒ H6 observables (0xc400/0xc800 readback ≠ reset default) are
   POSITIVE predictions on a v0.4 roll; v0.4 also gained a 2nd class-4 staging read
   @0x722 (park-window witness near the ACC service block). No park-prediction change.
-  R25 ADDENDUM (tick 29, docs/re-r25-op11.md §4) — PREFLIGHT GATE #2: v0.4's boot
+  R25 ADDENDUM (entry 29, docs/re-r25-op11.md §4) — PREFLIGHT GATE #2: v0.4's boot
   preamble arms the REAL MINT_VEC_BASE from SCRATCH_I at 0x72 (block-index formula,
   4→0x40 = v0.4's boot/table block). If SCRATCH_I != 4 when the preamble runs (host
   must have NAL_SEARCH_CTL=4 written BEFORE mcu release), v0.4 vectors into its nop
   field 0x00-0x3f = dead on first IRQ — check host 0xc348/SCRATCH_I ordering in the
   roll recipe, not just the IMEM count. Guard dump-head 0x1004 re-confirmed.
-  R26 ADDENDUM (tick 30, docs/re-r26-laneops.md §5): preflight #2 STRENGTHENED — the
+  R26 ADDENDUM (entry 30, docs/re-r26-laneops.md §5): preflight #2 STRENGTHENED — the
   0x6f-0x72 arm runs BEFORE the cc=2 gate @0x73 (unconditional at boot) and the
   masked-address reading is now proven (unmasked 0x14008 = no-man's land; un-armed
   base = vectors into v0.4's 64/64-nop field = dead fw). Overflow region also carries
   3 op15@0xc1cc debug-sample sites (0x10b2/0x10c5/0x10d5) — park/trace expectations
   there unchanged, but 0xcdcc movement = overflow code executing = extra H3 witness.
-  R32 ADDENDUM (tick 36, docs/re-r32-parserwindow.md §5) — RISK RE-UPGRADE +
+  R32 ADDENDUM (entry 36, docs/re-r32-parserwindow.md §5) — RISK RE-UPGRADE +
   BOOT WITNESS: v0.4's preamble REPROGRAMS the parser front-end with word
   writes golden/blob_12 never issue (SHIFT_STARTCODE=0x100, SHIFT_EMULATECODE
   =0x300, SHIFT_CONTROL=0xe5, CABAC_CONTROL=1, PARSER_INT_CONTROL |= 0x69400091,
@@ -948,7 +948,7 @@ Sources of truth (offline, on fatbird):
   STARTCODE/EMULATECODE/SHIFT_CONTROL/CABAC_CONTROL are NEW writes on our path.
   Also: v0.4 redirects the live CABAC_LEFT_INFO export 0xcc80→0xd180 (engine) —
   H17 CSP expectation is blob_12-only; on a v0.4 roll CSP may stay stale.
-  R35 CORRECTION (tick 39, docs/re-r35-irqmap.md §4) — PARK PREDICTION MOVED:
+  R35 CORRECTION (entry 39, docs/re-r35-irqmap.md §4) — PARK PREDICTION MOVED:
   v0.4's VLD-refill wall WAIT window = **0x6ca-0x6d3** (UNMASK d @0x6ca,
   WAIT@0x6ce/0x6d3), NOT the R21 §4 "0x43f-0x441-class" — that region is the V2
   DECODE_SIZE→CPU_TRACE telemetry service (vector fall-through target), not a VLD
@@ -959,21 +959,21 @@ Sources of truth (offline, on fatbird):
   (SCRATCH_0 byte 0xc301; 35 write sites blob_12 / 38 v0.4, incl. idle/dispatch/service regions)
   but they are TRANSIENT — host full-word DEC_STATUS command writes wipe them and we only read
   at event/park times (every logged st= is ≤0xff). Testable sentence: a read-only kthread
-  polling HEVC_ASSIST_SCRATCH_0 every ≤5 ms during a healthy p4off run on .178 (or .104 safe)
+  polling HEVC_ASSIST_SCRATCH_0 every ≤5 ms during a healthy p4off run on board-D-wifi (or board-A safe)
   captures nonzero bits 15:8 step-code values between host commands = free fine-grained mcu
   progress telemetry; expected observable: histogram of (st>>8)!=0 samples with timestamps
   correlated to the event stream.  If bits 15:8 stay 0 even at 5 ms polling, the write sites
   are all on never-taken paths (strengthens R11 §4) — also a useful negative. Board: .178
-  preferred (crash-lottery already armed), .104 acceptable (pure reads).
-  **HAZARD CORRECTION (work tick 80): ".104 acceptable (pure reads)" IS FALSE for
+  preferred (crash-lottery already armed), board-A acceptable (pure reads).
+  **HAZARD CORRECTION (work entry 80): "board-A acceptable (pure reads)" IS FALSE for
   idle-state reads — an h13poll readl while meson_vdec had no active session HARD-HUNG
   the wall panel silently (no pstore, self-recovered after ~70 min). Assist regs are
   read-safe ONLY inside a live decode session (block powered). v2 poller +
-  scripts/h13-session.sh enforce the power window; run ONLY on .178.**
-  R12 STRENGTHENING (tick 16): step-code stores sit INSIDE the dispatch arms (blob_12
+  scripts/h13-session.sh enforce the power window; run ONLY on board-D-wifi.**
+  R12 STRENGTHENING (entry 16): step-code stores sit INSIDE the dispatch arms (blob_12
   0x68/0x73/0x78/0x7e/0xbf/0xcd/0xde/0xe6/0xea + dump-handler cluster) ⇒ the poll captures
   WHICH DISPATCH ARM was taken = router-level telemetry, not just service progress.
-  R13 DECODE TABLE (tick 17, docs/re-r13-stepcodes.md): expected byte-1 values on a healthy
+  R13 DECODE TABLE (entry 17, docs/re-r13-stepcodes.md): expected byte-1 values on a healthy
   p4off run = cmd-echo (byte-1 == current host cmd: 04/05/ff) + occasional 0x08
   SLICE_SEGMENT_DONE (done-path stamp @0x7eb) + 0x20 DECODE_BUFEMPTY (starve @0x6af) +
   0x00 DEC_IDLE (@0x926); dump-cluster values = dump path fired = new behavior. UPGRADE the
@@ -981,31 +981,31 @@ Sources of truth (offline, on fatbird):
   (host-written NAL_SEARCH_CTL = mcu vector-base source — log it, do NOT write it).
   NEGATIVE CRITERION: bits 15:8 all-zero at 5 ms during service ⇒ dispatch head 0x68 not
   entered ⇒ R13 §4 vector-entry theory wrong.
-  R19 ADDENDUM (tick 23): ADD CPU_TRACE 0xce00 (host view) to the poll set — the mcu
+  R19 ADDENDUM (entry 23): ADD CPU_TRACE 0xce00 (host view) to the poll set — the mcu
   writes it 12-15×/image incl. inside the per-picture done-service (vendor host never
   reads it: free channel). On a v0.4 roll expect SCRATCH_1 to carry ACC-derived values.
-  R20 ADDENDUM (tick 24, docs/re-r20-residues.md §4): the CPU_TRACE block is
+  R20 ADDENDUM (entry 24, docs/re-r20-residues.md §4): the CPU_TRACE block is
   0xc200-0xc21c mcu-view = 0xce00-0xce1c host-view, 37/40/43 WR sites, ZERO fw reads
   (no read race) — ADD 0xce14 + 0xce16: per-picture MCPU_INTR_MSK breadcrumb written by
   the done-service right before the MINT_VEC_BASE re-arm ⇒ doubles as H14 re-arm witness.
-  R21 ADDENDUM (tick 25): on a v0.4 roll ADD 0xce04 (CPU_TRACE slot 1 word) — the
+  R21 ADDENDUM (entry 25): on a v0.4 roll ADD 0xce04 (CPU_TRACE slot 1 word) — the
   done-path exports ACC0REG1 byte-9 there (0xc201 B3 store @0x950); it is the true
   ACC host witness (SCRATCH_1 is not — R21 §2).
-  R16 CORRECTION (tick 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
+  R16 CORRECTION (entry 20, docs/re-r16-cfg.md §4): the flip side — heads 0x68/0x7eb/0x926 are
   statically DEAD under the validated spin-exit model AND have zero mpc hits, so all-zero
   byte-1 is now the MODEL DEFAULT, not a falsification; a nonzero cmd-echo capture becomes the
   POSITIVE test that the cascade is vector-entered. Expect only dump-window 0x20 if it fires.
-  R24 NOTE (tick 28): on a vendor-mc run, CPU_TRACE 0xce00 slot 0 = the DECODE_SIZE
+  R24 NOTE (entry 28): on a vendor-mc run, CPU_TRACE 0xce00 slot 0 = the DECODE_SIZE
   watermark echoed per STREAM_RD-ack (class-2 site, inside the wall spin) — a
   nonzero climbing 0xce00 is a free witness our feed hook is live. NEVER pair golden
   fw with the watermark discipline: golden's same site stores it into IMEM_DMA_CTRL
   (bit15 = DMA start) = fw self-corruption (docs/re-r24-decodesize.md §4).
-  R25 ADDENDUM (tick 29, docs/re-r25-op11.md §3): += 0xcc48 (mcu latch 0xc048 mirror)
+  R25 ADDENDUM (entry 29, docs/re-r25-op11.md §3): += 0xcc48 (mcu latch 0xc048 mirror)
   — ~~the main dump guard stores the bit-20 sample there once per frame; secondary
   free witness for H16~~ CORRECTED by R29: 0xcc48 = MMIN_REG scratch, guard site stores
   done-service r8 (NOT bit-20 — fw never LDs 0xc438); keep polling as r8 telemetry.
   0xcc08 transitions = shadow re-arm telemetry (see H14 R25).
-  R26 ADDENDUM (tick 30, docs/re-r26-laneops.md §3/§4): += **0xcdcc** — the mcu stores
+  R26 ADDENDUM (entry 30, docs/re-r26-laneops.md §3/§4): += **0xcdcc** — the mcu stores
   conditional core-status samples (MPSR+1/MPC_D/MBREAK_TYPE+3, all post-op30, op15-only
   sink 0xc1cc) there; nonzero/moving 0xcdcc in-session = the service-band debug path is
   LIVE (never yet witnessed). += **0xcc88** (CINT_VEC_BASE) — fw writes the C-core vector
@@ -1019,39 +1019,39 @@ Sources of truth (offline, on fatbird):
   suggestive; golden working with SCRATCH_I=4 at block 0 is counter-evidence).
   Testable sentence: extend the h13-session v2 poller set with MINT_VEC_BASE
   (0xcc08) + MCPU_INTR_MSK (0xcc10) + MCPU_INTR_REQ (0xcc14) during a healthy
-  p4off vendor-mc run on .178: expected observable — SCRATCH_I transitions from
+  p4off vendor-mc run on board-D-wifi: expected observable — SCRATCH_I transitions from
   host 0x4 to an mcu-computed value AND MINT_VEC_BASE changes from its reset value
   after the first frame-done ⇒ formula settled (0/4/0x40) BEFORE any v0.4 roll;
   if both stay constant, the re-arm never fires and v0.4's +0x40 table placement
   depends on host pre-writing the vector base = H3 PREFLIGHT FAIL, do not roll.
-  Board: .178 (reads only, strictly in-session per the H13 idle-read hang rule).
-  R16 STRENGTHENING (tick 20): the re-arm site 0xf49 is now provably on a
+  Board: board-D-wifi (reads only, strictly in-session per the H13 idle-read hang rule).
+  R16 STRENGTHENING (entry 20): the re-arm site 0xf49 is now provably on a
   spin-model-reachable path, and the cascade 0x67-f6 (zero static reach, zero mpc)
   can ONLY be alive via hardware vectoring — H14's MINT_VEC_BASE readback is now the
   direct discriminator between "vector-driven cascade" and "cascade superseded by
   the 0x738 service path".
-  R17 SHARPENING (tick 21, docs/re-r17-callreturn.md): expected base values now
+  R17 SHARPENING (entry 21, docs/re-r17-callreturn.md): expected base values now
   CONCRETE — the base must arm one of the guard heads {0x0b-table, 0x67 cascade,
   0x111 CMD_FETCH-service} (formula unknown: word vs block). The 0x1db-0x1df wall
   parks have ZERO other static entry ⇒ if MINT_VEC_BASE never leaves the 0x0b
   family, the vector-head model is falsified and the residue reopens.
-  R19 WITNESS (tick 23, docs/re-r19-ctrlblock.md §4): the re-arm @0xf49 sits in the
+  R19 WITNESS (entry 23, docs/re-r19-ctrlblock.md §4): the re-arm @0xf49 sits in the
   done-service that also writes CPU_TRACE 0xce00 — CPU_TRACE transitions are the
   upstream witness that the re-arm region executed; poll both together.
-  R25 REINTERPRETATION (tick 29, docs/re-r25-op11.md §4): the re-arm sites (golden
+  R25 REINTERPRETATION (entry 29, docs/re-r25-op11.md §4): the re-arm sites (golden
   0xf84/blob_12 0xf49/v0.4 0xfef) write 0xcc08 = mirror-band SHADOW latch, NOT the
   real MINT_VEC_BASE — host 0xcc08 per-frame transitions = done-service telemetry
   (witness role unchanged). The real base is block-index (base<<4 words) and is armed
   ONLY by v0.4's boot preamble 0x72 from SCRATCH_I (golden/blob_12 real base stays at
   reset 0 → table 0x0b ✓; v0.4 4→0x40 → table 0x4b ✓ exact fit) — the word-vs-block
   formula no longer needs board discrimination; H3 gains the SCRATCH_I-at-boot gate.
-  R30 AMENDMENT (tick 34, docs/re-r30-residues.md §1): the boot stub writes
+  R30 AMENDMENT (entry 34, docs/re-r30-residues.md §1): the boot stub writes
   MCPU_INTR_MSK (host 0xcc10) = **0xfff9** via host view right after the global
   IRQ enable ⇒ expected value concrete: 0xcc10 == 0xfff9 after fw load = boot
   preamble executed (reset-default there = poisoned/truncated load — cross-check
   with H3 IMEM readback); op1c/op1d = mask/unmask polarity now proven, so any
   0xcc10 transitions during a run = live per-spin IRQ brackets, not noise.
-  R35 AMENDMENT (tick 39, docs/re-r35-irqmap.md §2/§3): 0xcc10 bits decode =
+  R35 AMENDMENT (entry 39, docs/re-r35-irqmap.md §2/§3): 0xcc10 bits decode =
   census ids {1,8,9,a,b,c,d,11,12} (id 0xc added — R30 miss); id 9 = host command
   doorbell, d = parser command completion, 8 = engine done-status, 12 = SHIFT/VLD;
   transitions on those bits during a run = bracket traffic (mask during DEC_STATUS
@@ -1063,23 +1063,23 @@ Sources of truth (offline, on fatbird):
   MEM_RW_DATA 0xc4b8) that our tracer has NEVER sampled — the wall command (idx 34
   opA-sm1, live arg 0x1F = 5-bit max) waits on one of these internal resources.
   Testable sentence: extend the h13-session v2 in-session poller with READS ONLY of
-  that parser window during a p9-class park on .178: expected observable — the
+  that parser window during a p9-class park on board-D-wifi: expected observable — the
   frozen-vs-live pattern names what idx 34 awaits (RESULT/QUANT static ⇒ CABAC-data
   stall; SHIFTED_DATA/LEVEL live ⇒ bit-supply stall), AND CMD_FETCH readback ==
   0x1000 would prove the mcu write-strobe model (R15 §2 direction question).
-  R28 SHARPENING (tick 32, docs/re-r28-readops.md §4): the mcu MANUALLY INJECTS the
+  R28 SHARPENING (entry 32, docs/re-r28-readops.md §4): the mcu MANUALLY INJECTS the
   wall cmd via `LI r9,0xa41f → ST PARSER_MANUAL_CMD 0xc4ac → LD 0xc4ac → branch`
   (byte-parallel ×3 images) ⇒ at a p9-class park expect **0xc4ac readback == 0xa41f**
   (injection pending = parser frozen on the manual cmd) vs 0x0000/consumed (freeze
   downstream); this is now the primary H15 discriminator.
-  R31 ADDENDUM (tick 35, docs/re-r31-fieldmap.md): += **ELEMENT_RESULT 0xc43c**
+  R31 ADDENDUM (entry 35, docs/re-r31-fieldmap.md): += **ELEMENT_RESULT 0xc43c**
   (read-only) — the mcu reads it right after each start_element_read command
   (3 pairs ×3 images) so it is live parser-hardware output; and += **full-word
   PARSER_INT_STATUS 0xc484** — runtime arbiter for the B-bit3=invert vs mod-32
   wrap residual: if bit 0 (startcode_found) toggles with parser feed state ⇒
   invert model confirmed; if bit 8 moves ⇒ GXL drifted from TXHD and the
   word-address model reopens (guard would then be bit 8, not 20).
-  R32 AMENDMENT (tick 36, docs/re-r32-parserwindow.md) — per-register semantics
+  R32 AMENDMENT (entry 36, docs/re-r32-parserwindow.md) — per-register semantics
   now concrete: += **CMD_FETCH 0xc450 full word** (mcu only STROBES it —
   readback at park = fetch-engine state: bit15 fetch_busy, bit14 cmd_ready,
   [11:8] cmd_fetch_status, [7:0] addr; nonzero busy at the wall = parser fetch
@@ -1096,7 +1096,7 @@ Sources of truth (offline, on fatbird):
   — value ≈ SHIFT_BYTE_COUNT-like ⇒ op24 staging hits the register window;
   startcode-like ⇒ DMEM-only cells.
   DO NOT write MEM_RD_ADDR/MEM_WR_ADDR/MANUAL_CMD from the host (mcu-owned pointers).
-  R33 AMENDMENT (tick 37, docs/re-r33-parserfields.md): decode pcst lo-16 as
+  R33 AMENDMENT (entry 37, docs/re-r33-parserfields.md): decode pcst lo-16 as
   parser_function[9:5]+cmd_status[4:0] — wall expectation **fn=31 status=0** (idx 34);
   MANUAL_CMD 0xc4ac readback must be decoded per the READ map (parser_command[27:22]
   == 0x29 + cabac_context_ready[21] + cmd_status[20:16], NOT a naive ==0xa41f compare —
@@ -1105,7 +1105,7 @@ Sources of truth (offline, on fatbird):
   compare vs LCU_START 0xc490 last-commanded; += **QUANT_READ 0xc498 marker-bit
   arbiter** (bits 7/15/23 == 1 ⇒ TXHD RO-output map transfers to GXL and the mcu's
   lane writes are no-ops; == 0 ⇒ R32 command-port wins, field map drifts on GXL.
-  R34 AMENDMENT (tick 38, docs/re-r34-cmdstatus.md §2/§5): the mcu's MANUAL_CMD readback
+  R34 AMENDMENT (entry 38, docs/re-r34-cmdstatus.md §2/§5): the mcu's MANUAL_CMD readback
   is a SIDE-EFFECT DRAIN (value discarded at both arms — R33 §2 "injection pending"
   framing reworded); decode the park readback per the READ map, expect
   parser_command[27:22]==0x29 at the wall. **ARBITER-1**: cmd_status[20:16] == pcst[4:0]
@@ -1116,7 +1116,7 @@ Sources of truth (offline, on fatbird):
   upstream (H9 class). **+= READ CABAC_LEFT_INFO 0xc478 full word** — bit0 provably
   gates the mcu's inject/shuttle branch (op30 after the drain, byte-parallel ×3);
   its park value = the exact gate input the mcu saw.
-  R35 AMENDMENT (tick 39, docs/re-r35-irqmap.md §4/§5) — **3-way park arbiter, all
+  R35 AMENDMENT (entry 39, docs/re-r35-irqmap.md §4/§5) — **3-way park arbiter, all
   reads already in poll sets**: the wall park (WAIT@0x6f3 blob_12) is entered with
   UNMASK irq 0xd 5 words earlier ⇒ awaited event = IRQ d (parser command completion
   of the R34 manual bin decode). At park sample 0xcc10+0xcc14+0xc484+0xd810:
@@ -1128,7 +1128,7 @@ Sources of truth (offline, on fatbird):
   mechanistic proof re-kicks cannot wake the mcu** (H12 why); NOTE cmd_done_amrisc
   (PARSER_INT_CONTROL b5) = 0 in prot_init value ⇒ T7's stuck 0xc484=0x2 is a
   symptom, not the awaited event.
-  Board: .178 only, strictly in-session per the H13 idle-read hang rule.
+  Board: board-D-wifi only, strictly in-session per the H13 idle-read hang rule.
 - H16 (from R19 §5, REWRITTEN by R23 — original "bit 4" observable was a
   field-convention artifact, RETRACTED: the guard tests HEVC_SHIFT_COMMAND word
   bit 20 = element_read_data[24] per the TXHD secure_apb field map; zero fw
@@ -1136,35 +1136,35 @@ Sources of truth (offline, on fatbird):
   shuttle), so bit 20 is purely parser-hardware-driven and NOW HOST-READABLE):
   testable sentence: extend the h13-session v2 in-session poller with READS ONLY
   of HEVC_SHIFT_COMMAND (0xc438) full word + SHIFT_BYTE_COUNT (0xc434) during a
-  p9-class park on .178: expected observable — 0xc438 bit 20 (0x100000) SET at
+  p9-class park on board-D-wifi: expected observable — 0xc438 bit 20 (0x100000) SET at
   the wall = the parser element-read result armed the dump guard (R18 anomaly
   latch = element-read data, concretized); bit 20 CLEAR = dump arming lives
   elsewhere (op11 A=9 predicate residue). Additionally log whether bits 7/4 ever
   read back nonzero (SEI strobe residue — our port never issues the shuttle).
   DO NOT write 0xc438 from the host (shift-engine strobe; vendor-only).
-  Board: .178 only, strictly in-session per the H13 idle-read hang rule.
-  ~~R20 CONFIRMATION (tick 24): bit-4 observable is the right one~~ CANCELLED by
+  Board: board-D-wifi only, strictly in-session per the H13 idle-read hang rule.
+  ~~R20 CONFIRMATION (entry 24): bit-4 observable is the right one~~ CANCELLED by
   R23 (lane bits are address; B=4 at byte 0xc43a = word bit 20).
-  R25 CONFIRMATION (tick 29, docs/re-r25-op11.md §3): the guard predicate is the op20
+  R25 CONFIRMATION (entry 29, docs/re-r25-op11.md §3): the guard predicate is the op20
   bit-20 test flag DIRECTLY (op11@0xf2a is a side-effect sample store to latch 0xc048,
   not a CMP — the "field==9" alternative is dead), and the main guard's op30 lands
   exactly on the R11 dump heads in all 3 images (0x5e2/0x5ef/0x1004). Observable
   unchanged; ~~+= secondary witness: host 0xcc48 byte 0 = last per-frame bit-20 sample~~
   CORRECTED by R29: 0xcc48 = MMIN_REG holds done-service r8, NOT a bit-20 sample (fw
   never LDs 0xc438 — zero value-read sites ×3 images).
-  R29 FULL PROOF (tick 33, docs/re-r29-shiftcmd.md §3): the fw NEVER reads SHIFT_COMMAND
+  R29 FULL PROOF (entry 33, docs/re-r29-shiftcmd.md §3): the fw NEVER reads SHIFT_COMMAND
   as a value (133/133/135 read-class sites all bit-tests, zero LDs ×3) ⇒ bit 20 cannot
   enter any mcu register or latch ⇒ ALL 20 ST sites/image provably bit-20-clean (incl.
   the 5 LD-fed latch replays, sources = MBREAK1/MBREAK_CTRL/IMEM_DMA_COUNT/MMIN scratch
   cells, cluster cold per corpus) ⇒ H16 premise holds with no open provenance.
-  R28 RE-CONFIRMATION + NEW FACT (tick 32, docs/re-r28-readops.md §5): R23's "zero fw
+  R28 RE-CONFIRMATION + NEW FACT (entry 32, docs/re-r28-readops.md §5): R23's "zero fw
   writes to 0xc438" was a census artifact — the mcu STs SHIFT_COMMAND ×20/image via
   op18, but ALL LI-composable values are low-byte commands (0x90/0x88 SEI shuttle ×3
   each, 0x84/0x4/0x10/0x180/0x380/0x480), bit 20 never set ⇒ observable STANDS. New:
   the mcu itself issues the SEI shuttle (not only the vendor host) ⇒ on vendor-mc runs
   the element-read path is firmware-driven — raises the odds of a POSITIVE bit-20
   capture at the wall clip's head SEI; log 0xc438 full word regardless.
-  R31 CONFIRMATION + MECHANISM (tick 35, docs/re-r31-fieldmap.md): bit-order model
+  R31 CONFIRMATION + MECHANISM (entry 35, docs/re-r31-fieldmap.md): bit-order model
   PINNED byte-lane LSB-first (bit = 8*lane + B&7, B bit3 = invert) at 135/135
   defined-field coverage ×3 images — guard = **word bit 20 = element_read_data[24]
   STANDS (0xc438 & 0x100000)**; and the guard tests the mcu's OWN element-read
@@ -1172,12 +1172,12 @@ Sources of truth (offline, on fatbird):
   adjacent pcs, ×3 images) ⇒ bit 20 = parsed-value condition live in-session,
   dump fires on it. Full-word log of 0xc438 REQUIRED (not just bit 20) — also
   discriminates the minority word-address reading (bit 8 = start_element_read).
-- H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on .178. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
-  UPDATE tick 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
+- H0 (from R0, PRIORITY): integrate chewitt's GXL HEVC path INTO our port (his gxl_hevc.bin fw + his AMRISC handshake) — target: our existing 150-event harness shows outputs>0 on board-D-wifi. No LibreELEC flashing (user ruled out). (board loop consumes top untested items)
+  UPDATE entry 2: his gxl_hevc.bin == mainline golden (no fw delta); H0 now means R0b (adopt his
   driver as 2nd module), H1 is its test.
 
 ## Worklog
-- 2026-12-11 12:52 (tick 39) — R35 DEEPENING executed (checklist R0-R34 closed →
+- 2026-12-11 12:52 (entry 39) — R35 DEEPENING executed (checklist R0-R34 closed →
   bounded deepening per loop rule; R14 §5(a) residual: IRQ id ↔ source naming) →
   docs/re-r35-irqmap.md + scripts/mc_r35_irqmap.py. ISA gate re-passed ×3.
   VERDICTS: (1) vector table = slot-per-id with NOP fall-through CONFIRMED at
@@ -1201,10 +1201,10 @@ Sources of truth (offline, on fatbird):
   not 0x43f-0x441) + v0.4 ACKIRQ {b,f} new-vocabulary witness. Residues: d's HW
   emitter (arbiter decides), op1c/d↔0xcc10 identity assumption, WAIT/ACK
   cross-pair order. No new board hypothesis (R5 hygiene); no board state touched.
-- 2026-12-11 12:25 (tick 38) — R34 DEEPENING executed (checklist R0-R33 closed →
+- 2026-12-11 12:25 (entry 38) — R34 DEEPENING executed (checklist R0-R33 closed →
   bounded deepening per loop rule; R33 §8 residue: cmd_status/parser_function
   vocabulary) → docs/re-r34-cmdstatus.md + scripts/mc_r34_cmdstatus.py. ISA gate
-  re-passed ×3 (bits 31:28==0 on raw words) after fixing two in-tick harness bugs
+  re-passed ×3 (bits 31:28==0 on raw words) after fixing two in-entry harness bugs
   (gate masked wrong nibble; annotate compared op==30 decimal ⇒ all op30 conditionals
   first printed as unconditional — corrected BEFORE analysis). VERDICTS: (1) R33 §2
   CORRECTED — injection arms end in op30 BRcc gated by TSTW CABAC_LEFT_INFO 0xc478
@@ -1227,7 +1227,7 @@ Sources of truth (offline, on fatbird):
   R33) — richer vocabulary awaits h13poll v8 field logs on the board side. Residues:
   fn enumeration, arm2 op30 polarity, SLICE_INFO poke side-effect, r30 provenance
   @0x2df. No new board hypothesis (R5 hygiene); no board state touched.
-- 2026-12-11 11:55 (tick 37) — R33 DEEPENING executed (checklist R0-R32 closed →
+- 2026-12-11 11:55 (entry 37) — R33 DEEPENING executed (checklist R0-R32 closed →
   bounded deepening per loop rule; target = the unmined TXHD HEVC_PARSER block
   0x3110-0x313f, the parser IP's own field map) → docs/re-r33-parserfields.md +
   scripts/mc_r33_parserfields.py + mc_r33b_ctx.py + mc_r33c_manual.py. ISA gate
@@ -1255,7 +1255,7 @@ Sources of truth (offline, on fatbird):
   complementary to MANUAL_CMD re-serve). Residues: cmd_status semantics, ctx0
   token purpose, cmd_mem cell 64 identity. No new board hypothesis (R5 hygiene);
   no board state touched.
-- 2026-12-11 11:25 (tick 36) — R32 DEEPENING executed (checklist R0-R31 closed →
+- 2026-12-11 11:25 (entry 36) — R32 DEEPENING executed (checklist R0-R31 closed →
   bounded deepening per loop rule; target = the parser-core window H15 samples but
   nobody had fully mapped) → docs/re-r32-parserwindow.md +
   scripts/mc_r32_parserwindow.py + scripts/mc_r32b_fetch.py. ISA gate re-passed
@@ -1288,7 +1288,7 @@ Sources of truth (offline, on fatbird):
   flight recorder ⇒ runtime arbiter queued into H15 (read 0xc424 at park).
   STREAM_WR_PTR read by blob_12/v0.4 done-tail, never golden. H15 + H3 amended
   in place; no new board hypothesis (R5 hygiene); no board state touched.
-- 2026-12-11 10:41 (tick 35) — R31 DEEPENING executed (checklist R0-R30 closed →
+- 2026-12-11 10:41 (entry 35) — R31 DEEPENING executed (checklist R0-R30 closed →
   bounded deepening per loop rule; R19/R23 carried residues: TXHD→GXL field
   transfer + op20 bit-order assumption) → docs/re-r31-fieldmap.md +
   scripts/mc_r31_fieldmap.py + scripts/mc_r31b_ctx.py. ISA gate re-passed
@@ -1321,12 +1321,12 @@ Sources of truth (offline, on fatbird):
   H15 += ELEMENT_RESULT 0xc43c + full-word PARSER_INT_STATUS; H16 += R31
   confirmation + full-word requirement. No new board hypothesis (R5 hygiene);
   no board state touched.
-- 2026-12-11 10:35 (tick 34) — R30 DEEPENING executed (checklist R0-R29 closed →
+- 2026-12-11 10:35 (entry 34) — R30 DEEPENING executed (checklist R0-R29 closed →
   bounded deepening per loop rule; carried ISA micro-residues bundle: R28 §7 +
   R18 §7 + R22 §6 + R26 §6 + R29 §6) → docs/re-r30-residues.md +
   scripts/mc_r30_residues.py + scripts/mc_r30b_followups.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3, md5s match pins) before census. METHOD FIX caught
-  in-tick: first-pass WAIT predicate masked opcode bits 23/22 into the zero-check
+  in-entry: first-pass WAIT predicate masked opcode bits 23/22 into the zero-check
   ⇒ 0 matches; corrected op33-zero census 65/64/70 = exact R1' cross-validation.
   VERDICTS: (1) op1c=MASK/op1d=UNMASK proven by 4 discriminators — boot op1d(id=1)
   one-way global enable BEFORE first WAIT (flip = dead fw), bracket direction,
@@ -1348,7 +1348,7 @@ Sources of truth (offline, on fatbird):
   (7) op1e/op10 B-lane encoding RESOLVED: B = (cell&3)<<1 + optional bit3 mode
   (~94% sites ×3 images) — R29 residue closed. No new board hypothesis (R5
   hygiene; H14 amended in place); no board state touched.
-- 2026-12-11 09:47 (tick 33) — R29 DEEPENING executed (checklist R0-R28 closed →
+- 2026-12-11 09:47 (entry 33) — R29 DEEPENING executed (checklist R0-R28 closed →
   bounded deepening per loop rule; R28 §7 designated residue: LD-fed SHIFT_COMMAND
   stores bit-20 audit) → docs/re-r29-shiftcmd.md + scripts/mc_r29_shiftcmd.py +
   mc_r29b_shiftctx.py. ISA gate re-passed (file(1)=data, top4==0 ×3, md5s match pins)
@@ -1370,7 +1370,7 @@ Sources of truth (offline, on fatbird):
   encoding (moot for bit 20), r13/r12 live-in provenance (byte-lane scale), op32
   singleton, op1c-vs-op1d polarity, op1f@MSP boot (carried). No new board hypothesis
   (queue hygiene R5); no board state touched.
-- 2026-12-11 09:16 (tick 32) — R28 DEEPENING executed (checklist R0-R27 closed →
+- 2026-12-11 09:16 (entry 32) — R28 DEEPENING executed (checklist R0-R27 closed →
   bounded deepening per loop rule; R26 §6 designated residue: read-class opcode
   family 0x18-0x20) → docs/re-r28-readops.md + scripts/mc_r28_readops.py +
   mc_r28b_readops.py + mc_r28c_disc.py. ISA gate re-passed (file(1)=data, top4==0 ×3)
@@ -1392,7 +1392,7 @@ Sources of truth (offline, on fatbird):
   op1f = bit-test byte-lane (R20 ✓). Residues: op32 singleton, op1f@MSP boot,
   op1c-vs-1d polarity, 5 LD-fed SHIFT_COMMAND values. No new board hypothesis
   (queue hygiene R5); no board state touched.
-- 2026-12-11 08:40 (tick 31) — R27 DEEPENING executed (checklist R0-R26 closed →
+- 2026-12-11 08:40 (entry 31) — R27 DEEPENING executed (checklist R0-R26 closed →
   bounded deepening per loop rule; R26 §6 designated residue: C-core identity) →
   docs/re-r27-ccore.md + scripts/mc_r27_ccore.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3) before census. C block = full AMRISC debug-unit
@@ -1415,10 +1415,10 @@ Sources of truth (offline, on fatbird):
   0x000-0x214 = mcu-view debug block (host −0xc00), NOT LMEM ⇒ R18's "LMEM[0x60]"
   label superseded, all prior M-block/CPU_TRACE/H13 readings stand unchanged;
   R26 residue CLOSED. Residual RO-mirror-vs-latch + CINDEX-liveness ambiguity is
-  runtime-only ⇒ H17 NEW (.178 in-session read-only C-band poller extension,
+  runtime-only ⇒ H17 NEW (board-D-wifi in-session read-only C-band poller extension,
   same safety class as the 0xcc18 mpc read). H3 note: v0.4 +3 CBREAK_CTRL writes
   = staging class, no new risk. No board state touched.
-- 2026-12-11 08:07 (tick 30) — R26 DEEPENING executed (checklist R0-R25 closed →
+- 2026-12-11 08:07 (entry 30) — R26 DEEPENING executed (checklist R0-R25 closed →
   bounded deepening per loop rule; R25 §6 residue bundle: op10-0x16 lane-op family) →
   docs/re-r26-laneops.md + scripts/mc_r26_laneops.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3) before census. FAMILY MAP: op10=LD / op11=ST spill
@@ -1443,7 +1443,7 @@ Sources of truth (offline, on fatbird):
   ST-variant microarch, 0xc1cc/0xc3c8 consumers, C-core identity, op1a/1c/1d/1e read
   variants, op12@0x71 r21 direction. No new board hypothesis (queue hygiene R5); no
   board state touched.
-- 2026-12-11 07:55 (tick 29) — R25 DEEPENING executed (checklist R0-R24 closed →
+- 2026-12-11 07:55 (entry 29) — R25 DEEPENING executed (checklist R0-R24 closed →
   bounded deepening per loop rule; R18/R23/R24 carried residue: op11 A=9 predicate
   semantics) → docs/re-r25-op11.md + scripts/mc_r25_op11.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3) before disasm. VERDICT: op11 NOT ALU/CMP — A13=9 is the
@@ -1465,7 +1465,7 @@ Sources of truth (offline, on fatbird):
   H16 CONFIRMED. Residues: op15/16 variant widths, op12/13 class, 0xc1cc unnamed cell
   (17 op15 sites, ACC1REG2-adjacent), v0.4 (B,r)=(10,14) outlier, bit15@0x72 mode-vs-
   address ambiguity. No new board hypothesis (queue hygiene R5); no board state touched.
-- 2026-12-11 06:50 (tick 28) — R24 DEEPENING executed (checklist R0-R23 closed →
+- 2026-12-11 06:50 (entry 28) — R24 DEEPENING executed (checklist R0-R23 closed →
   bounded deepening per loop rule; R23 §7-designated DECODE_SIZE re-audit) →
   docs/re-r24-decodesize.md + scripts/mc_r24_decodesize.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3) before census. READS 5/5/6, WRITES 0 ×3; old-A-convention
@@ -1484,7 +1484,7 @@ Sources of truth (offline, on fatbird):
   ko one-liner flagged for board loop (NOT touched here: offline loop). H13 += 0xce00
   watermark-witness note; H3 += v0.4 class-5 kick delta. No new board hypothesis
   (queue hygiene R5); no board state touched.
-- 2026-12-11 06:35 (tick 27) — R23 DEEPENING executed (checklist R0-R22 closed →
+- 2026-12-11 06:35 (entry 27) — R23 DEEPENING executed (checklist R0-R22 closed →
   bounded deepening per loop rule; adjudicated the live R18/R19/R20 dump-guard
   identity collision: "LMEM[0x87] b4" vs "0xc438 bit 4" = same instruction under
   A=bits21:9 vs imm=bits21:6 conventions) → docs/re-r23-guardcell.md +
@@ -1502,13 +1502,13 @@ Sources of truth (offline, on fatbird):
   R18 "anomaly latch" concretized. Guard block re-read: op30@0xf2b → 0x5e2 =
   R11 dump window head (first DIRECT arm-the-dump proof). Corrections applied
   in-place: R18/R19/R20 markers, H16 REWRITTEN (observable = 0xc438 bit 20
-  0x100000 at park, .178 in-session reads only), H3 dump-park trigger named.
+  0x100000 at park, board-D-wifi in-session reads only), H3 dump-park trigger named.
   BONUS FLAG: golden 0x3ee reads DECODE_SIZE 0xc35c (Dec-10 "never reads" claim
   was an old-convention artifact; snapshot-to-latch, T3 verdict likely stands —
   re-audit queued). Residues: op11 A=9 predicate, op20 bit-order, TXHD→GXL
   transfer. No new board hypothesis beyond the H16 rewrite (queue hygiene R5);
   no board state touched.
-- 2026-12-11 05:25 (tick 26) — R22 DEEPENING executed (checklist R0-R21 closed →
+- 2026-12-11 05:25 (entry 26) — R22 DEEPENING executed (checklist R0-R21 closed →
   bounded deepening per loop rule; R18 §7 + R9 §2 designated residue: op24/25
   staging encoding) → docs/re-r22-staging.md + scripts/mc_r22_staging.py. ISA gate
   re-passed (file(1)=data, top4==0 ×3) before decode. ADDRESS MODEL RESOLVED:
@@ -1526,7 +1526,7 @@ Sources of truth (offline, on fatbird):
   Corpus: VLD window 2083/2249, dump 0 ✓. v0.4 delta = cold-region cells only ⇒
   H3 unchanged. No new board hypothesis (DMEM host-unreadable; R5 hygiene; H13
   poll set stands). No board state touched.
-- 2026-12-11 05:00 (tick 25) — R21 DEEPENING executed (checklist R0-R20 closed →
+- 2026-12-11 05:00 (entry 25) — R21 DEEPENING executed (checklist R0-R20 closed →
   bounded deepening per loop rule; R19 §3/R20 §3-designated: v0.4 MAC/ACC delta +
   parser-init preamble = H3 first-suspects, never exactly disassembled) →
   docs/re-r21-v04delta.md + scripts/mc_r21_v04delta.py. ISA gate re-passed
@@ -1553,7 +1553,7 @@ Sources of truth (offline, on fatbird):
   ACC read-side-effects (latch-on-read?) — offline-open low-priority. No new
   board hypothesis (queue hygiene R5; H3/H13 notes updated in place). No board
   state touched.
-- 2026-12-11 04:13 (tick 24) — R20 RESIDUE SWEEP executed (checklist R0-R19
+- 2026-12-11 04:13 (entry 24) — R20 RESIDUE SWEEP executed (checklist R0-R19
   closed → bounded deepening per loop rule; R19 §7 + R18 queued residues) →
   docs/re-r20-residues.md + scripts/mc_r20_residues.py. ISA gate re-passed
   (file(1)=data, top4==0 ×3) before decode. FINDINGS: (0) METHOD FIX — R19's
@@ -1576,7 +1576,7 @@ Sources of truth (offline, on fatbird):
   DEAD under R17 model (unreachable, 0/2230 corpus hits; blob_12/v0.4 have
   ZERO MPSR writes) → CLOSED, no board consequence. No new board hypothesis
   (queue hygiene R5). No board state touched.
-- 2026-12-11 04:02 (tick 23) — R19 DEEPENING executed (checklist R0-R18 closed →
+- 2026-12-11 04:02 (entry 23) — R19 DEEPENING executed (checklist R0-R18 closed →
   bounded deepening per loop rule; R14 §6-designated: the "v0.4-only" parser-core
   inspection cluster = H3 delta surface) → docs/re-r19-ctrlblock.md +
   scripts/mc_r19_ctrlblock.py. ISA gate re-passed (top4==0 ×3) before decode.
@@ -1596,12 +1596,12 @@ Sources of truth (offline, on fatbird):
   re-reads as 0xc438 HEVC_SHIFT_COMMAND (zero mcu writes ×3 images; vendor host
   writes bit4 in process_nal_sei SEI shuttle (1<<7)|16; our port defines
   SEI_DAT/SEI_DAT_DONE but never issues them, zero SHIFT_COMMAND writes; wall clip
-  carries 1 SEI NAL at head) → H16 queued (.178 read-only 0xc438/0xc434 + nal39 log).
+  carries 1 SEI NAL at head) → H16 queued (board-D-wifi read-only 0xc438/0xc434 + nal39 log).
   (6) Reachability blob_12 34/60, v0.4 52/70; zero mpc corpus hits at any census site
   (fast telemetry — no falsification). Residue: op20 B = bit vs lane; op1e↔MAC
   unproven; golden-only MPSR writes @0xd4e/0xd58; 0xc214 stash purpose. No board
   state touched.
-- 2026-12-11 03:22 (tick 22) — R18 DEEPENING executed (checklist R0-R17 closed →
+- 2026-12-11 03:22 (entry 22) — R18 DEEPENING executed (checklist R0-R17 closed →
   bounded deepening per loop rule; R11 §7/R16-designated: dump-handler entry condition
   + op30 polarity) → docs/re-r18-dumpgate.md + scripts/mc_r18_dumpgate.py. ISA gate
   re-passed (top4==0 ×3) before disasm. FINDINGS: (1) entry-arm census corrected —
@@ -1619,7 +1619,7 @@ Sources of truth (offline, on fatbird):
   either polarity; chase v0.4 staging ops if it fires. (5) runtime (st,mpc) corpus
   re-mined: 1667 pairs/42 distinct. No new board hypothesis (guard cell host-unreadable);
   no board state touched.
-- 2026-12-11 02:24 (tick 21) — R17 DEEPENING executed (checklist R0-R16 closed →
+- 2026-12-11 02:24 (entry 21) — R17 DEEPENING executed (checklist R0-R16 closed →
   bounded deepening per loop rule; R16-designated residue: the "call/return via MSP
   emulation" hypothesis) → docs/re-r17-callreturn.md + scripts/mc_r17_callreturn.py.
   ISA gate re-passed (top4==0 ×3) before decode. VERDICT: call/return REFUTED — op34 =
@@ -1636,7 +1636,7 @@ Sources of truth (offline, on fatbird):
   0x67/0x111 family else model reopens); H3 v0.4 heads 0x04a/0x0e0/0x150 noted; ISA.md
   op34 line corrected in amrisc-re (local). No new board hypothesis; no board state
   touched.
-- 2026-12-11 01:58 (tick 20) — R16 DEEPENING executed (checklist R0-R15 closed →
+- 2026-12-11 01:58 (entry 20) — R16 DEEPENING executed (checklist R0-R15 closed →
   bounded deepening per loop rule; R10-designated CFG gap: full static reachability
   + runtime cross-check) → docs/re-r16-cfg.md + scripts/mc_r16_cfg.py. ISA gate
   re-passed (top4==0 ×3) before decode. FINDINGS: (1) boot-only CFG (reproduces
@@ -1660,7 +1660,7 @@ Sources of truth (offline, on fatbird):
   wall substate CONSTANT 0x3e0 ×1633 + arg 0x1F saturation = parked loop cmd with
   pinned counter, not rotating internal counter; H15 stays the discriminator.
   No board state touched.
-- 2026-12-11 01:25 (tick 19) — R15 DEEPENING executed (checklist R0-R14 closed →
+- 2026-12-11 01:25 (entry 19) — R15 DEEPENING executed (checklist R0-R14 closed →
   bounded deepening per loop rule; chose the wall-class attack: decode the 16-bit
   parser-command ISA) → docs/re-r15-parsercmd.md + scripts/mc_r15_parsercmd.py.
   ISA gate re-passed (top4==0 ×3) before disasm. No public prior art exists (web
@@ -1678,11 +1678,11 @@ Sources of truth (offline, on fatbird):
   0xc4b0-4b8 shuttle cluster (cells 0x20/0x48 = parser internal memory = RPM data
   path); vendor host never touches them; chewitt AV1 codec is live public proof the
   MEM window works. (5) Program is host-provided ⇒ identical under H3/v0.4 rolls.
-  Queue: H15 NEW (parser-window read-only tracer at park on .178 — names the
+  Queue: H15 NEW (parser-window read-only tracer at park on board-D-wifi — names the
   resource idx 34 waits on, settles op-0x18 direction question, informs H12/P10).
   Residue: op0/op8/opA exact semantics = parser RTL (offline-unreachable); substate
   lo-16 unmodeled. No board state touched.
-- 2026-12-11 00:52 (tick 18) — R14 DEEPENING executed (R13 §4-designated: model the
+- 2026-12-11 00:52 (entry 18) — R14 DEEPENING executed (R13 §4-designated: model the
   AMRISC interrupt vector table + MINT_VEC_BASE re-arm) → docs/re-r14-vectors.md +
   scripts/mc_r14_vectors.py + external/vendor-regs/ (vendor amrisc_regs.h et al.
   rescued from 24h-eroding scratch). ISA gate re-passed (top4==0 ×3) before decode.
@@ -1700,9 +1700,9 @@ Sources of truth (offline, on fatbird):
   per image (0xf84/0xf49/0x0fef, identical shape) inside the per-picture
   decode-done handler. (5) v0.4-ONLY MPSR/MPC_*/CPC_*/CINT_VEC_BASE parser-core
   inspection cluster 0xb50-0x10b4 + mcu IMEM_DMA_CTRL self-write sites. Queue:
-  H14 NEW (vector-base tracer, .178 in-session reads — PREFLIGHT GATE for H3);
+  H14 NEW (vector-base tracer, board-D-wifi in-session reads — PREFLIGHT GATE for H3);
   H3 + H13 notes updated in place. No board state touched.
-- 2026-12-10 23:37 (tick 17) — R13 DEEPENING executed (checklist R0-R12 closed →
+- 2026-12-10 23:37 (entry 17) — R13 DEEPENING executed (checklist R0-R12 closed →
   bounded deepening per loop rule; H13-designated: build the step-code decode table
   the board tracer needs) → docs/re-r13-stepcodes.md + scripts/mc_r13_stepcodes.py.
   ISA gate re-passed (top4==0 ×3) before decode. FINDINGS: (1) byte-1 channel = 5
@@ -1722,7 +1722,7 @@ Sources of truth (offline, on fatbird):
   11 byte-parallel sites — re-confirms R11) ⇒ table ports to H3 roll unchanged.
   Queue hygiene: no new board hypothesis; H13 + H3 notes updated in place. No board
   state touched.
-- 2026-12-10 23:04 (tick 16) — R12 DEEPENING executed (R10/R11-designated CFG step:
+- 2026-12-10 23:04 (entry 16) — R12 DEEPENING executed (R10/R11-designated CFG step:
   model the DEC_STATUS dispatch) → docs/re-r12-dispatch.md + scripts/mc_r12_dispatch.py.
   ISA gate re-passed (top4==0 ×3) before decode. FINDINGS: (1) dispatch = two-phase
   WAIT-resume LINEAR COMPARE CHAIN (blob_12 phase-1 LD@0x2f, phase-2 head LD@0x62, arms
@@ -1739,7 +1739,7 @@ Sources of truth (offline, on fatbird):
   imm16 model). H13 strengthened (step codes = dispatch-arm markers → router telemetry).
   Queue hygiene: no new board hypothesis; H12/H3/H13 notes updated in place. No board
   state touched.
-- 2026-12-10 22:52 (tick 15) — R11 DEEPENING executed (H3-designated: exact disassembly of
+- 2026-12-10 22:52 (entry 15) — R11 DEEPENING executed (H3-designated: exact disassembly of
   the v0.4 overflow region 0x1000-0x10d6) → docs/re-r11-overflow.md +
   scripts/mc_r11_overflow.py. ISA re-verified (file(1)=raw data, top4==0 all 3 images)
   before disasm. FINDINGS: (1) overflow = dispatch-loop tail (0x1000-0x1002, zero static
@@ -1753,17 +1753,17 @@ Sources of truth (offline, on fatbird):
   (3) DMA poll 0x971: LMEM_DMA_CTRL×2 + WRRSP_LMEM read + 0x3e00/0x3e01 writes (R9 residue
   explained = mcu progress staging). (4) NEW CHANNEL: DEC_STATUS byte-1 step codes
   (35/38 write sites) — audited transient vs our full-word host writes → H13 queued
-  (≤5 ms read-only poll tracer, .178 preferred). Residue: op30 polarity open, indirect
+  (≤5 ms read-only poll tracer, board-D-wifi preferred). Residue: op30 polarity open, indirect
   dispatch table = next CFG step. No board state touched.
-- 2026-12-10 21:39 (tick 14) — R10 DEEPENING executed (R1'-designated next step: resolve
+- 2026-12-10 21:39 (entry 14) — R10 DEEPENING executed (R1'-designated next step: resolve
   the branch-displacement model) → docs/re-r10-branchmodel.md + scripts/mc_r10_branchmodel.py.
   Full-grid brute force over all 417 golden branch sites pins UNIQUE model: disp = bits 18:6,
   13-bit signed, word units, target = pc+disp — 0/417, 0/405, 0/448 anomalies across
   golden/blob_12/v0.4 (runner-up 16). All three runtime anchors pass incl. the independent
-  0x771 self-poll. ROOT CAUSE of tick-13 confusion: ISA.md claimed field = A[21:9]; actual
+  0x771 self-poll. ROOT CAUSE of entry-13 confusion: ISA.md claimed field = A[21:9]; actual
   bits 18:6 — width/sign were right. Mid-analysis 11-bit truncation briefly produced a
   false "images truncated at 16KiB" theory (tail branches to 0x103b-0x127e) — retracted
-  within the tick once the 13-bit model decoded every site in-range; wrap-mod-4096 and
+  within the entry once the 13-bit model decoded every site in-range; wrap-mod-4096 and
   op30-unsigned variants tested and dead. CFG first fruits: 0x273 dispatch head in-degree
   28; live hot regions (0x1ea idle, 0x6e8-0x701 VLD, 0xf2f-0xf33 done) have zero branch
   in-degree ⇒ WAIT-resume entry; static reach from 0x0 only 391/3992 → indirect DEC_STATUS
@@ -1772,7 +1772,7 @@ Sources of truth (offline, on fatbird):
   mpc scan (1252 samples, max 0xf33) consistent. Queue: no new board hypothesis (R5 hygiene
   — nothing forced); H3 note added (overflow region now exactly disassemblable). No board
   state touched.
-- 2026-12-10 20:16 (tick 13) — R1' DEEPENING executed (H3-designated prereq "hot-loop diff,
+- 2026-12-10 20:16 (entry 13) — R1' DEEPENING executed (H3-designated prereq "hot-loop diff,
   cheap do first"; checklist R0-R4/R8/R9 closed, R0b-3/H12 are board-loop items) →
   docs/re-r1p-hotloop.md + scripts/mc_r1p_hotloop.py. ISA re-verified top4==0 all 3 images
   before disasm (critical rule). FINDINGS: (1) v0.4 code extent 0x10d6 → image 0x10d7 words =
@@ -1789,9 +1789,9 @@ Sources of truth (offline, on fatbird):
   SCOPE LIMIT: branch-displacement model UNVERIFIED (ISA.md known pairs fail both conventions) —
   first attempt's back-edge/loop output discarded as noise; no CFG analysis this step. Resolving
   the branch model = next deepening candidate. Queue hygiene: H7/H8 marked DEAD per board-loop
-  ROADMAP ticks 70/71 (cited); H3 prereq resolved w/ predictions; H10 v0.4 caveat added;
+  ROADMAP entries 70/71 (cited); H3 prereq resolved w/ predictions; H10 v0.4 caveat added;
   header "current wall" refreshed to the p4off/P4-regression state. No board state touched.
-- 2026-12-10 18:58 (tick 12) — R9 deepening executed (R8 §4 designated next candidate:
+- 2026-12-10 18:58 (entry 12) — R9 deepening executed (R8 §4 designated next candidate:
   imm≥0x1000 out-of-window class) → docs/re-r9-immwindow.md + scripts/mc_r9_immwindow.py.
   cyrozap disasm.py re-fetched = raw bit dumper, no addressing modes; vendor global-word
   headers were the discriminator. FINDINGS: (1) LOADS byte model holds out-of-window —
@@ -1806,7 +1806,7 @@ Sources of truth (offline, on fatbird):
   — mcu is the engine sequencer. (4) v0.4 read-set identical (46 distinct) ⇒ H3 skeleton
   parity confirmed offline. Residue (non-blocking, no board pokes): unaligned DOS
   0x3f80-0x3fff writes (debug/trace candidate), 4-5 bit15-set load anomalies.
-- 2026-12-10 18:47 (tick 11) — R8 deepening executed (skill-designated next RE step:
+- 2026-12-10 18:47 (entry 11) — R8 deepening executed (skill-designated next RE step:
   CMD_FETCH/CMD_STATUS refs + the 0x700 halt function) → docs/re-r8-parser-halt.md +
   scripts/mc_r8_fetch_halt.py. FINDINGS: (1) parse-event generator PROVEN = CMD_FETCH
   poll x2 sites/blob (LI 0x1000 mask → LOAD 0xc450 → decode → DEC_STATUS echo);
@@ -1817,13 +1817,13 @@ Sources of truth (offline, on fatbird):
   ⇒ host "wake the mcu" probes are dead ends. (3) P10 (hevc_recover port: SW_RESET3
   pulse + parser-core off/on + 37-cmd re-send) is the mechanistically correct rung,
   NEVER cleanly measured (P4 storm poisoned its ladder) → H12 queued TOP after the
-  P4-fixed rebuild (.178). Vendor watchdog parity confirmed (10ms timer, empty_flag=
-  PARSER_INT_STATUS bit6, LEVEL>0x200, 30+10 tick escalation = our pswd/ladder class).
+  P4-fixed rebuild (board-D-wifi). Vendor watchdog parity confirmed (10ms timer, empty_flag=
+  PARSER_INT_STATUS bit6, LEVEL>0x200, 30+10 entry escalation = our pswd/ladder class).
   (4) OPEN: imm≥0x1000 out-of-window class ~150 sites (pre-WAIT LOAD 0x1810 x12 →
   ST 0x3f01; clusters match VDEC_1/VDEC_HEVC global bytes OR DMEM extension; bank
   model weakened by in-window 0x810 x7) — discriminator next deepening candidate,
   do NOT poke from boards.
-- 2026-12-10 17:55 (tick 10) — R7 DEEPENING executed (resolving the R6-vs-Dec-10
+- 2026-12-10 17:55 (entry 10) — R7 DEEPENING executed (resolving the R6-vs-Dec-10
   SCRATCH_F contradiction) → docs/re-r7-scratchf.md + scripts/mc_r7_scratchf.py.
   FINDINGS: (1) mcu NEVER writes SCRATCH_F — 0 write sites in blob_12 AND mainline
   golden (reads x4/x5) → the "vendor mc pulses RPM strobe" model REFUTED; vendor
@@ -1834,11 +1834,11 @@ Sources of truth (offline, on fatbird):
   event-1 "strobe" (log: f=2cea0100 left=50000), ACKS BY WRITING 0, destroying
   the LMEM dump destination the mcu reads x4 at done/ff; every later event burns
   the full 50000-iter dead spin (f=0 left=0, ~150 ms intervals). H11 rewritten =
-  DELETE strobe block + :2028 FIFO drain (.178, ko-only, timing-retune caveat).
+  DELETE strobe block + :2028 FIFO drain (board-D-wifi, ko-only, timing-retune caveat).
   (4) LMEM_DMA triple read-only for both sides (0 mcu writes, vendor host never
   programs) → H5 reframed as auto-arm confirmation read, not a host delta.
-- 2026-12-10 17:40 (tick 9) — R6 DEEPENING executed (checklist R0–R4 closed; targeted
-  the tick-8 candidates: op08/op15 semantics at 0x531 + LMEM triple consumer) →
+- 2026-12-10 17:40 (entry 9) — R6 DEEPENING executed (checklist R0–R4 closed; targeted
+  the entry-8 candidates: op08/op15 semantics at 0x531 + LMEM triple consumer) →
   docs/re-r6-waitflag-sites.md + scripts/mc_r6_scratch_sites.py. FINDING: R4
   mislabeled the register — vendor header is WORD-indexed, byte 0xc334 = SCRATCH_D =
   SCALELUT (vh265.c:683), so the 0x531/0x568 reads are the SCALELUT buffer address
@@ -1848,8 +1848,8 @@ Sources of truth (offline, on fatbird):
   0x7e8/0xf64 — LOAD→snapshot-to-local-cell in decode-service (0xf2d sits right before
   the F3 SAO-poll window). H10 premise survives, sites rewritten, stays vendor-gated.
   BONUS: LMEM_DUMP_ADR = SCRATCH_F (vh265.c:686), mcu reads it x4 in the done/ff
-  handler region (0x681–0x6a1), our port NEVER writes it → H11 queued (.178 one-liner).
-- 2026-12-10 16:58 (tick 8) — R4 executed → docs/re-r4-feedpath.md + scripts/mc_r4_waitflag.py.
+  handler region (0x681–0x6a1), our port NEVER writes it → H11 queued (board-D-wifi one-liner).
+- 2026-12-10 16:58 (entry 8) — R4 executed → docs/re-r4-feedpath.md + scripts/mc_r4_waitflag.py.
   Feed handshake diffed vendor-vs-ours site-by-site: INT_CONTROL identical (0x69400091,
   vh265_init bit15 block = dead FORCE_CLK knob), esparser write_data carries ZERO
   handshake on both sides (P6/R3 §6 pre-answer confirmed). NEW FINDING: WAIT_FLAG
@@ -1859,12 +1859,12 @@ Sources of truth (offline, on fatbird):
   4-kick → mcu samples wf=1 where vendor mc samples wf=3; fw reads SCRATCH_E at
   exactly 0x531/0x568, both feeding the LMEM_DMA triple (0xd40/44/48) — a real
   host→mcu signal at the frame-write gate, invisible to park-snapshot checks.
-  H10 (sticky bit1 in vendor mode) queued for .178, pair-tested after H7. All
+  H10 (sticky bit1 in vendor mode) queued for board-D-wifi, pair-tested after H7. All
   checklist items R0–R4 now CLOSED; R5 ongoing (queue fed). Next offline candidates:
   deepening (op08/op15 bit-op semantics at 0x531; LMEM_DMA triple consumer trace)
   or chewitt amvdec ISR comparison vs R3 findings.
-- 2026-12-10 16:32 (tick 7) — R0b-2 RESOLVED with NO DTB work: tick-6 spec was wrong again —
-  rouge 7.2 meson-gxl.dtsi:971 already carries chewitt's byte-identical &vdec override
+- 2026-12-10 16:32 (entry 7) — R0b-2 RESOLVED with NO DTB work: entry-6 spec was wrong again —
+  board 7.2 meson-gxl.dtsi:971 already carries chewitt's byte-identical &vdec override
   (clocks dos_parser/dos/vdec_1/vdec_hevc + RESET_PARSER/esparser; mainline meson-vdec needs
   the same reset). Verified against the SHIPPED deb DTB (7.2.15 P180f): clocks=<54,17,153,156>
   per gxbb-clkc.h, resets=<&reset 40>, compatible "amlogic,gxl-vdec","amlogic,gx-vdec" —
@@ -1872,8 +1872,8 @@ Sources of truth (offline, on fatbird):
   matches live DT → auto-load race with meson-vdec if installed → /tmp-staging recipe +
   rmmod/insmod switch written into R0b-2; VP9 mis-advertisement caveat (gxl table on GXLX2)
   noted; 666MHz clk policy flag unchanged. H1 UNBLOCKED — R0b-3 board test ready for
-  hevc-work-loop NOW (ko artifact md5 a31f64a9…). R4 still open.
-- 2026-12-10 16:20 (tick 6) — R0b-1 DONE: meson-amvdec.ko builds clean on rouge 7.2 worktree
+  hevc work log NOW (ko artifact md5 a31f64a9…). R4 still open.
+- 2026-12-10 16:20 (entry 6) — R0b-1 DONE: meson-amvdec.ko builds clean on board 7.2 worktree
   (artifacts/, md5 a31f64a9…, BTF-stripped, vermagic match). Snapshot completed to 39 files;
   COMPAT(7.2): VC1 dropped wholesale (7.3-only uAPI, 212 errs), H264 dropped (no
   CONFIG_V4L2_H264 on board; WARN stubs for esparser's unreachable call sites), amvdec_compat.h
@@ -1882,29 +1882,29 @@ Sources of truth (offline, on fatbird):
   alone would EPROBE_DEFER forever; DTB route needed + clk_set_rate(666MHz) policy flag raised
   for board loop. H1 prereq now: DTB glue only. R4 still open.
 - 2026-12-10 13:35 — file created; loop stood up (user approved doctrine v2: boards
-  verify, fatbird thinks).
-- 2026-12-10 14:05 (tick 2) — R0 executed: chewitt amvdec sources + meson-firmware fetched
+  verify, workstation thinks).
+- 2026-12-10 14:05 (entry 2) — R0 executed: chewitt amvdec sources + meson-firmware fetched
   (snapshot external/chewitt-amvdec/); fw comparison done (gxl_hevc.bin==mainline golden;
   NEW v0.4 vendor blob extracted from video_ucode.bin → fw/); GXLX claim confirmed;
   handshake analysis + verdict MERGE-as-2nd-driver in docs/re-chewitt-eval.md; R0b + H1/H2
   queued. Not upstream (torvalds master has no amvdec dir).
-- 2026-12-10 13:50 (tick 3) — R1 executed → docs/re-mcu-blobs.md. ISA PROVEN AMRISC
+- 2026-12-10 13:50 (entry 3) — R1 executed → docs/re-mcu-blobs.md. ISA PROVEN AMRISC
   (capstone: MIPS/ARM/AArch64/RV32 garbage 99.7-100%; AMRISC top4==0 invariant holds
   4096/4096; scripts/isa_check.py). All 20 mc_blobs identified (header=name@code−0x300;
   carve offsets verified delta=0 in emmc_full_backup.img): only blob_12=gxl_hevc +
   blob_11=g12a_hevc are HEVC; vendor container 48KiB=seg0 GXL+sc2_mmu+tl1_mmu (carved
   to fw/). v0.4: new build (4025/4096 words differ vs golden), same skeleton incl. both
   CMD_FETCH poll sites, but code overflows 16KiB by 0x35c B → H2 gate resolved, H3
-  (IMEM_DMA_COUNT=0x1100 load) queued as priority board test for .178. R2 unblocked.
-- 2026-12-10 14:55 (tick 4) — R2 executed → docs/re-mcu-regwrites.md + scripts/mc_regwrites.py.
+  (IMEM_DMA_COUNT=0x1100 load) queued as priority board test for board-D-wifi. R2 unblocked.
+- 2026-12-10 14:55 (entry 4) — R2 executed → docs/re-mcu-regwrites.md + scripts/mc_regwrites.py.
   Address model re-validated (imm16=byte operand, LI=A; ISA.md DRAM reading was artifact);
   fetched vendor GXL hevc_regs.h @1bd6972c (721 defs — names the whole 0xc800-0xce00 window).
   212 stores/300 loads/64 waits segmented; per-state write graph built; echo=4 pinned at 0xb40.
   F1 mcu never writes MBOX/INTR_REQ (wait=handshake), F2 mcu owns STREAM_START_ADDR
   repositioning, F3 decode/SAO-done are polled segments, F4 GXL HAS LMEM_DMA (skill
   corrected), F5 0xc500-7fc/0xca00 = mcu-private (stop poking), F7 CPU_TRACE hooks live.
-  H4/H5/H6 queued for .178 (MPRED_INT_EN gap, LMEM_DMA busy, version-kick alias). R3 unblocked.
-- 2026-12-10 15:23 (tick 5) — R3 executed → docs/re-r3-vdone-gates.md + scripts/mc_r3_gates.py.
+  H4/H5/H6 queued for board-D-wifi (MPRED_INT_EN gap, LMEM_DMA busy, version-kick alias). R3 unblocked.
+- 2026-12-10 15:23 (entry 5) — R3 executed → docs/re-r3-vdone-gates.md + scripts/mc_r3_gates.py.
   Wall answer: vdone is HOST-side (poll arbiter level-scan), not an mcu state; log-mining gives
   the discriminator — storm = `intr=504 st=05` ×292 (stale parse-ack, 5-kick unconsumed),
   healthy = `intr=500 st=05` ×159 1:1 with DPB/outputs. FW proof: seg 0xc92 stages DEC_STATUS
@@ -1912,5 +1912,5 @@ Sources of truth (offline, on fatbird):
   (vh265.c:7441-7510), our ISR coerces to parse path. H4 premise REFUTED (vendor never
   programs MPRED_INT_EN — CTRL1 bit24 is the dead clk-knob). H7 (nibble-4 arbiter fix,
   TOP PRIORITY, ko-only)/H8 (0xa/0xe routing trace)/H9 (raw-status poll readback) queued
-  for .178. R4 pre-answered (§6): feed-path delta = completion-consumption context, not
+  for board-D-wifi. R4 pre-answered (§6): feed-path delta = completion-consumption context, not
   WAIT_FLAG/INT_CONTROL.

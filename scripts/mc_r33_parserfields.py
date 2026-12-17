@@ -10,11 +10,11 @@
 #   op30/31 branch disp bits 18:6 signed, target pc+disp; op33-zero=WAIT.
 import struct, re, subprocess, collections, sys
 
-TXHD = "/home/qvy/Code/meson-vdec-hevc/external/vendor-regs/secure_apb-hevc-txhd.h"
+TXHD = "~/Code/meson-vdec-hevc/external/vendor-regs/secure_apb-hevc-txhd.h"
 IMAGES = {
-    "golden":  "/home/qvy/Code/amrisc-re/gxl_hevc.bin",
-    "blob_12": "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
-    "v0.4":    "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
+    "golden":  "~/Code/amrisc-re/gxl_hevc.bin",
+    "blob_12": "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
+    "v0.4":    "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
 }
 CMD = [0x0401,0x8401,0x0800,0x0402,0x9002,0x1423,0x8CC3,0x1423,0x8804,0x9825,
        0x0800,0x04FE,0x8406,0x8411,0x1800,0x8408,0x8409,0x8C2A,0x9C2B,0x1C00,

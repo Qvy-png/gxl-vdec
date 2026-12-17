@@ -8,7 +8,7 @@
 #  (c) bank aliasing        -> falsified if 0x1810 names SAO_INT_STATUS while in-window 0x810 names MPRED_INT_STATUS
 import re, struct, sys, collections
 
-REGDIR = "/home/qvy/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
+REGDIR = "~/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
 HEADERS = ["hevc_regs.h", "dos_regs.h", "parser_regs.h", "vdec_regs.h", "vdec2_regs.h", "hcodec_regs.h"]
 
 def load_wordmap():
@@ -113,9 +113,9 @@ def dump_region(tag, words, lo, hi, wmap):
 if __name__ == "__main__":
     wmap = load_wordmap()
     blobs = [
-        ("mainline golden gxl_hevc.bin", "/home/qvy/Code/amrisc-re/gxl_hevc.bin"),
-        ("vendor blob_12 (gxl_hevc)", "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"),
-        ("vendor v0.4 2025-08", "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin"),
+        ("mainline golden gxl_hevc.bin", "~/Code/amrisc-re/gxl_hevc.bin"),
+        ("vendor blob_12 (gxl_hevc)", "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"),
+        ("vendor v0.4 2025-08", "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin"),
     ]
     for tag, path in blobs:
         census(tag, load(path), wmap)

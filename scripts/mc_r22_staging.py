@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R22 (RE tick 26 deepening) — op24/25 staging encoding + DMEM cell map (R18 §7 residue).
+# R22 (RE entry 26 deepening) — op24/25 staging encoding + DMEM cell map (R18 §7 residue).
 # R9 §2 found the "data family" ops 0x24/0x25 (and 0x28 stash sites) write LOCAL cells
 # (0x702/0xf02 WAIT_FLAG cache, 0xf849 VLD hot cell, 0xbf01/0x3e00/0x3e01 progress
 # staging) but never decoded the encoding. This step:
@@ -10,7 +10,7 @@
 #   E. Hot-cell anatomy (0xf849 VLD cluster, 0x702/0xf02, 0x3e00/0x3e01, 0xbf01)
 #   F. v0.4 delta census vs blob_12 (byte-parallel + new cells)
 #   G. runtime mpc corpus hits in producer/consumer windows
-# Fatbird-only; no board access. Harness reused from mc_r21_v04delta.py.
+# workstation-only; no board access. Harness reused from mc_r21_v04delta.py.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -195,8 +195,8 @@ def corpus():
     pat = re.compile(r"mpc=([0-9a-f]{4,5})")
     dirs = [os.path.expanduser(p) for p in
             ("~/hevc-runs", "~/hevc-unattended", os.path.join(ROOT, "testdata"),
-             "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-             "~/work-journals")]
+             "~/scratch/hevc-re", "~/scratch/hevc-t69",
+             "~/journals")]
     for d in dirs:
         if not os.path.isdir(d): continue
         for f in glob.glob(os.path.join(d, "**"), recursive=True):

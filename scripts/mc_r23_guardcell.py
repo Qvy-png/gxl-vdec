@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R23 (RE tick 27 deepening) — dump-guard cell identity ADJUDICATION under the final
+# R23 (RE entry 27 deepening) — dump-guard cell identity ADJUDICATION under the final
 # address model (R18/R19/R20 residue: "LMEM[0x87] b4" vs "0xc438 bit 4" — the two
 # readings differ by exactly x8 because R18/R20 extracted A=bits21:9 while R19/R22
 # extract imm16=bits21:6; the guard instruction has A13=0x87 AND B=4, i.e. bits 8:6=2).
@@ -13,7 +13,7 @@
 #   D. Write census to SHIFT_COMMAND bytes 0xc438-3b (fw) -> bit 20 hardware-driven?
 #   E. Guard block disasm blob_12 0xf26-0xf2b + branch target -> dump window 0x5e2
 #   F. SHIFT_COMMAND field map from TXHD secure_apb carve (same IP word index)
-# Fatbird-only; no board access.
+# workstation-only; no board access.
 import struct, os, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')

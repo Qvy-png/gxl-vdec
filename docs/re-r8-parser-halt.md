@@ -1,4 +1,4 @@
-# R8 — parser fetch-halt: mcu is the victim, parser core is the culprit (tick 11, 2026-12-10)
+# R8 — parser fetch-halt: mcu is the victim, parser core is the culprit (entry 11, 2026-12-10)
 
 Deepening step (checklist R0–R4 closed). Target: the skill's designated next RE step —
 "disasm instrs referencing imm 0x450 (CMD_FETCH) + 0x454 (CMD_STATUS) and the function
@@ -56,16 +56,16 @@ The wall is entirely parser-core-side. The only rung in our port that resets the
 parser core is P10** (codec_hevc_p10_recover, :2166) — a faithful hevc_recover()
 port incl. SW_RESET3 10-bit pulse + PARSER_CORE_CONTROL/CABAC off-on + full
 37-command program re-send + stream-pointer reseed + MBOX re-arm + ACTION_DONE
-kick. Its A/B ladder was INVALIDATED by the P4 storm (ROADMAP tick-61/70) —
+kick. Its A/B ladder was INVALIDATED by the P4 storm (ROADMAP entry-61/70) —
 P10 has never had a clean measurement. Queued as H12.
 
 Vendor recovery-ladder details (for detection-condition parity):
 `vh265_check_timer_func` runs every 10 ms (PUT_INTERVAL=HZ/100); trigger =
 PARSER_INT_STATUS bit6 (stream empty)==0 && RECEIVER_INACTIVE && display_q empty
-&& STREAM_LEVEL > 0x200 — exactly our wall signature. Stage 1 after 30 ticks
+&& STREAM_LEVEL > 0x200 — exactly our wall signature. Stage 1 after 30 entries
 (~300 ms): error_flag=1 → MBOX1 doorbell → ISR: NAL_SEARCH_CTL manual skip-1 +
 config_decode_mode + DEC_STATUS=ACTION_DONE + MAIN_REQ → error_flag=2. Stage 2
-after 10 more ticks: error_flag=3 → hevc_recover() (vh265.c:7072, called at
+after 10 more entries: error_flag=3 → hevc_recover() (vh265.c:7072, called at
 7400/7664). Our pswd-timeout + ladder detection is functionally equivalent;
 P10 maps to stage 2.
 
@@ -81,7 +81,7 @@ addresses ≥ 0x1000 that the R2 model (validated only for 0x300–0xfff →
 the clusters align suspiciously well); (b) DMEM byte/word extension (R6 already
 treated store imms 0x702/0xf02 as DMEM cells); (c) bank bits aliasing the HEVC
 window — WEAKENED because 0x810 (MPRED_INT_STATUS) is already read in-window x7
-sites, so 0x1810 is not simply that register. Discriminator for a future tick:
+sites, so 0x1810 is not simply that register. Discriminator for a future entry:
 cyrozap disasm.py addressing-mode notes + vendor amrisc_regs.h; do NOT poke
 these addresses from the board side. Not blocking H12.
 

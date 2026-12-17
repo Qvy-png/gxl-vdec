@@ -26,9 +26,9 @@
 import struct, re, os, glob, collections
 
 IMAGES = {
-    "golden":  "/home/qvy/Code/amrisc-re/gxl_hevc.bin",
-    "blob_12": "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
-    "v0.4":    "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
+    "golden":  "~/Code/amrisc-re/gxl_hevc.bin",
+    "blob_12": "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
+    "v0.4":    "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
 }
 EXTENT = {"golden": 4096, "blob_12": 4096, "v0.4": 0x10d7}
 WAIT = 0x0cc00000
@@ -93,8 +93,8 @@ def reg_writers(k, reg, before_pc, window=40):
 
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", "~/Code/meson-vdec-hevc/testdata",
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 def mine_mpc():
     mpc = collections.Counter()
     for d in LOGDIRS:

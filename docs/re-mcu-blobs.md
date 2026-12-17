@@ -1,6 +1,6 @@
 # R1 — MCU blob inventory, ISA verification, section layout
 
-Executed 2026-12-10 (hevc-re-loop tick 3, fatbird-only). Method: raw carve-offset
+Executed 2026-12-10 (hevc-re work log entry 3, workstation-only). Method: raw carve-offset
 verification against `~/Code/tvbox-extract/emmc_full_backup.img`, register-fingerprint
 clustering, capstone multi-ISA discrimination (`scripts/isa_check.py`), landmark scan.
 
@@ -104,4 +104,4 @@ GXL compatibility. See H3 in RE-ROADMAP HYPOTHESIS QUEUE.
 
 - `scripts/isa_check.py` — capstone multi-ISA discriminator + AMRISC coherence check
 - `fw/vendor_gxl_hevc_seg1_sc2_mmu.bin`, `fw/vendor_gxl_hevc_seg2_tl1_mmu.bin` — carved container segs
-- scratch: `~/.hermes/cache/scratch/hevc-re-r1/` (full 48 KiB container, segmap inputs)
+- scratch: `~/scratch/hevc-re-r1/` (full 48 KiB container, segmap inputs)

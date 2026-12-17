@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R21 (RE tick 25 deepening) — v0.4 DELTA SURFACE exact analysis (H3 pre-roll).
+# R21 (RE entry 25 deepening) — v0.4 DELTA SURFACE exact analysis (H3 pre-roll).
 # R19/R20 re-pointed the v0.4 first-suspects to (a) MAC/ACC usage (8 new reads,
 # 3 branch gates) and (b) the parser-init preamble block (cc=2 branch @0x73).
 # Neither region has been exactly disassembled. This step:
@@ -10,7 +10,7 @@
 #      + cc=2 @0x73 decode (flag-setter, target, fall-through)
 #   E. runtime mpc corpus hits near the delta sites (re-mined, fresh logs)
 #   F. reachability of delta sites under the R16 spin-exit model (v0.4)
-# Fatbird-only; no board access. Harness reused from mc_r20_residues.py.
+# workstation-only; no board access. Harness reused from mc_r20_residues.py.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -159,8 +159,8 @@ def corpus():
     print('== E. runtime mpc corpus (re-mined) ==')
     dirs = [os.path.expanduser(p) for p in
             ('~/hevc-runs', '~/hevc-unattended', '~/Code/meson-vdec-hevc/testdata',
-             '~/.hermes/cache/scratch/hevc-re', '~/.hermes/cache/scratch/hevc-t69',
-             '~/work-journals')]
+             '~/scratch/hevc-re', '~/scratch/hevc-t69',
+             '~/journals')]
     mpc = collections.Counter(); nfiles = 0
     for d in dirs:
         if not os.path.isdir(d): continue

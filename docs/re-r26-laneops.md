@@ -1,4 +1,4 @@
-# R26 — op10-0x16 lane-op family: full map, M/C debug-block naming, 0xc1cc/0xc3c8 sinks (tick 30, 2026-12-11)
+# R26 — op10-0x16 lane-op family: full map, M/C debug-block naming, 0xc1cc/0xc3c8 sinks (entry 30, 2026-12-11)
 
 Deepening step (checklist R0-R25 closed) closing the R25 §6 residue bundle: op15/16
 variant semantics, op12/13 class, 0xc1cc unnamed cell, v0.4 (B,r)=(10,14) outlier,

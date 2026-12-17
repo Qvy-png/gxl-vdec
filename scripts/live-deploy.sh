@@ -5,7 +5,7 @@
 # Flow: scp ko + reload script to /tmp -> md5 verify -> rmmod -> insmod -> verify.
 # A bad ko then costs only a hevc-wd watchdog reboot back to flash state.
 set -u
-BOARD=qvy@192.168.1.104
+BOARD=root@board-A
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 HOST=$(mktemp /tmp/hevc-reload.XXXXXX.sh)
 cat > "$HOST" <<'EOF'
@@ -17,9 +17,9 @@ rmmod meson_vdec || { echo "RELOAD: rmmod failed rc=$?"; exit 1; }
 insmod /tmp/meson-vdec-live.ko || { echo "RELOAD: insmod failed rc=$?"; dmesg | tail -10; exit 1; }
 echo "RELOAD: done $(lsmod | grep '^meson_vdec')"
 EOF
-# Pinned artifact (tick 14): the worktree ko can be silently rebuilt by other
+# Pinned artifact (entry 14): the worktree ko can be silently rebuilt by other
 # loops — deploy the pinned copy and hard-gate its md5 instead.
-PINNED=/home/qvy/hevc-unattended/ko/9b80a8bc-meson-vdec.ko
+PINNED=~/hevc-unattended/ko/9b80a8bc-meson-vdec.ko
 PINNED_MD5=9b80a8bc2c2eb0df7c38a8c4773fb983
 KO=${1:-$PINNED}
 [ -f "$KO" ] || { echo "LIVE-DEPLOY: ko not found: $KO"; exit 1; }

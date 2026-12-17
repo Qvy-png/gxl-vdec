@@ -1,4 +1,4 @@
-# R33 — TXHD HEVC_PARSER field map: pcst substate decoded, MANUAL_CMD = CABAC manual port, MEM shuttle cells named (tick 37, 2026-12-11)
+# R33 — TXHD HEVC_PARSER field map: pcst substate decoded, MANUAL_CMD = CABAC manual port, MEM shuttle cells named (entry 37, 2026-12-11)
 
 Deepening step (checklist R0–R32 closed). Target: the parser-core register block
 `0x3110-0x313f` in `external/vendor-regs/secure_apb-hevc-txhd.h` — recovered in R23

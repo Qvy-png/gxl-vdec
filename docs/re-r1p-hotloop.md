@@ -1,7 +1,7 @@
 # R1' — hot-loop / WAIT-site diff (golden vs blob_12 vs v0.4)
 
-RE tick 13 (2026-12-10), **bounded deepening step**. Checklist R0–R4/R8/R9 are closed and
-R0b-3/H12 are board-loop items, so this tick executed the deepening the roadmap already
+RE entry 13 (2026-12-10), **bounded deepening step**. Checklist R0–R4/R8/R9 are closed and
+R0b-3/H12 are board-loop items, so this entry executed the deepening the roadmap already
 designated under H3: *"Prereq: R1' hot-loop diff … to predict which wait sites moved —
 cheap, do first."* Tooling: `scripts/mc_r1p_hotloop.py` (branch-model-independent).
 
@@ -107,7 +107,7 @@ they scatter (mean −25.6, median +9.5, stdev 135.4). So v0.4's in-window wait 
 code. (Order alignment desyncs once v0.4's 4 extra in-window WAITs are inserted, so treat the
 scatter as indicative, not exact.)
 
-## 6. H3 predictions (the deliverable — interpret the .178 roll against these)
+## 6. H3 predictions (the deliverable — interpret the board-D-wifi roll against these)
 
 1. **IMEM_DMA_COUNT** must cover the v0.4 **image = 0x10d7 words** (< the 8192 cap). Size from
    the image extent, not the 9216-word file count.
@@ -133,5 +133,5 @@ scatter as indicative, not exact.)
   RE item now that the site census is done.
 - v0.4's 4 extra in-window WAITs and the 0xb0/0xb5 debug/trace SCRATCH_E region are not yet
   attributed to specific handlers — a CFG pass would name them.
-- No board state was touched (offline loop); all findings are predictions for hevc-work-loop's
-  H3 roll on .178.
+- No board state was touched (offline loop); all findings are predictions for hevc work log's
+  H3 roll on board-D-wifi.

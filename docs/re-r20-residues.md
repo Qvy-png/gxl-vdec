@@ -1,8 +1,8 @@
-# R20 — residue sweep: B-field semantics, op1e↔MAC, 0xc214 stash, golden MPSR writes (RE tick 24, 2026-12-11)
+# R20 — residue sweep: B-field semantics, op1e↔MAC, 0xc214 stash, golden MPSR writes (RE entry 24, 2026-12-11)
 
 Bounded DEEPENING step (checklist R0–R19 closed). Closes the four offline-open
 residues queued by R19 §7 / R18. Script: `scripts/mc_r20_residues.py`.
-Fatbird-only; no board state touched.
+workstation-only; no board state touched.
 
 ## 0. ISA gate (critical rule)
 

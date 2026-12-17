@@ -15,9 +15,9 @@
 import struct, re, os, collections
 
 IMAGES = {
-    "golden":  "/home/qvy/Code/amrisc-re/gxl_hevc.bin",
-    "blob_12": "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
-    "v0.4":    "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
+    "golden":  "~/Code/amrisc-re/gxl_hevc.bin",
+    "blob_12": "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
+    "v0.4":    "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
 }
 VEC_BASE = {"golden": 0x0b, "blob_12": 0x0b, "v0.4": 0x4b}
 # wall-park windows (R12/R16/R21): golden VLD-refill+WAIT, blob_12 same, v0.4 relocated

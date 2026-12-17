@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R30 (RE tick 34 deepening) — ISA micro-residue sweep #2
+# R30 (RE entry 34 deepening) — ISA micro-residue sweep #2
 # Closes carried residues: R28 §7 (op1c-vs-op1d polarity, op32 singleton,
 # op1f@MSP boot), R18 §7 (op29 operand class @ blob_12 arm 0x64),
 # R22 §6 (op24/25 bit15 mode semantics), R26 §6 (op12@0x71 r21 direction),
@@ -13,7 +13,7 @@
 #   F. op24/25 bit15 mode: band/cell split + readback-adjacency (strobe) test
 #   G. op12@0x71 (v0.4) r21 direction: context
 #   H. op1e/op10 B-lane encoding: B vs cell-lane correlation
-# Fatbird-only; no board access; no board state touched.
+# workstation-only; no board access; no board state touched.
 import struct, os, subprocess, collections, hashlib
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')

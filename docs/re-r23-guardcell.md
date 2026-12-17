@@ -1,4 +1,4 @@
-# R23 — dump-guard cell identity adjudication (tick 27, 2026-12-11)
+# R23 — dump-guard cell identity adjudication (entry 27, 2026-12-11)
 
 Deepening step closing the live identity collision left by R18/R19/R20: the dump
 guard was called "LMEM[0x87] b4" (R18), then "re-reads as 0xc438 HEVC_SHIFT_COMMAND"
@@ -6,7 +6,7 @@ guard was called "LMEM[0x87] b4" (R18), then "re-reads as 0xc438 HEVC_SHIFT_COMM
 instruction read under TWO field conventions, and they disagree on which bit the
 guard tests, which is exactly H16's board observable. Inputs: golden (3a18630b),
 blob_12 (7add9348), v0.4 fw; vendor + mainline headers; TXHD `secure_apb.h`
-recovered this tick; h265ko.dis. Artifact: `scripts/mc_r23_guardcell.py`.
+recovered this entry; h265ko.dis. Artifact: `scripts/mc_r23_guardcell.py`.
 ISA gate re-passed first (file(1)=data, top4==0 ×3 images).
 
 ## 1. The collision, precisely
@@ -102,7 +102,7 @@ parser-hardware data-output bit, not by any host command and not by WAIT_FLAG.
 ## 6. Consequences (queue)
 
 - **H16 REWRITTEN** (below in RE-ROADMAP): observable moves from "0xc438 bit 4"
-  to "0xc438 bit 20 (0x100000)"; read-only, in-session, .178 — same probe, right bit.
+  to "0xc438 bit 20 (0x100000)"; read-only, in-session, board-D-wifi — same probe, right bit.
 - H3: a v0.4 park at 0x10ac/0x10d6 (dump executed) now has a named trigger —
   read 0xc438 immediately on such a park; bit 20 set = element-read data armed
   the guard = parser flagged real payload in the upper result byte.

@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # PX — pixel-correctness validation of the known-best build (p4off-5663e867).
-# BOARD: .178 (aml-4) ONLY — .104 is OFF-LIMITS for dumps until the tick-130
+# BOARD: board-D-wifi (board-D) ONLY — board-A is OFF-LIMITS for dumps until the entry-130
 # hang is explained (production panel, no serial tap). Hard IP guard below.
 #
-# Recipe (ROADMAP PX item, tick-130 hardened):
+# Recipe (ROADMAP PX item, entry-130 hardened):
 #   - CAP VIA TRUNCATED INPUT: head -c 250000 of the stream (~12 frames).
-#     gst filesink/identity have NO num-buffers on this build (tick-130 lesson:
+#     gst filesink/identity have NO num-buffers on this build (entry-130 lesson:
 #     verify the cap mechanism EXISTS before the run).
-#   - HW decode -> NV12 dump on tmpfs, scp back to fatbird.
+#   - HW decode -> NV12 dump on tmpfs, scp back to workstation.
 #   - DEPTH CHECK before PSNR (skill §4): last nonzero luma row must reach 1080
 #     on every HW frame — a partial frame fakes a plausible low PSNR.
-#   - SW reference = fatbird ffmpeg 9.0.1 on the SAME truncated file.
+#   - SW reference = workstation ffmpeg 9.0.1 on the SAME truncated file.
 #   - insmod config = the validated ladder baseline (same as h10-ab line 71
 #     minus h10/h11 arms): vendor_mc=1 pswd=100 p4=0 p5=1 p8a=100.
 #
-# Usage: px-check.sh [user@host]   (default qvy@192.168.1.178)
+# Usage: px-check.sh [user@host]   (default root@board-D-wifi)
 # Machine-readable tail line:
 #   PX boot=<id> hw_frames=N sw_frames=M depth=OK|BAD psnr=XX.X verdict=...
 set -u
 
-BOARD=${1:-qvy@192.168.1.178}
+BOARD=${1:-root@board-D-wifi}
 case "$BOARD" in
-  *192.168.1.178*) ;;
-  *) echo "PX: refuses non-.178 board ($BOARD) — doctrine tick-130"; exit 1 ;;
+  *board-D-wifi*) ;;
+  *) echo "PX: refuses non-board-D-wifi board ($BOARD) — doctrine entry-130"; exit 1 ;;
 esac
 
 KEY="$HOME/Code/gxl-venc/deploy_key"
@@ -31,7 +31,7 @@ KO="$HOME/hevc-unattended/ko/p4off-5663e867-meson-vdec.ko"
 KO_MD5=5663e8675c54129e5f90781bfb871f67
 STREAM="$HOME/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265"
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
-FFBIN="$HOME/.hermes/tools/ffmpeg-9.0.1-linux-x64/bin"
+FFBIN="$HOME/.my-assistant/tools/ffmpeg-9.0.1-linux-x64/bin"
 OUT="$HOME/hevc-runs/px"
 TRUNC=250000
 FRAMESIZE=$((1920*1080*3/2))
@@ -48,17 +48,17 @@ mkdir -p "$OUT"
 # --- board identity + state gates --------------------------------------------
 HN=$(timeout 12 $SSH 'hostname' 2>/dev/null | tr -d '\r') || die "board unreachable"
 case "$HN" in
-  aml-4|aml-p295-test|aml-rouge-p295) ;;
-  *) die "hostname '$HN' is not aml-4 family — wrong board, refuse" ;;
+  board-D|board-D|board-D) ;;
+  *) die "hostname '$HN' is not board-D family — wrong board, refuse" ;;
 esac
 BID=$(timeout 12 $SSH 'cut -c1-8 /proc/sys/kernel/random/boot_id' | tr -d '\r')
-# watchdog holder gate (h10-ab .178 profile): PID1 RuntimeWatchdog OR hevc-wd
+# watchdog holder gate (h10-ab board-D-wifi profile): PID1 RuntimeWatchdog OR hevc-wd
 timeout 12 $SSH 'systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd' \
   || die "no watchdog holder on board — refuse risky ops"
 timeout 12 $SSH 'pgrep -x gst-launch-1.0 >/dev/null && exit 1 || exit 0' \
   || die "stray gst running on board — refuse"
-# board stream: stage from host to /tmp, md5-gated (tick-140: /root is 0700 on .178 —
-# qvy CANNOT read /root/hevc_1080p30.h265; the tick-132 'qvy-readable' claim was wrong,
+# board stream: stage from host to /tmp, md5-gated (entry-140: /root is 0700 on board-D-wifi —
+# qvy CANNOT read /root/hevc_1080p30.h265; the entry-132 'qvy-readable' claim was wrong,
 # audit caught it live: md5sum Permission denied as qvy, 320bacb1 via sudo).
 BMD=$(timeout 12 $SSH 'md5sum /tmp/px_stream.h265 2>/dev/null | awk "{print \$1}"' | tr -d '\r')
 if [ "$BMD" != "$STREAM_MD5" ]; then
@@ -111,7 +111,7 @@ HWSZ=$(timeout 12 $SSH 'stat -c %s /tmp/px_hw.nv12 2>/dev/null || echo 0' | tr -
 HW=$((HWSZ / FRAMESIZE))
 echo "PX: hw dump $HWSZ B = $HW frames"
 
-# --- fetch + SW reference + depth check + PSNR (fatbird side) ----------------
+# --- fetch + SW reference + depth check + PSNR (workstation side) ----------------
 timeout 60 scp -i "$KEY" -q "$BOARD:/tmp/px_hw.nv12" "$OUT/hw.nv12" 2>/dev/null
 timeout 12 $SSH 'rm -f /tmp/px_hw.nv12 /tmp/px_first.h265' 2>/dev/null   # free board tmpfs
 [ -s "$OUT/hw.nv12" ] || { echo "PX boot=$BID hw_frames=0 depth=- psnr=- verdict=DEAD-DUMP (retry on next healthy boot)"; exit 2; }
@@ -151,7 +151,7 @@ if [ "$N" -ge 1 ]; then
   head -c $((N*FRAMESIZE*3/2)) "$OUT/sw.nv12" > "$OUT/sw$N.nv12"
   # NO -v error here: the psnr summary line is logged at INFO level — with -v error
   # it never appears and PSNR parses empty => false QUALITY-BUG on a perfect decode
-  # (caught by tick-136 host-side dry-run).
+  # (caught by entry-136 host-side dry-run).
   PSNR=$("$FFBIN/ffmpeg" -f rawvideo -s 1920x1080 -pix_fmt nv12 -i "$OUT/hw$N.nv12" \
     -f rawvideo -s 1920x1080 -pix_fmt nv12 -i "$OUT/sw$N.nv12" \
     -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)

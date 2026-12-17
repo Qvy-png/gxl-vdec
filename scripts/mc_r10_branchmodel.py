@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# R10 (RE tick 14 deepening) — RESOLVE THE AMRISC BRANCH-DISPLACEMENT MODEL.
+# R10 (RE entry 14 deepening) — RESOLVE THE AMRISC BRANCH-DISPLACEMENT MODEL.
 #
 # R1' scope-limit designated this as the next deepening step: ISA.md claimed
 # "A[21:9] = 13-bit signed displacement, word units, relative" but its own known
 # pairs (0x3e7->0x273, 0x3fe->0x26) failed under both pc+disp and pc+1+disp,
-# which blocked ALL control-flow analysis (tick 13's back-edge output was noise).
+# which blocked ALL control-flow analysis (entry 13's back-edge output was noise).
 #
 # METHOD (no guessing): brute-force every contiguous bitfield x sign x base x
 # scale against ALL branch sites in the golden image (target must be in-range
@@ -20,15 +20,15 @@
 #   runtime anchors (0x3e7->0x273 dispatch entry, 0x3fe->0x26 WAIT, 0x771 self-poll).
 #   ISA.md was RIGHT about width (13-bit) and sign, WRONG about position: it said
 #   "A[21:9]" but the field is bits 18:6 — the branch format does not use the
-#   mem-op A[21:9] split (tick 13's "both conventions fail" was a field-position
+#   mem-op A[21:9] split (entry 13's "both conventions fail" was a field-position
 #   error, not a bad anchor).
 #   op31 = unconditional, op30 = conditional (condition selector semantics open).
 import re, struct, sys, glob, collections
 
 IMGS = {
-    'golden':  '/home/qvy/Code/amrisc-re/gxl_hevc.bin',
-    'blob_12': sorted(glob.glob('/home/qvy/Code/tvbox-extract/mc_blobs/blob_12*'))[0],
-    'v0.4':    '/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
+    'golden':  '~/Code/amrisc-re/gxl_hevc.bin',
+    'blob_12': sorted(glob.glob('~/Code/tvbox-extract/mc_blobs/blob_12*'))[0],
+    'v0.4':    '~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
 }
 # ISA.md "verified" anchor pairs (pc, target) — both op31
 ANCHORS = [(0x3e7, 0x273), (0x3fe, 0x26)]
@@ -123,9 +123,9 @@ def reachability(words, ext):
 
 def board_log_mpc():
     vals = []
-    files = (glob.glob('/home/qvy/Code/meson-vdec-hevc/testdata/*')
-             + glob.glob('/home/qvy/hevc-runs/**/*', recursive=True)
-             + glob.glob('/home/qvy/hevc-unattended/**/*', recursive=True))
+    files = (glob.glob('~/Code/meson-vdec-hevc/testdata/*')
+             + glob.glob('~/hevc-runs/**/*', recursive=True)
+             + glob.glob('~/hevc-unattended/**/*', recursive=True))
     for f in files:
         try: txt = open(f, errors='ignore').read()
         except OSError: continue

@@ -1,4 +1,4 @@
-# R7 — SCRATCH_F full usage profile: strobe model refuted, ack bug found (tick 10, 2026-12-10)
+# R7 — SCRATCH_F full usage profile: strobe model refuted, ack bug found (entry 10, 2026-12-10)
 
 Deepening step (checklist R0–R4 closed). Trigger: resolve the contradiction between
 R6's "LMEM_DUMP_ADR = SCRATCH_F, mcu READS it x4, our port never writes it" (H11)
@@ -60,7 +60,7 @@ triggered).
   DELETE the vendor-mode strobe wait+ack block (:3814) and the RPM_CMD_REG FIFO
   drain (:2028 vendor branch) — they wait on a signal the mcu provably never
   sends, and the ack corrupts the LMEM dump destination the mcu reads at done.
-  Expected observables on .178: (a) `hevc-strb`/`hevc-rpmF` lines gone;
+  Expected observables on board-D-wifi: (a) `hevc-strb`/`hevc-rpmF` lines gone;
   (b) park-time SCRATCH_F readback == wkaddr+LMEM_OFFSET (nonzero) instead of 0;
   (c) per-event dead spin removed — event cadence may tighten; wall class may
   change (outputs > 43 or different park signature).

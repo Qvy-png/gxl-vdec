@@ -1,5 +1,5 @@
 #!/bin/bash
-# H8 trace-only ladder (tick 67, from RE-loop R3-G-C hypothesis).
+# H8 trace-only ladder (entry 67, from RE-loop R3-G-C hypothesis).
 # Context: the mcu stages DEC_STATUS echoes 0xa/0xe (NAL_DECODE_DONE,
 # fw seg 0xc92 proof) which our ISR/parked/vdone-poll paths coerce into
 # the parse route. H8 = pure observation: param hevc_h8_hist=N dumps a
@@ -13,25 +13,25 @@
 # Usage: h8-trace.sh [rolls] [board]  (default 2, board 178)
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=${HEVC_H8_KO:-$DIR/ko/h8-f1c33d24-meson-vdec.ko}
 KEYOPT=""
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
-  *) echo "h8-trace: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
+  *) echo "h8-trace: only boards 104/178 sanctioned (board-B VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
@@ -55,7 +55,7 @@ rmmod meson_vdec 2>/dev/null
 # shellcheck disable=SC2086
 insmod /tmp/meson-vdec-live.ko hevc_vendor_mc=1 hevc_pswd_ms=100 $PARAMS || { echo "LOAD: insmod failed rc=$?"; dmesg | tail -5; exit 1; }
 echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
-# tick-69 FIX: outputs counter greps dev_dbg "Buffer done, ts" (vdec_helpers.c:324) —
+# entry-69 FIX: outputs counter greps dev_dbg "Buffer done, ts" (vdec_helpers.c:324) —
 # invisible unless dyndbg armed THIS boot (old controller did it via prep.sh; ladders bypass it).
 mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
 echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null

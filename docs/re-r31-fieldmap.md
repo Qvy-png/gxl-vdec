@@ -1,6 +1,6 @@
 # R31 — TXHD→GXL field-transfer audit + op20 bit-order pinning
 
-Tick 35 (2026-12-11), hevc-re-loop. Deepening step (checklist R0–R30 closed).
+Entry 35 (2026-12-11), hevc-re work log. Deepening step (checklist R0–R30 closed).
 Closes the carried residues: R19/R23 "TXHD→GXL field transfer" and R23
 "op20 bit-order assumption". Scripts: `scripts/mc_r31_fieldmap.py`,
 `scripts/mc_r31b_ctx.py`.
@@ -102,7 +102,7 @@ All 132/132/134 guard sites carry bit3 clear = positive test. The
    element-read result register is live per §2 and may name what the wall
    command waits on; also += PARSER_INT_STATUS 0xc484 full word — runtime
    arbiter for §3 residual (bit 0 vs bit 8 toggling with parser feed state).
-3. Historical re-map note: any prior tick reading a B≥8 test site as bit
+3. Historical re-map note: any prior entry reading a B≥8 test site as bit
    8*lane+B (M-A) is superseded — re-map to 8*lane+(B−8) inverted. Sites
    checked: PARSER tests (§3), INTR_MSK sweeps, AMR1/AMR2_INT sweeps
    (e.g. blob_12 0x107-0x10a = INT8 bits {0,10,20,30} inverted). No prior

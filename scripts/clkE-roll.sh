@@ -11,6 +11,6 @@ echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
 dmesg -C
 timeout -s KILL 120 gst-launch-1.0 -q filesrc location=/root/hevc_1080p30.h265 ! h265parse ! v4l2h265dec ! fakesink sync=false >/dev/null 2>&1
 RC=$?
-dmesg > /home/qvy/hevc-runs/clkE1.log
-L=/home/qvy/hevc-runs/clkE1.log
+dmesg > ~/hevc-runs/clkE1.log
+L=~/hevc-runs/clkE1.log
 echo "RESULT rid=clkE1 boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id) rc=$RC outputs=$(grep -c 'done, ts' $L) vdone=$(grep -ci 'vendor done' $L) dpb=$(grep -c 'DPB: +poc' $L) aborts=$(grep -c Aborting $L)"

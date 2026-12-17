@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R27 (RE tick 31 deepening) — C-core identity dossier (R26 §6 designated residue:
+# R27 (RE entry 31 deepening) — C-core identity dossier (R26 §6 designated residue:
 # "C-core identity open"). The AMRISC debug band hosts a FULL twin core context
 # (CSP/CPSR/CINT_VEC_BASE/CCPU_INTR_GRP/MSK/REQ/CPC_P/D/E/W/CINDEX0-7/CMIN/CMAX/
 # CBREAK0-3/CDB/CSFTINT = host bytes 0xcc80-0xccfc = mcu DM 0xc080-0xc0fc).
@@ -15,7 +15,7 @@
 #   E. M-block comparison census (same window, M registers) for symmetry check
 #   F. mpc corpus hits at/near C-block sites
 #   G. vh265.c P_HEVC_*_C* / WRITE_VREG usage for the C block
-# Fatbird-only; no board access; no board state touched.
+# workstation-only; no board access; no board state touched.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -154,8 +154,8 @@ print('\n== F. mpc corpus near C-block sites ==')
 mpc = collections.Counter()
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", "~/Code/meson-vdec-hevc/testdata",
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 for d in LOGDIRS:
     for f in glob.glob(os.path.join(d, "**"), recursive=True):
         if not os.path.isfile(f): continue

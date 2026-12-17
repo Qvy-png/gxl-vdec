@@ -1,7 +1,7 @@
 # R6 (deepening) — WAIT_FLAG sampling-site correction: 0x531/0x568 is SCALELUT, true sites are 0x7c6/0xf2d
 
-Executed 2026-12-10 (hevc-re-loop tick 9), offline on fatbird. Checklist R0–R4
-already closed → bounded deepening step per loop rules, targeting the tick-8
+Executed 2026-12-10 (hevc-re work log entry 9), offline on workstation. Checklist R0–R4
+already closed → bounded deepening step per loop rules, targeting the entry-8
 "op08/op15 micro-semantics + LMEM_DMA triple consumer" candidate.
 Sources: blob_12 + mainline golden fw, vendor `vh265.c` + GXL `hevc_regs.h`
 (khadas 1bd6972c scratch), our `codec_hevc.c` @ HEAD, `scripts/mc_r4_waitflag.py`.
@@ -46,7 +46,7 @@ Both firmwares read WAIT_FLAG ⇒ the sticky-vs-clear discipline matters for the
 mainline mc too; upstream's clear is paired with upstream mc, vendor mc was built
 under sticky discipline ⇒ H10 stays vendor-mode-gated.
 
-## 3. LMEM-gate closure (the tick-8 "triple consumer" question)
+## 3. LMEM-gate closure (the entry-8 "triple consumer" question)
 
 Region 0x500–0x5c0 full DOS inventory: reads 0x3fa–0x3ff (byte 0xc3fa–ff, undefined
 gap below PARSER_VERSION 0xc400), repeated writes to 0xc408, then per block:
@@ -74,7 +74,7 @@ Vendor programs LMEM_DUMP_ADR (SCRATCH_F=0xc33c) at init; our port never writes 
 (reset 0). The mcu reads SCRATCH_F at 4 sites clustered in the done/ff handler region
 (0x681–0x6a1, adjacent to the known done-stores at 0x69d). If those reads feed an LMEM
 dump/restore keyed on a zero address, frame-write bookkeeping could misbehave exactly
-at decode-done — the vdone-without-output wall class. Testable on .178 as a one-line
+at decode-done — the vdone-without-output wall class. Testable on board-D-wifi as a one-line
 host write in vendor-mode prot-init replica (`SCRATCH_F = workspace LMEM phys addr`).
 
 ## 6. Script

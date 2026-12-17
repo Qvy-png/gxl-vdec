@@ -1,5 +1,5 @@
 #!/bin/bash
-# B1 A/B ladder (tick 92 pre-code): event-driven parse-next mpc-gate.
+# B1 A/B ladder (entry 92 pre-code): event-driven parse-next mpc-gate.
 # docs/chunk-feed-port-design.md §6 Branch B1: only issue the host parse-next
 # 4-kick when the MCU has LEFT the named re-serve spin windows (CMD_FETCH
 # 0x1d5..0x1e5, STREAM_RD-ack 0x3e6..0x3f5, VLD-halt 0x6e8..0x701); defer up
@@ -18,31 +18,31 @@
 #     hygiene only, Branch B needs B2/GET_DATA or the collision premise dies.
 #   - band drop on b1=1 => gate itself harmful; Branch B1 dead.
 # Usage: b1-ab.sh [rolls_per_arm] [board]   (default 2 rolls/arm, board 178)
-#   board: 178 = qvy@192.168.1.178 crash-lottery (deploy_key, sudo 'q')
-#          104 = ONLY after .178 proves the arm survives (doctrine).
+#   board: 178 = root@board-D-wifi crash-lottery (deploy_key, sudo 'q')
+#          104 = ONLY after board-D-wifi proves the arm survives (doctrine).
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/b1-f9874fad-meson-vdec.ko
 KEYOPT=""
 SUDO="echo q | sudo -S -p ''"
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
-  *) echo "b1-ab: only boards 104/178 sanctioned (.136/.197 VDEC-fault)"; exit 1 ;;
+  *) echo "b1-ab: only boards 104/178 sanctioned (board-B/board-C VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
 LOG=$DIR/b1-ab${BOARD_ID}.log
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
 
 [ -f "$KO" ] || { echo "ABORT: ko not pinned: $KO"; exit 1; }
@@ -117,7 +117,7 @@ for i in $(seq 1 "$N_ARM"); do
       && $SCP "$BOARD_RUN" $BOARD:/tmp/hevc-run-b1.sh
     timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-run-b1.sh" 2>/dev/null
     RUN=$(timeout 200 $SSH $BOARD "$SUDO bash /tmp/hevc-run-b1.sh $B1 $KO_MD5 $STREAM_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
-    # persist FULL per-roll evidence to host (tick-78 rule: never trust a death without its log)
+    # persist FULL per-roll evidence to host (entry-78 rule: never trust a death without its log)
     mkdir -p "$DIR/b1-evidence"
     EVID=$DIR/b1-evidence/b1-roll${ROLL}-b${B1}-boot${BID:-none}-$(date +%H%M%S).log
     printf '%s\n' "$RUN" > "$EVID"
@@ -148,7 +148,7 @@ for i in $(seq 1 "$N_ARM"); do
       if [ "$RC" = "1" ] && [ "$OUT" -le 2 ]; then
         if [ "$AGED_STREAK" -lt 1 ]; then
           AGED_STREAK=1
-          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: tick-78 rule)"
+          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: entry-78 rule)"
           sleep 30
           ROLL=$((ROLL-1))
           continue
@@ -157,7 +157,7 @@ for i in $(seq 1 "$N_ARM"); do
       fi
       AGED_STREAK=0
     fi
-    sleep 15   # kill-poison settle between rolls (tick-71)
+    sleep 15   # kill-poison settle between rolls (entry-71)
   done
 done
 rm -f "$BOARD_RUN"

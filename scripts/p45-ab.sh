@@ -1,5 +1,5 @@
 #!/bin/bash
-# P4/P5/P8a regression bisect ladder (tick 61).
+# P4/P5/P8a regression bisect ladder (entry 61).
 # Context: live-ko lineage (5dd42fea era) gives deterministic outputs=0
 # vdone=195 dpb=0 on EVERY boot class; flash ko 9b80a8bc healthy (31/150).
 # Delta flash->live includes three UNGATED/default-ON mechanisms:
@@ -13,9 +13,9 @@
 #   p5only  p4=0 p5=1 p8a=0  -> P5 alone
 #   p8aonly p4=0 p5=0 p8a=100 -> P8a alone
 # Usage: p45-ab.sh [rolls_per_arm] [board]   (default 1 roll/arm, board 104)
-# Bad-lottery re-roll (tick 63): a roll is CONCLUSIVE only if outputs>0 (healthy)
+# Bad-lottery re-roll (entry 63): a roll is CONCLUSIVE only if outputs>0 (healthy)
 # or the storm signature outputs=0 vdone>=100 dpb=0 (guilty). Any other
-# outputs=0 roll (BUFEMPTY early-abort class, tick-62 ctrl) is boot-lottery
+# outputs=0 roll (BUFEMPTY early-abort class, entry-62 ctrl) is boot-lottery
 # noise -> the SAME arm re-rolls, up to HEVC_P45_ATTEMPTS (default 3) per pass.
 # Prereq: ko pinned at $DIR/ko/p45-bisect-meson-vdec.ko (+ .md5 sidecar).
 # Output per roll:
@@ -24,26 +24,26 @@
 # plus raw RESULT line; per-arm mean at the end.
 set -u
 BOARD_ID=${2:-104}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=${HEVC_P45_KO:-$DIR/ko/p45-bisect-meson-vdec.ko}
 KEYOPT=""
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
   178)
     # crash-lottery board per doctrine v2 (UART-recoverable, PID1 watchdog armed 1min)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
-  *) echo "p45-ab: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
+  *) echo "p45-ab: only boards 104/178 sanctioned (board-B VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
@@ -68,7 +68,7 @@ rmmod meson_vdec 2>/dev/null
 # shellcheck disable=SC2086
 insmod /tmp/meson-vdec-live.ko hevc_vendor_mc=1 hevc_pswd_ms=100 $PARAMS || { echo "LOAD: insmod failed rc=$?"; dmesg | tail -5; exit 1; }
 echo 0 > /sys/module/meson_vdec/parameters/hevc_feed_cap 2>/dev/null
-# tick-69 FIX: outputs counter greps dev_dbg "Buffer done, ts" (vdec_helpers.c:324) —
+# entry-69 FIX: outputs counter greps dev_dbg "Buffer done, ts" (vdec_helpers.c:324) —
 # invisible unless dyndbg armed THIS boot (old controller did it via prep.sh; ladders bypass it).
 mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
 echo "file vdec_helpers.c +p" > /sys/kernel/debug/dynamic_debug/control 2>/dev/null

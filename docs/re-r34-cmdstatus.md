@@ -1,4 +1,4 @@
-# R34 — MANUAL_CMD consumer audit + cmd_status/parser_function vocabulary (tick 38, 2026-12-11)
+# R34 — MANUAL_CMD consumer audit + cmd_status/parser_function vocabulary (entry 38, 2026-12-11)
 
 Deepening step (checklist R0–R33 closed). Target: R33 §8 residue #1 — the semantics of
 `parser_function[9:5]` (observed 0/1/31) and `cmd_status[4:0]` (observed 0/19/22) in
@@ -7,7 +7,7 @@ across testdata/ + ~/hevc-runs + ~/hevc-unattended (688 samples, 4 distinct pcst
 MANUAL_CMD 0xc4ac injection-site consumer disassembly ×3 images, and vendor-host
 usage search (vh265.c named+numeric, h265ko.dis/deccom.dis/vpu.dis, chewitt tree).
 Script: `scripts/mc_r34_cmdstatus.py`. ISA gate re-passed ×3 (top4 = bits 31:28 == 0 on
-RAW words — note: an in-tick harness bug first tested bits 27:24 and mislabeled every
+RAW words — note: an in-entry harness bug first tested bits 27:24 and mislabeled every
 op30 conditional branch as unconditional; corrected before analysis, see §1).
 
 ## 1. CORRECTION to R33 §2: the injection arms are CONDITIONAL, gated by CABAC_LEFT_INFO bit0
@@ -81,7 +81,7 @@ arg==fn; idx26 fn=0/arg=16 breaks it). Runtime arbiter folded into H15 (§5b).
 
 ## 5. Queue amendments (in place, no new hypothesis — R5 hygiene)
 
-**H15 (park-time MANUAL_CMD read, .178 in-session):**
+**H15 (park-time MANUAL_CMD read, board-D-wifi in-session):**
   (a) decode 0xc4ac per read map; expect parser_command[27:22]==0x29 at the wall;
   (b) ARBITER-1: cmd_status[20:16] == pcst[4:0] (both expected 0 at wall) ⇒ same status
       register on both ports; mismatch ⇒ independent encodings, pcst decode stays empirical;
@@ -93,7 +93,7 @@ arg==fn; idx26 fn=0/arg=16 breaks it). Runtime arbiter folded into H15 (§5b).
 
 ## 6. Residues (offline-open, low priority)
 - parser_function enumeration beyond {0,1,31}: needs richer pcst corpus — h13poll v8
-  (board loop tick 139) now decodes fields per-sample; future board logs may add values.
+  (board loop entry 139) now decodes fields per-sample; future board logs may add values.
 - arm1 taken/not-taken polarity (op30 cc flag sense) — entry-path dependent at arm2,
   not statically decidable (R18 polarity residue).
 - SLICE_INFO 0xc444 LD→ST self-poke at 0x412-0x415 (side-effect? read-to-clear?).

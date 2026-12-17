@@ -1,6 +1,6 @@
 # R28 — read-class opcode family (0x18–0x20) full census: LI/LUI found, IRQ-control ops, op18=ST/op19=LD flip
 
-RE tick 32 (2026-12-11), offline deepening (checklist R0–R27 closed; R26 §6 designated
+RE entry 32 (2026-12-11), offline deepening (checklist R0–R27 closed; R26 §6 designated
 residue "op1a/1c/1d/1e read variants"). Completes the AMRISC opcode usage map: writes
 0x24–0x2f (R22), lane ops 0x10–0x16 (R25/R26), branch/WAIT/MSP (R10/R12/R17) — this is
 the read block. Scripts: `scripts/mc_r28_readops.py` (census A–J), `scripts/mc_r28b_readops.py`
@@ -12,7 +12,7 @@ re-passed ×3 first (file(1)=data, top4==0; golden 3a18630b / blob_12 7add9348 /
 | op | verdict | primary evidence |
 |----|---------|------------------|
 | 0x18 | **ST word** — `[M1] ← r` (NOT a read) | direction: r live-in 131/194, dead-after 116, ST-consume only 8/194; boot `LI r0,0xfff9 → ST INTR_MSK(0xcc10)`; DEC_STATUS status echoes 0x24/0xf0; MANUAL_CMD injection (§4) |
-| 0x19 | **LD word** — `r ← [M1]` | ST-consume 177/282 within 3 words; SHIFTED_DATA 0xc430 ×120 = VLD pop loop (tick-46 map ✓); DEC_STATUS dispatch reads (R12 phase-2 @0x62); next-op = op20 test ×103 |
+| 0x19 | **LD word** — `r ← [M1]` | ST-consume 177/282 within 3 words; SHIFTED_DATA 0xc430 ×120 = VLD pop loop (entry-46 map ✓); DEC_STATUS dispatch reads (R12 phase-2 @0x62); next-op = op20 test ×103 |
 | 0x1a | **LI r, imm16** — immediate, NOT memory | boot `LI r1,0x400 → op34 MSP←r1` (MSP init anchor); `imm=0` zeroing ×~90 ("MSP cell" artifact); feeds ST sites ×105–112; INT_CONTROL low half; wall-cmd immediate 0xa41f (§4) |
 | 0x1b | **OR r, imm16<<16** — LUI upper-half (6/7/9 sites) | v0.4 `LI r8,0x91 + op1b 0x6940` = **0x69400091 = INT_CONTROL** (R4's exact value); pairs 0xc000/0x4000, 0xb800/0xa800 = mask build; `0xfeee + op1b 0xfeff` = 0xFEFFFEEE → SCALELUT |
 | 0x1c | **IRQ-control A** (imm = IRQ id, NOT address) | imm set {8,9×17,a,b,c,d,11,17,18} identical ×3; r fed by LI; precedes CPU_TRACE breadcrumb ST (0x69d→0x69e op26[0xc210]) |
@@ -117,4 +117,4 @@ come from these instructions, not only the mirror-band shadow stores (R25).
 ## 8. Queue hygiene
 No new board hypothesis (R5): H15 gained a sharper expected-value rule (§4), H5
 mechanism renamed (§3), H16 re-confirmed with new SEI fact (§5). No board state
-touched; fatbird-only analysis.
+touched; workstation-only analysis.

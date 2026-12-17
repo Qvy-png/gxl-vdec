@@ -61,9 +61,9 @@ NAMES.update({
 })
 
 IMAGES = {
-    "golden":   ("/home/qvy/Code/amrisc-re/gxl_hevc.bin", 0x13d, 0x2f1),
-    "blob_12":  ("/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin", 0x12f, 0x2e5),
-    "v0.4":     ("/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin", 0x16e, 0x335),
+    "golden":   ("~/Code/amrisc-re/gxl_hevc.bin", 0x13d, 0x2f1),
+    "blob_12":  ("~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin", 0x12f, 0x2e5),
+    "v0.4":     ("~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin", 0x16e, 0x335),
 }
 
 # the 37-word program (vendor vh265.c:619 == mainline codec_hevc_common.c:16, byte-identical)

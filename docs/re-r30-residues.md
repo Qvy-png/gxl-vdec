@@ -1,4 +1,4 @@
-# R30 — ISA micro-residue sweep #2 (RE tick 34, deepening)
+# R30 — ISA micro-residue sweep #2 (RE entry 34, deepening)
 
 Checklist R0–R29 closed → bounded deepening per loop rule. Targets the carried
 residues: R28 §7 (op1c-vs-op1d polarity, op32 singleton, op1f@MSP boot),
@@ -7,9 +7,9 @@ R26 §6 (op12@0x71 r21 direction), R29 §6 (op1e/op10 B-lane encoding).
 Scripts: `scripts/mc_r30_residues.py` + `scripts/mc_r30b_followups.py`.
 ISA gate re-passed ×3 before any decode: file(1)=data, top4!=0 words = 0,
 md5 golden 3a18630b… / blob_12 7add9348… / v0.4 e6d0e1ae… (match pins).
-Fatbird-only; no board state touched.
+workstation-only; no board state touched.
 
-## 0. METHOD FIX — WAIT predicate bug (caught same tick)
+## 0. METHOD FIX — WAIT predicate bug (caught same entry)
 
 First-pass bracket test used `(w & 0x03ffffff) == 0` for "op33 all-zero" — wrong:
 op33 = 0b110011 sets bits 23/22 inside that mask, so ZERO WAITs matched and the
@@ -146,6 +146,6 @@ B[3] mode semantics = RTL-only (no board consequence — same cells either way).
 ## Residues remaining (all RTL-only or board-side)
 
 MSP bit0 consumer, op32 exact semantics, op24/25 bit15 mode, B[3] mode — all named
-as RTL-visible-only this tick. Board-side carried: class-5 arming command (R24),
+as RTL-visible-only this entry. Board-side carried: class-5 arming command (R24),
 0x13c90/cbc populators (R22), TXHD→GXL field transfer audit (R23) — next offline
-candidates if the board loop stays blocked on the .178 power cycle.
+candidates if the board loop stays blocked on the board-D-wifi power cycle.

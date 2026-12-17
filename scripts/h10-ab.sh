@@ -1,5 +1,5 @@
 #!/bin/bash
-# H10 A/B ladder (tick 81): WAIT_FLAG bit1 STICKY on vendor-mode parse-next rungs.
+# H10 A/B ladder (entry 81): WAIT_FLAG bit1 SENTRYY on vendor-mode parse-next rungs.
 # R4/R6: vendor steady state wf=0x3 from first accepted slice to EOS; bit1 is
 # cleared ONLY on skip paths. Our port clears it at parse_next_kick + the ff-ladder
 # 4-kick rung, so the mcu samples wf=1 where vendor samples 3.
@@ -12,36 +12,36 @@
 #   park-time wf (last 'hevc-pswd: SILENT ... wf=') == 00000003 on h10=1 vs
 #   00000001 on h10=0 (arm-effect self-check; wf=1 on the sticky arm means the
 #   generic done tail or another rung still leaks bit1 -> report, extend gate),
-#   AND outputs > baseline band (~70 on .178) or a clean stall with
+#   AND outputs > baseline band (~70 on board-D-wifi) or a clean stall with
 #   vdone==real-decode-count; hollow intr=504 nibble-4 dones drop.
 # Usage: h10-ab.sh [rolls_per_arm] [board]   (default 2 rolls/arm, board 178)
-#   board: 178 = qvy@192.168.1.178 p295 crash-lottery (deploy_key, sudo 'q')
-#          104 = qvy@192.168.1.104 wall panel (sudo 'q', gate=hevc-wd) — ONLY
-#          after .178 proves the arm survives (doctrine: untested ko paths never
+#   board: 178 = root@board-D-wifi board-D crash-lottery (deploy_key, sudo 'q')
+#          104 = root@board-A wall panel (sudo 'q', gate=hevc-wd) — ONLY
+#          after board-D-wifi proves the arm survives (doctrine: untested ko paths never
 #          touch the soak lab first).
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/h10-145a77f2-meson-vdec.ko
 KEYOPT=""
 SUDO="echo q | sudo -S -p ''"
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
-  *) echo "h10-ab: only boards 104/178 sanctioned (.136/.197 VDEC-fault)"; exit 1 ;;
+  *) echo "h10-ab: only boards 104/178 sanctioned (board-B/board-C VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
 LOG=$DIR/h10-ab${BOARD_ID}.log
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
 
 [ -f "$KO" ] || { echo "ABORT: ko not pinned: $KO"; exit 1; }
@@ -113,7 +113,7 @@ for i in $(seq 1 "$N_ARM"); do
       && $SCP "$BOARD_RUN" $BOARD:/tmp/hevc-run-h10.sh
     timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-run-h10.sh" 2>/dev/null
     RUN=$(timeout 200 $SSH $BOARD "$SUDO bash /tmp/hevc-run-h10.sh $H10 $KO_MD5 $STREAM_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
-    # persist FULL per-roll evidence to host (tick-78 rule: never trust a death without its log)
+    # persist FULL per-roll evidence to host (entry-78 rule: never trust a death without its log)
     EVID=$DIR/h10-evidence/h10-roll${ROLL}-h${H10}-boot${BID:-none}-$(date +%H%M%S).log
     mkdir -p "$DIR/h10-evidence"
     printf '%s\n' "$RUN" > "$EVID"
@@ -141,7 +141,7 @@ for i in $(seq 1 "$N_ARM"); do
       if [ "$RC" = "1" ] && [ "$OUT" -le 2 ]; then
         if [ "$AGED_STREAK" -lt 1 ]; then
           AGED_STREAK=1
-          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: tick-78 rule — warm reboots keep losing .178; kill-poison clears in ~10 s)"
+          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: entry-78 rule — warm reboots keep losing board-D-wifi; kill-poison clears in ~10 s)"
           sleep 30
           ROLL=$((ROLL-1))
           continue
@@ -150,7 +150,7 @@ for i in $(seq 1 "$N_ARM"); do
       fi
       AGED_STREAK=0
     fi
-    sleep 15   # kill-poison settle between rolls (tick-71: KILLed run poisons next ~10 s)
+    sleep 15   # kill-poison settle between rolls (entry-71: KILLed run poisons next ~10 s)
   done
 done
 rm -f "$BOARD_RUN"

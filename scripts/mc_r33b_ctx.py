@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # R33b — context dumps: MANUAL_CMD injection sites + MEM shuttle sequence (blob_12/golden/v0.4)
 import sys
-sys.path.insert(0, "/home/qvy/Code/meson-vdec-hevc/scripts")
+sys.path.insert(0, "~/Code/meson-vdec-hevc/scripts")
 from mc_r15_parsercmd import load, dis, IMAGES
 
 SITES = {  # name: (manual-region center, mem-shuttle center)

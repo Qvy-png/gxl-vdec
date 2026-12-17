@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R25 (RE tick 29 deepening) — op11 A=9 family semantics (R18 §7 / R23 §7 / R24 §7
+# R25 (RE entry 29 deepening) — op11 A=9 family semantics (R18 §7 / R23 §7 / R24 §7
 # carried residue: "SUB? CMP? — decides whether dump arms on bit20==1 or on a 4-bit
 # field == 9"). Verdict: op11 is NOT an ALU op — A13=9 is the byte ADDRESS 0xc048
 # (mcu-view AMRISC core-block scratch-latch bank) under the final M1 model; op11 =
@@ -22,7 +22,7 @@
 #      (main dump guard = the ONLY site with r=8 + op11[0xc048] between; 131 others r=1/16)
 #   E. Cell census ops 0x10-0x16 x3 (M1 byte view) + bit15 invariant
 #   F. Vector-base block-index fit (0x0b vs 0x4b)
-# Fatbird-only; no board access; no board state touched.
+# workstation-only; no board access; no board state touched.
 import struct, os, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')

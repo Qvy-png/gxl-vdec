@@ -84,8 +84,8 @@ def report(name, words, halt_lo, halt_hi):
         mark = ">>" if halt_lo <= i <= halt_hi else ("  " if i not in targets else "T ")
         print(f"  {mark} 0x{i:03x}: {dis(words, i)}   [{words[i]:07x}]")
 
-blob12 = load("/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin")
-golden = load("/home/qvy/Code/amrisc-re/gxl_hevc.bin")
+blob12 = load("~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin")
+golden = load("~/Code/amrisc-re/gxl_hevc.bin")
 # blob_12 halt region ~0x6f0-0x701; golden (board fw, mpc=0x700) ~0x6fe-0x70f
 report("blob_12 vendor gxl_hevc", blob12, 0x6f0, 0x701)
 report("mainline golden gxl_hevc (board fw)", golden, 0x6fe, 0x70f)

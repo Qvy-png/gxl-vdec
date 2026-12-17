@@ -21,7 +21,7 @@ def fields(w): return (w >> 22) & 0x3f, (w >> 9) & 0x1fff, (w >> 5) & 0xf, w & 0
 import re, os
 byname = {}
 for f in [os.path.join(os.path.dirname(__file__), "..", "hevc_regs.h"),
-          os.path.expanduser("~/.hermes/cache/scratch/r2/h1")]:
+          os.path.expanduser("~/scratch/r2/h1")]:
     try: txt = open(f).read()
     except OSError: continue
     for n, v in re.findall(r"#define\s+(\w+)\s+(0x[0-9a-fA-F]+)\b", txt):

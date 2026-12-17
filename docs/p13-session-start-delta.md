@@ -1,8 +1,8 @@
-# P13 — Vendor session-start & search-arm delta (tick 84, host-side analysis)
+# P13 — Vendor session-start & search-arm delta (entry 84, host-side analysis)
 
 ## 0. Why: the P8a verdict is CONFOUNDED
 
-Tick-32 P8a measured AUTONOMOUS=0 / FALLBACK=38 and declared the reactive model
+Entry-32 P8a measured AUTONOMOUS=0 / FALLBACK=38 and declared the reactive model
 dead ("the vendor mc NEVER chains decode->search on this blob"). That verdict
 rests on an unexamined assumption: that our hybrid's session start leaves the mc
 in the same engine state the vendor's does. It does not. Three session-start
@@ -76,7 +76,7 @@ P8a only removed the 4-kick at ONE site without ever arming the engine.
   vendor-DONE arbiter, now meaningful because (a)+(b) put the mc in vendor
   engine state. AUTONOMOUS counter is the discriminator.
 
-Test order on .178 (after power cycle, behind H11/H10 in the queue):
+Test order on board-D-wifi (after power cycle, behind H11/H10 in the queue):
 p13=1 alone (does 0xff-arm + 0xc change the first-event/preroll behavior and
 the outputs band?), then p13=3, then p13=7 with the reactive wait. Baseline
 arm p13=0 same-ko. Harness = existing rolls-per-boot ladder model.
@@ -93,17 +93,17 @@ Verdict space:
 
 ## 4. Safety
 
-Pure ko, live-deploy /tmp only, .178 (UART-recoverable) — never .104. All
+Pure ko, live-deploy /tmp only, board-D-wifi (UART-recoverable) — never board-A. All
 writes are values the vendor driver writes routinely on shipping boxes
 (0xc/0x2/0xff are vendor-native), so register-hazard risk is the lowest class:
 no new offsets, no new values, only new TIMING of existing values. Watchdog
-gate per doctrine (PID1 RuntimeWatchdog on .178 satisfies it).
+gate per doctrine (PID1 RuntimeWatchdog on board-D-wifi satisfies it).
 
-## 5. .178 hostile-boot finding (same tick, read-only diagnostics)
+## 5. board-D-wifi hostile-boot finding (same entry, read-only diagnostics)
 
-Live .178 (boot a688df68, UART-recovered after the tick-77 hard hang) shows at
+Live board-D-wifi (boot a688df68, UART-recovered after the entry-77 hard hang) shows at
 session start: `rawA1/rawB1: 8000 x8` + `hevc-rpm: ev=1 w0=80008000` — the
-fake-RPM storm class proven dead on .136/.197 — while a later session on the
+fake-RPM storm class proven dead on board-B/board-C — while a later session on the
 same boot partially recovered (rawA2 first word 7ffc, 2 outputs). rmmod/insmod
 per-roll reloads (4 ladder rolls) never cleared it. Conclusion: the VDEC MCU
 stuck-state is inherited across WARM boots (the pre-hang session poisoned it);

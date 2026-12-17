@@ -3,8 +3,8 @@
 # reboot-per-roll (kill-teardown poisoning makes reload-per-roll mandatory;
 # /tmp is wiped by each reboot so the ko is re-staged every roll).
 # Usage: p9-ab.sh [rolls_per_arm] [board]   (default 3 rolls/arm, board 104)
-#   board: 104 = qvy@192.168.1.104 (sudo 'q', gate=hevc-wd)
-#          136 = root@192.168.1.136 (key auth, gate=hevc-wd OR PID1 watchdog0;
+#   board: 104 = root@board-A (sudo 'q', gate=hevc-wd)
+#          136 = root@board-B (key auth, gate=hevc-wd OR PID1 watchdog0;
 #                GE2D lease guard: refuses before 2026-12-10 08:30 unless FORCE=1)
 # Prereq: board sshd reachable, watchdog holder active, stage kit on flash.
 # Run under nohup/setsid.
@@ -14,24 +14,24 @@
 set -u
 BOARD_ID=${2:-104}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/5dd42fea-meson-vdec.ko
 KO_MD5=5dd42fea7c0e19d6380e13bc052cb94b
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
   136)
     if [ -z "${FORCE:-}" ] && [ "$(date +%s)" -lt "$(date -d '2026-12-10 08:30' +%s)" ]; then
-      echo "ABORT: .136 is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
+      echo "ABORT: board-B is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
     fi
-    BOARD=root@192.168.1.136
+    BOARD=root@board-B
     SUDO=""
-    # .136: systemd PID1 holds /dev/watchdog0 (RuntimeWatchdogSec=60); hevc-wd EBUSY-loops there
+    # board-B: systemd PID1 holds /dev/watchdog0 (RuntimeWatchdogSec=60); hevc-wd EBUSY-loops there
     WD_GATE="systemctl is-active --quiet hevc-wd || readlink /proc/1/fd/* 2>/dev/null | grep -q watchdog0"
     STAGE=""   # auto-detect below
     ;;
@@ -39,9 +39,9 @@ case "$BOARD_ID" in
 esac
 LOG=$DIR/p9-ab${BOARD_ID/104/}.log
 
-# .136: locate the stage kit (provisioned path may be /root or /home/qvy)
+# board-B: locate the stage kit (provisioned path may be /root or /home/qvy)
 if [ -z "$STAGE" ]; then
-  STAGE=$(timeout 15 $SSH $BOARD 'for d in /root/hevc-stage /home/qvy/hevc-stage; do [ -f "$d/run-one.sh" ] && { echo "$d"; break; }; done' 2>/dev/null | tr -d '\r')
+  STAGE=$(timeout 15 $SSH $BOARD 'for d in /root/hevc-stage ~/hevc-stage; do [ -f "$d/run-one.sh" ] && { echo "$d"; break; }; done' 2>/dev/null | tr -d '\r')
   [ -n "$STAGE" ] || { echo "ABORT: no run-one.sh stage kit found on $BOARD"; exit 1; }
 fi
 

@@ -1,6 +1,6 @@
 #!/bin/bash
-# P4-off validation ladder (tick 71).
-# Context: tick 70 bisect verdict — P4 parked-side STARVE is the sole guilty
+# P4-off validation ladder (entry 71).
+# Context: entry 70 bisect verdict — P4 parked-side STARVE is the sole guilty
 # machinery (p4only storm 1out/0dpb/starve=278; ctrl/p5only/p8aonly HEALTHY).
 # Fix: default hevc_p4_starve=0 (ko p4off-5663e867). This ladder validates the
 # fixed build: explicit p4=0 p5=1 p8a=100 (fix config), ORIGINAL stream,
@@ -9,25 +9,25 @@
 # Usage: p4off-validate.sh [rolls] [board]  (default 3, board 178)
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=${HEVC_P4OFF_KO:-$DIR/ko/p4off-5663e867-meson-vdec.ko}
 KEYOPT=""
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
-    STAGE=/home/qvy/hevc-stage
+    STAGE=~/hevc-stage
     ;;
-  *) echo "p4off-validate: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
+  *) echo "p4off-validate: only boards 104/178 sanctioned (board-B VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
@@ -112,7 +112,7 @@ for ROLL in $(seq 1 "$N"); do
     fi
     log "   $RES"
   fi
-  # tick 71 FIX: reboot after EVERY conclusive roll too — roll 2 on the same
+  # entry 71 FIX: reboot after EVERY conclusive roll too — roll 2 on the same
   # boot as a HEALTHY roll 1 died rc=1/1s SEARCHTIMEOUT (aged-session artifact,
   # not boot lottery). Fresh boot per roll is the discipline.
   timeout 30 $SSH $BOARD "$SUDO sh -c 'sync; reboot -f'" 2>/dev/null

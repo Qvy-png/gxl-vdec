@@ -1,5 +1,5 @@
 From dc28d9e46455561077f0fc74d446adc3bda469e5 Mon Sep 17 00:00:00 2001
-From: Hermes Agent <hermes@fatbird.local>
+From: qvy <qvy@localhost>
 Date: Wed, 9 Dec 2026 10:30:58 +0100
 Subject: [PATCH] media: meson/vdec: hevc: consume parked parse-ack levels with
  vendor mc

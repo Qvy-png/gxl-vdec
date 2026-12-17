@@ -1,4 +1,4 @@
-# R0 — chewitt meson-amvdec evaluation (2026-12-10, hevc-re-loop tick 2)
+# R0 — chewitt meson-amvdec evaluation (2026-12-10, hevc-re work log entry 2)
 
 Sources analyzed (snapshot in `external/chewitt-amvdec/`, firmware clone at `~/Code/meson-firmware`):
 - github.com/chewitt/linux branch `amlogic-7.3.y`, `drivers/media/platform/amlogic/amvdec/` (37 files, module `meson-amvdec`)
@@ -74,13 +74,13 @@ can pull from media-tree.
 Porting his handshake into our staging tree is impractical: the request-endpoint model
 is woven through amvdec.c (session core), esparser.c (feed endpoint publication) and
 codec_hevc.c (ISR/park semantics) — a different session architecture, not a patch set.
-Cleanest path (R0b): build `external/chewitt-amvdec` as `meson-amvdec.ko` in our rouge
+Cleanest path (R0b): build `external/chewitt-amvdec` as `meson-amvdec.ko` in our board
 7.2 worktree (module-only loop unchanged), DT glue (compatible alias + IRQ names),
-deploy to .178, run the standard 150-frame clip through `v4l2slh265dec`. PASS = outputs>0.
+deploy to board-D-wifi, run the standard 150-frame clip through `v4l2slh265dec`. PASS = outputs>0.
 Our staging-lineage port stays as the stateful fallback + the RFC thread continues.
 
 ## Next steps
 - [ ] R0b-1: worktree build of meson-amvdec.ko (Kconfig/Makefile glue, 7.2 API compat — `kzalloc_obj` present in 7.2? verify at build)
 - [ ] R0b-2: DT: add `amlogic,gxlx-vdec` compatible + `vdec`/`mbox0`/`mbox1` IRQ names to board dtsi (or extend his of_match table to our existing node — cheaper, no DTB swap)
-- [ ] R0b-3: .178 test with `h265parse ! v4l2slh265dec` on hevc_1080p30.h265, event-count + pixel verify per doctrine
+- [ ] R0b-3: board-D-wifi test with `h265parse ! v4l2slh265dec` on hevc_1080p30.h265, event-count + pixel verify per doctrine
 - [ ] R1': ISA-scan v0.4 vendor blob vs blob_12 (dis3.py), diff hot loops — does v0.4 change the parser-handoff wait sites our wall lives in?

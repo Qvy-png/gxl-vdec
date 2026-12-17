@@ -79,8 +79,8 @@ for k in IMGS:
 print('\n== 4. mpc corpus hits in replay cluster + guard block (blob_12) ==')
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", os.path.join(ROOT, "testdata"),
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 mpc = collections.Counter()
 for d in LOGDIRS:
     for f in glob.glob(os.path.join(d, "**"), recursive=True):

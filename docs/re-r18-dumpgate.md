@@ -1,6 +1,6 @@
 # R18 — dump-handler entry condition + op30 polarity audit
 
-Tick 22 (2026-12-11), hevc-re-loop. Deepening step (checklist R0–R17 closed),
+Entry 22 (2026-12-11), hevc-re work log. Deepening step (checklist R0–R17 closed),
 designated by R11 §7 ("bif polarity open") + R16 ("dump window entry-CONDITION-gated
 (0xfd1), not reach-gated — chase it"). ISA gate re-passed (top4==0 ×3) before disasm.
 Script: scripts/mc_r18_dumpgate.py. No board state touched.

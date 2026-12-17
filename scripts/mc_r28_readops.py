@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R28 (RE tick 32 deepening) — read-class opcode family 0x18-0x20 full census
+# R28 (RE entry 32 deepening) — read-class opcode family 0x18-0x20 full census
 # (closes R26 §6 residue "op1a/1c/1d/1e read variants" + completes the opcode
 # usage map: writes 0x24-0x2f done R22, lane ops 0x10-0x16 done R25/R26).
 #   A. ISA gate x3 (critical rule: file(1) + top4==0 before any disassembly)
@@ -15,7 +15,7 @@
 #   G. B-field semantics: bit-index class (B spans >3) vs lane class (B<=3)
 #   H. cross-image per-op counts + v0.4 relocation sanity
 #   I. corpus mpc hits at cold-op sites (0x1a/1b/1c/1d) — live or cold?
-# Fatbird-only; no board access; no board state touched.
+# workstation-only; no board access; no board state touched.
 import struct, os, re, glob, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -194,8 +194,8 @@ print('\n== I. corpus mpc hits at 0x1a/1b/1c/1d sites (blob_12) ==')
 mpc = collections.Counter()
 LOGDIRS = [os.path.expanduser(p) for p in
            ("~/hevc-runs", "~/hevc-unattended", "~/Code/meson-vdec-hevc/testdata",
-            "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-            "~/work-journals")]
+            "~/scratch/hevc-re", "~/scratch/hevc-t69",
+            "~/journals")]
 for d in LOGDIRS:
     for f in glob.glob(os.path.join(d, "**"), recursive=True):
         if not os.path.isfile(f): continue

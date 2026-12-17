@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# R1' (RE tick 13 deepening) — hot-loop / WAIT-site diff across the three fw images:
+# R1' (RE entry 13 deepening) — hot-loop / WAIT-site diff across the three fw images:
 #   golden mainline gxl_hevc.bin (3a18630b)  vs  vendor blob_12 (7add9348)  vs
 #   vendor v0.4 2025-08 (e6d0e1ae, overflows the 16KiB IMEM window).
 #
-# Feeds H3 (IMEM_DMA_COUNT raise + v0.4 swap on .178): predicts WHICH wait sites moved
+# Feeds H3 (IMEM_DMA_COUNT raise + v0.4 swap on board-D-wifi): predicts WHICH wait sites moved
 # so the board roll's park signature (mpc) can be interpreted against a prediction
 # instead of guessed. This is the R1'-designated prerequisite ("cheap, do first").
 #
@@ -22,7 +22,7 @@
 # a candidate future deepening.
 import re, struct, sys, collections
 
-REGDIR = "/home/qvy/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
+REGDIR = "~/Code/gxl-ge2d/vendor/vero3-linux/include/linux/amlogic/media/registers/regs/"
 HEADERS = ["hevc_regs.h", "dos_regs.h", "parser_regs.h", "vdec_regs.h", "vdec2_regs.h", "hcodec_regs.h"]
 
 def load_wordmap():
@@ -98,9 +98,9 @@ def ident(x, y, n=4096):
 
 if __name__ == "__main__":
     blobs = [
-        ("golden", "/home/qvy/Code/amrisc-re/gxl_hevc.bin"),
-        ("blob_12", "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"),
-        ("v0.4", "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin"),
+        ("golden", "~/Code/amrisc-re/gxl_hevc.bin"),
+        ("blob_12", "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"),
+        ("v0.4", "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin"),
     ]
     data, ext = {}, {}
     for tag, p in blobs:
@@ -157,7 +157,7 @@ if __name__ == "__main__":
     print(f"  delta mean {statistics.mean(deltas):.1f} median {statistics.median(deltas)} stdev {statistics.pstdev(deltas):.1f}"
           f"  -> NOT a rigid shift; sites re-laid-out")
 
-    print("\n=== H3 PREDICTIONS (what the .178 roll should show if v0.4 loads) ===")
+    print("\n=== H3 PREDICTIONS (what the board-D-wifi roll should show if v0.4 loads) ===")
     print("  1. IMEM_DMA_COUNT must cover the v0.4 IMAGE = 0x10d7 words (< 8192 cap).")
     print("     Size it from the image extent, NOT the file word count (9216 > cap, would clip).")
     print(f"  2. NEW park points unlock: v0.4 WAITs at 0x{vov[0]:x} and 0x{vov[-1]:x} are in the overflow region —")

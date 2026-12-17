@@ -67,8 +67,8 @@ print('\n== 1. runtime mpc corpus ==')
 mpc = collections.Counter()
 nfiles = 0
 for d in ("~/hevc-runs", "~/hevc-unattended", os.path.join(ROOT, "testdata"),
-          "~/.hermes/cache/scratch/hevc-re", "~/.hermes/cache/scratch/hevc-t69",
-          "~/work-journals"):
+          "~/scratch/hevc-re", "~/scratch/hevc-t69",
+          "~/journals"):
     d = os.path.expanduser(d)
     if not os.path.isdir(d): continue
     for f in glob.glob(os.path.join(d, "**"), recursive=True):

@@ -1,8 +1,8 @@
-# R14 — AMRISC interrupt vector table + MINT_VEC_BASE model (RE tick 18)
+# R14 — AMRISC interrupt vector table + MINT_VEC_BASE model (RE entry 18)
 
 Checklist R0–R13 closed → bounded DEEPENING step (R5 queue hygiene), designated by
 R13 §4 ("dispatch is vector-driven, host controls vector base via NAL_SEARCH_CTL =
-unexplored hazard"). Script: `scripts/mc_r14_vectors.py`. Fatbird-only; no board
+unexplored hazard"). Script: `scripts/mc_r14_vectors.py`. workstation-only; no board
 state touched. Vendor register headers recovered from the 24 h-eroding scratch dir
 and persisted at `external/vendor-regs/` (khadas 1bd6972c batch, R2 fetch).
 
@@ -108,7 +108,7 @@ in-session tracer on 0xcc08/0xc348).
 
 ## 7. Queue effect (R5 hygiene)
 
-- NEW H14 (.178, read-only, in-session): vector-base telemetry settles §5(a) and
+- NEW H14 (board-D-wifi, read-only, in-session): vector-base telemetry settles §5(a) and
   gates the H3 v0.4 roll.
 - H3: preamble-shift + CPC-cluster notes added.
 - H13: poll set UPGRADED again — add MINT_VEC_BASE 0xcc08, MCPU_INTR_MSK 0xcc10,

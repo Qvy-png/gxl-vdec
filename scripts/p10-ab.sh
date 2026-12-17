@@ -4,18 +4,18 @@
 # mandatory). Same-ko (p4off-5663e867 = P4-fixed known-best, has hevc_p4_starve +
 # hevc_p10_recover) hevc_p10_recover=1 vs 0, alternating arms, reboot-per-roll
 # (kill-teardown poisoning discipline).
-# TICK 128 FIX: previous ko e937c52b PREDATED the tick-70/71 P4 bisect verdict — it
+# ENTRY 128 FIX: previous ko e937c52b PREDATED the entry-70/71 P4 bisect verdict — it
 # carries the P4 starve machinery with NO off-switch (no hevc_p4_starve param), i.e.
 # every roll would have run storm-configured — exactly the contamination H12 warns
 # about. H12 requires the P4-fixed ko; p4off-5663e867 is it (default p4_starve=0,
-# pinned + md5-verified tick 123). p11/p12 left at build default 0 per H12 note.
+# pinned + md5-verified entry 123). p11/p12 left at build default 0 per H12 note.
 # Self-contained: stages its own stream + runner (no dependency on board run-one.sh).
 # Usage: p10-ab.sh [rolls_per_arm] [board]   (default 2 rolls/arm, board 178)
-#   board: 178 = qvy@192.168.1.178 aml-4 crash-lottery (deploy_key, sudo 'q',
+#   board: 178 = root@board-D-wifi board-D crash-lottery (deploy_key, sudo 'q',
 #                gate=PID1 watchdog min OR hevc-wd) — H12 doctrine board
-#          104 = qvy@192.168.1.104 (sudo 'q', gate=hevc-wd) — ONLY after .178
+#          104 = root@board-A (sudo 'q', gate=hevc-wd) — ONLY after .178
 #                proves the arm survives (untested ko paths never touch soak lab)
-#          136 = root@192.168.1.136 (key auth, gate=hevc-wd OR PID1 watchdog0;
+#          136 = root@board-B (key auth, gate=hevc-wd OR PID1 watchdog0;
 #                GE2D lease guard: refuses before 2026-12-10 08:30 unless FORCE=1)
 # Output: one AB line per roll:
 #   AB roll=N p10=X boot=<bid> status=SURVIVED|LOAD-FAIL|HUNG outputs=Y recover=R
@@ -23,32 +23,32 @@
 set -u
 BOARD_ID=${2:-178}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/p4off-5663e867-meson-vdec.ko
 KO_MD5=5663e8675c54129e5f90781bfb871f67
 KEYOPT=""
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes"
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30_idr30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30_idr30.h265
 STREAM_MD5=de4be8f209717738984f0171f9e601a4
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     SSH="$SSH $KEYOPT"; SCP="$SCP $KEYOPT"
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
   136)
     if [ -z "${FORCE:-}" ] && [ "$(date +%s)" -lt "$(date -d '2026-12-10 08:30' +%s)" ]; then
-      echo "ABORT: .136 is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
+      echo "ABORT: board-B is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
     fi
-    BOARD=root@192.168.1.136
+    BOARD=root@board-B
     SUDO=""
     WD_GATE="systemctl is-active --quiet hevc-wd || readlink /proc/1/fd/* 2>/dev/null | grep -q watchdog0"
     ;;

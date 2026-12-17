@@ -1,6 +1,6 @@
-# R10 — AMRISC branch-displacement model RESOLVED (RE tick 14, offline)
+# R10 — AMRISC branch-displacement model RESOLVED (RE entry 14, offline)
 
-R1' (tick 13) scope-limit designated this: "branch-displacement model UNVERIFIED
+R1' (entry 13) scope-limit designated this: "branch-displacement model UNVERIFIED
 (ISA.md known pairs fail both conventions) — resolving it = next deepening candidate."
 With the model in hand, control-flow analysis (loop membership, handler boundaries,
 v0.4 overflow-region decode for H3) is unblocked.
@@ -39,7 +39,7 @@ Runner-up is 16 anomalies away — the model is pinned uniquely, not fitted.
 **ISA.md correction:** it was RIGHT about width (13-bit) and sign, WRONG about
 position — it claimed the field is A = bits 21:9 (the mem-op split), but the
 branch format uses bits 18:6 (i.e. A[9:0] : B[8:6]). That single position error
-is why tick 13 found "both conventions fail": the pairs were always correct.
+is why entry 13 found "both conventions fail": the pairs were always correct.
 Also corrected: dis3.py's note "op 0x02 at 0x273 = target of branch at 0x23" —
 0x23 is op 0x19 (a STORE), not a branch; 0x273 is reached by 28 branches from
 the preamble/service region instead.
@@ -58,9 +58,9 @@ the preamble/service region instead.
 - Board-log consistency: 1252 mpc samples, max 0xf33 < blob_12 ext 0xf5e —
   every logged park lies inside the loaded extent.
 
-## Dead ends closed this tick (documented so they don't return)
+## Dead ends closed this entry (documented so they don't return)
 
-- **Truncation theory — RETRACTED within the same tick.** Mid-analysis an 11-bit
+- **Truncation theory — RETRACTED within the same entry.** Mid-analysis an 11-bit
   field (bits 16:6) produced 39 "anomalies" incl. a tail cluster targeting
   0x103b-0x127e, briefly read as "all three images are truncated slices of a
   larger >=18.7KiB original". The 13-bit model decodes every one of those sites
@@ -73,12 +73,12 @@ the preamble/service region instead.
 
 - **H3 (v0.4 + IMEM_DMA_COUNT=0x1100)**: R1' predictions stand (WAIT census and
   overflow WAITs 0x10ac/0x10d6 were branch-independent). NEW capability: the
-  overflow region can now be disassembled exactly — next offline tick should
+  overflow region can now be disassembled exactly — next offline entry should
   decode 0x1000-0x10d6 and predict which v0.4 code paths the H3 roll lights up.
 - **H12/H1/H10/H11/H5/H9**: unchanged — no board hypothesis emerged from this
-  tick (queue hygiene per R5: nothing added, nothing faked).
+  entry (queue hygiene per R5: nothing added, nothing faked).
 - **Next offline steps unlocked**: (a) regenerate amrisc-re cfg_entries.txt +
-  dis3.py branch decode with the correct field (done this tick); (b) model the
+  dis3.py branch decode with the correct field (done this entry); (b) model the
   indirect DEC_STATUS dispatch to complete the CFG; (c) decode the done/ff
   handler (0xf2f-0xf33 region) and the function containing the 0x6e8-0x701 VLD
   loop with real loop membership.

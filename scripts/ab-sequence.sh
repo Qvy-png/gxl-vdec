@@ -1,5 +1,5 @@
 #!/bin/bash
-# ab-sequence.sh — unattended return chain (tick 61 rewrite).
+# ab-sequence.sh — unattended return chain (entry 61 rewrite).
 # The P9/P11/P12/P10 ladders are INVALID on 5dd42fea-era kos until the
 # live-vs-flash regression (outputs=0 vdone=195 dpb=0 on every roll; flash
 # 9b80a8bc healthy 31/150) is bisected. This chain now runs the bisect:
@@ -12,14 +12,14 @@
 # Chained by post-cycle-check.sh on board return.
 # Usage: ab-sequence.sh [ignored] [ignored] [board]
 set -u
-D=/home/qvy/hevc-unattended
+D=~/hevc-unattended
 BOARD=${3:-104}
 LOG=$D/ab-sequence.log
 say() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 
-SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no qvy@192.168.1.$BOARD"
+SSH="ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=no root@${BOARD_IP:?set BOARD_IP}"
 SUDO="echo q | sudo -S -p ''"
-case "$BOARD" in 104|178) : ;; *) say "ABORT: only .104/.178 sanctioned for HEVC bisect (.136 VDEC-fault)"; exit 1 ;; esac
+case "$BOARD" in 104|178) : ;; *) say "ABORT: only board-A/board-D-wifi sanctioned for HEVC bisect (board-B VDEC-fault)"; exit 1 ;; esac
 
 say "=== sequence start (p45 bisect chain) on .$BOARD ==="
 REB="echo q | sudo -S -p '' sh -c 'sync; reboot -f'"
@@ -59,10 +59,10 @@ t=0; while [ $t -lt 300 ]; do timeout 15 $SSH true 2>/dev/null && break; sleep 1
 if [ $t -ge 300 ]; then say "board not answering — ABORT"; exit 2; fi
 md5host=$(md5sum "$KO" | awk '{print $1}')
 [ "$md5host" = "$KO_MD5" ] || { say "ABORT: 5dd42fea md5 mismatch $md5host"; exit 1; }
-# BUGFIX tick 62: bare "$BOARD:" resolved as IP 0.0.0.104 (glibc numeric host
+# BUGFIX entry 62: bare "$BOARD:" resolved as IP 0.0.0.104 (glibc numeric host
 # handling) — scp must target the full address.
-scp -q -o ConnectTimeout=8 "$KO" qvy@192.168.1.$BOARD:/tmp/meson-vdec-live.ko
-scp -q -o ConnectTimeout=8 "$D/clkE-roll.sh" qvy@192.168.1.$BOARD:/tmp/clkE.sh
+scp -q -o ConnectTimeout=8 "$KO" root@${BOARD_IP:?set BOARD_IP}:/tmp/meson-vdec-live.ko
+scp -q -o ConnectTimeout=8 "$D/clkE-roll.sh" root@${BOARD_IP:?set BOARD_IP}:/tmp/clkE.sh
 timeout 20 $SSH "$SUDO md5sum /tmp/meson-vdec-live.ko" 2>/dev/null | grep -q "$KO_MD5" \
   || { say "ABORT: ko md5 mismatch on board"; exit 1; }
 RES=$(timeout 220 $SSH "$SUDO bash /tmp/clkE.sh" 2>/dev/null | grep '^RESULT' | tr -d '\r')

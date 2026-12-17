@@ -5,9 +5,9 @@
 # (wall cmd) or 0x1483 (R15's old-A-field misread)?
 import struct
 IMAGES = {
-    "golden":  "/home/qvy/Code/amrisc-re/gxl_hevc.bin",
-    "blob_12": "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
-    "v0.4":    "/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
+    "golden":  "~/Code/amrisc-re/gxl_hevc.bin",
+    "blob_12": "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin",
+    "v0.4":    "~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin",
 }
 def load(path, limit=16384):
     fw = open(path, "rb").read()[:limit]

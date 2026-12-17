@@ -1,9 +1,9 @@
-# R19 — full AMRISC control-block census + cluster semantics (RE tick 23, 2026-12-11)
+# R19 — full AMRISC control-block census + cluster semantics (RE entry 23, 2026-12-11)
 
 Bounded DEEPENING step (checklist R0–R18 closed). Designated by R14 §6: the
 "v0.4-ONLY cluster" of MPSR/MPC_*/CPC_*/CINT_VEC_BASE reads at 0xb50–0x10b4,
 flagged as "H3 first-suspect delta surface". Script: `scripts/mc_r19_ctrlblock.py`.
-Fatbird-only; no board state touched.
+workstation-only; no board state touched.
 
 ## 0. ISA gate (critical rule)
 
@@ -120,7 +120,7 @@ to CPU_TRACE (§4).
   (shared) inspection cluster.
 - H15: CINT_VEC_BASE mcu writes ×5/image identical skeleton — no v0.4 delta;
   add 0xc438 SHIFT_COMMAND to the read set (merges with H16).
-- H16 NEW (.178, read-only, in-session): SEI/SHIFT_COMMAND delta probe.
+- H16 NEW (board-D-wifi, read-only, in-session): SEI/SHIFT_COMMAND delta probe.
 - Residue (offline-open): op20 B-field = bit index vs byte lane for shared-window
   tests (guard "bit 4" vs "byte 2"); op1e↔MAC relation unproven; golden-only
   MPSR writes @0x0d4e/0x0d58 (idle-halt self-stop?); 0xc214 stash purpose.

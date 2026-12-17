@@ -1,5 +1,5 @@
 #!/bin/bash
-# H11 A/B ladder (tick 76): skip the vendor-mode SCRATCH_F strobe wait+ack and the
+# H11 A/B ladder (entry 76): skip the vendor-mode SCRATCH_F strobe wait+ack and the
 # RPM FIFO drain (R7: mcu NEVER writes SCRATCH_F -> every event burns a 50000-iter
 # dead spin ~150 ms + fetch_rpm up to 2x3000 FIFO timeouts).
 # ROLLS-PER-BOOT discipline (h12 v2 model): rmmod/insmod per roll; sysfs flip of
@@ -7,38 +7,38 @@
 # Arms: h11=1 (skip) vs h11=0 (current) alternating, config p4=0 p5=1 p8a=100 fixed.
 # Stream: ORIGINAL hevc_1080p30.h265 (throughput hypothesis, not recovery).
 # Verdict space (RE-ROADMAP H11): h11=1 outputs MEANINGFULLY > h11=0 band (~70 on
-# .178) AND strb=0 on the skip arm => dead spin was a real cost, keep the skip +
+# board-D-wifi) AND strb=0 on the skip arm => dead spin was a real cost, keep the skip +
 # re-tune settle. Same outputs => H11 dead for perf (spin overlaps MCU work anyway).
 # Self-check: 'hevc-strb' count must be 0 when skip=1, >0 when skip=0 — if not,
 # the arm did not take effect (LOAD line prints the live param value).
 # Usage: h11-ab.sh [rolls_per_arm] [board]   (default 2 rolls/arm, board 178)
-#   board: 178 = qvy@192.168.1.178 p295 crash-lottery (deploy_key, sudo 'q')
-#          104 = qvy@192.168.1.104 wall panel (sudo 'q', gate=hevc-wd) — ONLY the
-#          validated config; h11=1 arm is an UNTESTED ko path: run on .104 only
-#          after .178 proves it survives.
+#   board: 178 = root@board-D-wifi board-D crash-lottery (deploy_key, sudo 'q')
+#          104 = root@board-A wall panel (sudo 'q', gate=hevc-wd) — ONLY the
+#          validated config; h11=1 arm is an UNTESTED ko path: run on board-A only
+#          after board-D-wifi proves it survives.
 set -u
 BOARD_ID=${2:-178}
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/h11-f473d04b-meson-vdec.ko
 KEYOPT=""
 SUDO="echo q | sudo -S -p ''"
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
-  *) echo "h11-ab: only boards 104/178 sanctioned (.136 VDEC-fault)"; exit 1 ;;
+  *) echo "h11-ab: only boards 104/178 sanctioned (board-B VDEC-fault)"; exit 1 ;;
 esac
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new $KEYOPT"
 SCP="scp -q -o ConnectTimeout=8 -o BatchMode=yes $KEYOPT"
 LOG=$DIR/h11-ab${BOARD_ID}.log
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
 
 [ -f "$KO" ] || { echo "ABORT: ko not pinned: $KO"; exit 1; }
@@ -97,19 +97,19 @@ force_reboot() { timeout 15 $SSH $BOARD "$SUDO sh -c 'sync; reboot -f'" >/dev/nu
 
 N_ARM=${1:-2}
 
-# TICK 88 REORDER: H10 + P13 ladders run BEFORE the H11 rolls. Evidence from
+# ENTRY 88 REORDER: H10 + P13 ladders run BEFORE the H11 rolls. Evidence from
 # h11-ab178.log: same-boot A/B on healthy boot 2c712ed4 (22:36) — h11=0 baseline
 # gave 70/150, h11=1 skip arm died outputs=2; the forced reboot that ladder then
 # did (old script version) LOST the board -> hostile fake-RPM boot a688df68.
 # The skip arm is the most board-hazardous roll in the queue, so bank the safe
 # results (H10 sticky wf, P13 session-start) on a fresh boot first, H11 last.
 if [ "$BOARD_ID" = "178" ]; then
-  if [ -x /home/qvy/hevc-unattended/h10-ab.sh ]; then
-    bash /home/qvy/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
+  if [ -x ~/hevc-unattended/h10-ab.sh ]; then
+    bash ~/hevc-unattended/h10-ab.sh 2 178 >> "$LOG" 2>&1
     log "=== pre-chained h10-ab rc=$? ==="
   fi
-  if [ -x /home/qvy/hevc-unattended/p13-ab.sh ]; then
-    bash /home/qvy/hevc-unattended/p13-ab.sh 2 178 >> "$LOG" 2>&1
+  if [ -x ~/hevc-unattended/p13-ab.sh ]; then
+    bash ~/hevc-unattended/p13-ab.sh 2 178 >> "$LOG" 2>&1
     log "=== pre-chained p13-ab rc=$? ==="
   fi
 fi
@@ -129,7 +129,7 @@ for i in $(seq 1 "$N_ARM"); do
       && $SCP "$BOARD_RUN" $BOARD:/tmp/hevc-run-h11.sh
     timeout 20 $SSH $BOARD "$SUDO chmod 0755 /tmp/hevc-run-h11.sh" 2>/dev/null
     RUN=$(timeout 200 $SSH $BOARD "$SUDO bash /tmp/hevc-run-h11.sh $H11 $KO_MD5 $STREAM_MD5 '$WD_GATE'" 2>/dev/null | tr -d '\r')
-    # persist FULL per-roll evidence to host (tick-78: dmesg excerpt + gst stderr
+    # persist FULL per-roll evidence to host (entry-78: dmesg excerpt + gst stderr
     # were lost on the aged-retry reboot — never trust a death without its log)
     EVID=$DIR/h11-evidence/h11-roll${ROLL}-h${H11}-boot${BID:-none}-$(date +%H%M%S).log
     mkdir -p "$DIR/h11-evidence"
@@ -158,7 +158,7 @@ for i in $(seq 1 "$N_ARM"); do
       if [ "$RC" = "1" ] && [ "$OUT" -le 2 ]; then
         if [ "$AGED_STREAK" -lt 1 ]; then
           AGED_STREAK=1
-          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: tick-78 rule — warm reboots keep losing .178; kill-poison clears in ~10 s)"
+          log "roll $ROLL: rc=1 outputs=$OUT — settle 30 s + SAME-BOOT retry (NO reboot: entry-78 rule — warm reboots keep losing board-D-wifi; kill-poison clears in ~10 s)"
           sleep 30
           ROLL=$((ROLL-1))
           continue
@@ -167,10 +167,10 @@ for i in $(seq 1 "$N_ARM"); do
       fi
       AGED_STREAK=0
     fi
-    sleep 15   # kill-poison settle between rolls (tick-71: KILLed run poisons next ~10 s)
+    sleep 15   # kill-poison settle between rolls (entry-71: KILLed run poisons next ~10 s)
   done
 done
 rm -f "$BOARD_RUN"
 log "=== h11-ab done: $ROLL rolls (no per-roll reboots unless AGED/HUNG) ==="
-# TICK 88: h10-ab/p13-ab chain MOVED to the top (pre-chain) — H11 skip arm now
+# ENTRY 88: h10-ab/p13-ab chain MOVED to the top (pre-chain) — H11 skip arm now
 # runs LAST on a fresh boot (see reorder rationale at the pre-chain block).

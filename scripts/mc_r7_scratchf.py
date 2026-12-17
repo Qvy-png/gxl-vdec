@@ -55,7 +55,7 @@ def scan(name, words, tgt=0x33c):
                 mark = ">>" if i == h else "  "
                 print(f"{mark} 0x{i:03x}: {dis(words, i)}   [{words[i]:07x}]")
 
-blob12 = load("/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin")
-golden = load("/home/qvy/Code/amrisc-re/gxl_hevc.bin")
+blob12 = load("~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin")
+golden = load("~/Code/amrisc-re/gxl_hevc.bin")
 scan("blob_12 vendor gxl_hevc", blob12)
 scan("mainline golden gxl_hevc", golden)

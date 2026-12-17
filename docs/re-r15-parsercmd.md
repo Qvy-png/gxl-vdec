@@ -1,4 +1,4 @@
-# R15 — parser-cmd program ISA decoded; mcu↔parser-core interface is bigger than assumed (tick 19, 2026-12-11)
+# R15 — parser-cmd program ISA decoded; mcu↔parser-core interface is bigger than assumed (entry 19, 2026-12-11)
 
 Deepening step (checklist R0–R14 closed; H12/H14 are board-loop rungs). Target: the
 16-bit parser-command ISA of the 37-word program written to PARSER_CMD_WRITE — the
@@ -81,7 +81,7 @@ the two op0-sm1-big-arg commands (11, 27), field-read commands (15/16/20 = 0x840
 0x8409/0x840F) and idx 0/25/9. Consistent with "on skip condition K, resume program
 at index X" (vendor writes them once at init, vh265.c:3589-3591 = our P10 re-send).
 
-## 4. The mcu↔parser-core interface is RICHER than any prior tick assumed
+## 4. The mcu↔parser-core interface is RICHER than any prior entry assumed
 
 Full-window scan (blob_12 + golden identical shape): the mcu references
 SLICE_INFO 0xc444 (×3), CMD_WRITE 0xc448 (×1, DMEM-form 0x0a12), CORE_CTRL 0xc44c
@@ -116,8 +116,8 @@ MANUAL_CMD from the host; pointer registers, mcu owns them). Expected observable
 at a p9-class park (pcst=a41f03e0): which of RESULT_0-3/SLICE_INFO/LCU_INFO/
 QUANT_READ/MANUAL_CMD are nonzero/frozen vs their healthy-run values ⇒ names the
 resource idx-34 waits on; CMD_FETCH readback settles the §2 direction question
-(0x1000 ⇒ write-strobe model wins). Board: .178 (in-session reads only, H13
-power-window rule applies; .104 forbidden per work-tick-80 precedent).
+(0x1000 ⇒ write-strobe model wins). Board: board-D-wifi (in-session reads only, H13
+power-window rule applies; board-A forbidden per work-entry-80 precedent).
 
 ## 6. Residue (non-blocking)
 - op0/op8/opA exact semantics (field-selector table = parser core RTL, unreachable

@@ -1,6 +1,6 @@
-# R35 — AMRISC IRQ id ↔ vector-slot ↔ source map + wall-park mask-state audit (RE tick 39)
+# R35 — AMRISC IRQ id ↔ vector-slot ↔ source map + wall-park mask-state audit (RE entry 39)
 
-Offline-only step (fatbird; no board state touched). Script: `scripts/mc_r35_irqmap.py`.
+Offline-only step (workstation; no board state touched). Script: `scripts/mc_r35_irqmap.py`.
 Closes R14 §5(a) residual direction (id↔source naming), sharpens H15 into a
 three-way park arbiter, and CORRECTS the H3 v0.4 park-window prediction.
 ISA gate re-passed ×3 (top4==0 on all words, golden/blob_12/v0.4) before analysis.
@@ -116,7 +116,7 @@ unchanged.
 
 ## 5. Board arbiter (folded into H15; all registers already in H13/H14/H15 poll sets)
 
-At a p9-class park on .178 (in-session, reads only), sample
+At a p9-class park on board-D-wifi (in-session, reads only), sample
 **0xcc10 (MSK) + 0xcc14 (REQ) + 0xc484 (PARSER_INT_STATUS) + 0xd810 (SAO_INT_STATUS)**:
 
 1. 0xc484/0xd810 completion bit SET + 0xcc14 bit 13 CLEAR ⇒ **completion IRQ pulse

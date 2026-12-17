@@ -1,4 +1,4 @@
-# R22 — op24/25 staging encoding + DMEM cell map (tick 26, 2026-12-11)
+# R22 — op24/25 staging encoding + DMEM cell map (entry 26, 2026-12-11)
 
 Deepening step closing the R18 §7 residue ("op24/25 staging encoding") and the
 R9 §2 "local cell" hand-wave + its bit15-set-load anomaly class. Inputs: golden

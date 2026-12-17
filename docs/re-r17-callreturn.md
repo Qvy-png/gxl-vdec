@@ -1,7 +1,7 @@
-# R17 — call/return model: NO call/return — vector heads + branch-squash close R16's residue (tick 21, 2026-12-11)
+# R17 — call/return model: NO call/return — vector heads + branch-squash close R16's residue (entry 21, 2026-12-11)
 
 Deepening step (R16-designated: "residue 7/40 = call/return via MSP emulation,
-offline-open"). Script: `scripts/mc_r17_callreturn.py`. Fatbird-only; no board
+offline-open"). Script: `scripts/mc_r17_callreturn.py`. workstation-only; no board
 state touched.
 
 ## 0. ISA gate (critical rule)

@@ -1,6 +1,6 @@
 # R2 — MCU register-write trace: per-state write-sequence graph
 
-Executed 2026-12-10 (hevc-re-loop tick 4, fatbird-only). Target: `blob_12` (deployed
+Executed 2026-12-10 (hevc-re work log entry 4, workstation-only). Target: `blob_12` (deployed
 gxl_hevc.bin, md5 7add9348). Method: static AMRISC disasm under the validated
 address model, wait-instruction + branch-target segmentation, local constant/cell
 propagation; register naming from mainline `hevc_regs.h` + the vendor GXL 4.9
@@ -117,5 +117,5 @@ done poll) and/or 0xd17 (completion cluster) and posting SCRATCH_1. Candidate ga
 ## 7. Artifacts
 
 - `scripts/mc_regwrites.py` — this analysis (segmentation + graph generator)
-- scratch: `~/.hermes/cache/scratch/r2/` (vendor headers h1/vdec/dos/amrisc/parser,
+- scratch: `~/scratch/r2/` (vendor headers h1/vdec/dos/amrisc/parser,
   graph4.json = full 212-store + 300-load inventory)

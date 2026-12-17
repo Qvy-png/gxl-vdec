@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R13 (RE tick 17 deepening) — STEP-CODE DECODE TABLE for H13.
+# R13 (RE entry 17 deepening) — STEP-CODE DECODE TABLE for H13.
 # H13 arms a read-only kthread polling HEVC_ASSIST_SCRATCH_0 (DEC_STATUS) every
 # <=5 ms to catch the mcu's transient byte-1 step codes (bits 15:8) between host
 # commands. R12 proved the step-code stores sit INSIDE the dispatch arms, so the
@@ -22,9 +22,9 @@
 import struct, collections
 
 IMGS = {
-    'golden':  '/home/qvy/Code/amrisc-re/gxl_hevc.bin',
-    'blob_12': '/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin',
-    'v0.4':    '/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
+    'golden':  '~/Code/amrisc-re/gxl_hevc.bin',
+    'blob_12': '~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin',
+    'v0.4':    '~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
 }
 
 # Vendor DEC_STATUS vocabulary (vh265.c:574-606, amrisc-re snapshot)

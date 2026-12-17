@@ -6,7 +6,7 @@
 import struct, sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else \
-    "/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"
+    "~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin"
 fw = open(path, "rb").read()[:16384]
 words = [struct.unpack_from("<I", fw, i)[0] & 0x0fffffff for i in range(0, len(fw), 4)]
 N = len(words)

@@ -5,8 +5,8 @@
 # arms, reboot-per-roll (kill-teardown poisoning discipline).
 # ORIGINAL stream (not idr30): a pulse probe does not need recovery-at-IDR semantics.
 # Usage: p11-ab.sh [rolls_per_arm] [board]   (default 1 roll/arm, board 104)
-#   board: 104 = qvy@192.168.1.104 (sudo 'q', gate=hevc-wd)
-#          136 = root@192.168.1.136 (key auth, gate=hevc-wd OR PID1 watchdog0;
+#   board: 104 = root@board-A (sudo 'q', gate=hevc-wd)
+#          136 = root@board-B (key auth, gate=hevc-wd OR PID1 watchdog0;
 #                GE2D lease guard: refuses before 2026-12-10 08:30 unless FORCE=1)
 # Output: one AB line per roll:
 #   AB roll=N p11=X boot=<bid> status=SURVIVED|LOAD-FAIL|HUNG outputs=Y pulses=P
@@ -14,23 +14,23 @@
 set -u
 BOARD_ID=${2:-104}
 SSH="ssh -o ConnectTimeout=8 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-DIR=/home/qvy/hevc-unattended
+DIR=~/hevc-unattended
 KO=$DIR/ko/108640b4-meson-vdec.ko
 KO_MD5=108640b428c4ac4dc1b257f4d11f0fde
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
 
 case "$BOARD_ID" in
   104)
-    BOARD=qvy@192.168.1.104
+    BOARD=root@board-A
     SUDO="echo q | sudo -S -p ''"
     WD_GATE="systemctl is-active --quiet hevc-wd"
     ;;
   136)
     if [ -z "${FORCE:-}" ] && [ "$(date +%s)" -lt "$(date -d '2026-12-10 08:30' +%s)" ]; then
-      echo "ABORT: .136 is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
+      echo "ABORT: board-B is leased to GE2D until 2026-12-10 08:30 CET (FORCE=1 to override)"; exit 3
     fi
-    BOARD=root@192.168.1.136
+    BOARD=root@board-B
     SUDO=""
     WD_GATE="systemctl is-active --quiet hevc-wd || readlink /proc/1/fd/* 2>/dev/null | grep -q watchdog0"
     ;;

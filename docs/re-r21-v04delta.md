@@ -1,6 +1,6 @@
 # R21 — v0.4 delta surface exact analysis: MAC/ACC usage + parser-init preamble (H3 pre-roll)
 
-RE tick 25, 2026-12-11. Deepening step (checklist R0–R20 closed). Designated by
+RE entry 25, 2026-12-11. Deepening step (checklist R0–R20 closed). Designated by
 R19 §3/R20 §3: the "first-suspect delta surface" for the pending H3 v0.4 roll was
 never exactly disassembled. Script: `scripts/mc_r21_v04delta.py` (sections A–G).
 ISA gate re-passed first (critical rule): `file(1)` = data, top4==0 on all 3

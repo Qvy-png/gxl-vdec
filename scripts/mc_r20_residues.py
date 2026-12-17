@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# R20 (RE tick 24 deepening) — RESIDUE SWEEP: four queued offline-open items:
+# R20 (RE entry 24 deepening) — RESIDUE SWEEP: four queued offline-open items:
 #   (a) op20/op1f B-field = bit index vs byte lane (R19 §7, R18 guard reading)
 #   (b) op1e<->MAC hypothesis verdict (R19 §3.1, H3 first-suspect)
 #   (c) 0xc214 (mcu-view word 0x385) stash purpose (R19 §7)
 #   (d) golden-only MPSR writes @0xd4e/0xd58 (R19 §7)
 # Method: ISA gate first (critical rule), then per-item censuses with the
 # R19 addressing model (imm16=(w>>6)&0xffff, byte=0xc000+(imm&0x7fff); names
-# parsed live from external/vendor-regs/{amrisc,hevc}_regs.h). Fatbird-only.
+# parsed live from external/vendor-regs/{amrisc,hevc}_regs.h). workstation-only.
 import struct, os, re, subprocess, collections
 
 ROOT = os.path.expanduser('~/Code/meson-vdec-hevc')
@@ -196,7 +196,7 @@ def golden_mpsr():
     import glob, re as _re
     mpc = collections.Counter()
     for d in ('~/hevc-runs', '~/hevc-unattended', '~/Code/meson-vdec-hevc/testdata',
-              '~/.hermes/cache/scratch/hevc-re', '~/work-journals'):
+              '~/scratch/hevc-re', '~/journals'):
         for f in glob.glob(os.path.expanduser(os.path.join(d, '**')), recursive=True):
             if not os.path.isfile(f): continue
             try: txt = open(f, errors='ignore').read()

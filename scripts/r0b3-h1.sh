@@ -1,5 +1,5 @@
 #!/bin/bash
-# R0b-3 / H1 — chewitt stateless meson-amvdec probe (pre-coded tick 116, board-ready).
+# R0b-3 / H1 — chewitt stateless meson-amvdec probe (pre-coded entry 116, board-ready).
 # Hypothesis (RE-ROADMAP H1, TOP PRIORITY): his stateless request-endpoint model
 # (park 0x0a / resume 0xff, no MCPU IRQ dance) does NOT hit our parser-core freeze.
 # PASS = outputs > 100 on the 150-frame clip (vs our stateful wall at 31-70).
@@ -12,7 +12,7 @@
 #   stop players -> rmmod meson_vdec -> insmod /tmp/meson-amvdec.ko -> decode ->
 #   rmmod meson-amvdec -> modprobe meson_vdec (restore; watcher chain depends on it).
 #
-# HOST-SIDE FINDINGS THIS TICK BAKED INTO PREFLIGHTS:
+# HOST-SIDE FINDINGS THIS ENTRY BAKED INTO PREFLIGHTS:
 #  (1) gst v4l2codecs plugin registers v4l2sl* factories ONLY at plugin-init when a
 #      /dev/media* exists (debug: "Found no media devices", 0 features). The media
 #      node appears only after insmod => element preflight runs POST-insmod and
@@ -24,22 +24,22 @@
 #  (3) POLICY FLAG (R0b-2): amvdec_hevc.c:420/602 clk_set_rate(vdec_hevc/f, 666 MHz)
 #      — clk_summary captured before/after insmod and diffed (surface to user).
 #  (4) poison-boot blocklist: bcbff6f8/a688df68 (fake-RPM poison survives AO sleep,
-#      tick 96 — a roll there confounds the H1 verdict). Fresh post-cycle boot only.
+#      entry 96 — a roll there confounds the H1 verdict). Fresh post-cycle boot only.
 set -u
 BOARD_ID=${1:-178}
-DIR=/home/qvy/hevc-unattended
-KO=/home/qvy/Code/meson-vdec-hevc/artifacts/meson-amvdec.ko
+DIR=~/hevc-unattended
+KO=~/Code/meson-vdec-hevc/artifacts/meson-amvdec.ko
 KO_MD5=a31f64a933f0e44f84218a6a10f5b911
-STREAM=/home/qvy/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
+STREAM=~/Code/meson-vdec-hevc/testdata/hevc_1080p30.h265
 STREAM_MD5=320bacb16d663e0f322eb6467f6996e0
-FW_GOLDEN=/home/qvy/Code/meson-firmware/meson/vdec/gxl_hevc.bin
+FW_GOLDEN=~/Code/meson-firmware/meson/vdec/gxl_hevc.bin
 FW_GOLDEN_MD5=3a18630bb2b614dba18084020de3415b
 POISON_BOOTS="bcbff6f8 a688df68"
 
 case "$BOARD_ID" in
   178)
-    BOARD=qvy@192.168.1.178
-    KEYOPT="-i /home/qvy/Code/gxl-venc/deploy_key"
+    BOARD=root@board-D-wifi
+    KEYOPT="-i ~/Code/gxl-venc/deploy_key"
     WD_GATE="systemctl show -p RuntimeWatchdogUSec --value | grep -q min || systemctl is-active --quiet hevc-wd"
     ;;
   *) echo "r0b3-h1: only board 178 sanctioned (stateful ko co-existence hazard)"; exit 1 ;;
@@ -108,11 +108,11 @@ trap 'rm -f "$BOARD_RUN"' EXIT
 log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
 
 BID=$(timeout 15 $SSH $BOARD 'cut -c1-8 /proc/sys/kernel/random/boot_id' 2>/dev/null | tr -d '\r')
-[ -n "$BID" ] || { log "ABORT: .178 unreachable"; exit 2; }
+[ -n "$BID" ] || { log "ABORT: board-D-wifi unreachable"; exit 2; }
 for p in $POISON_BOOTS; do
-  [ "$BID" = "$p" ] && { log "ABORT: .178 on poison boot $BID — power cycle owed (ask #16)"; exit 1; }
+  [ "$BID" = "$p" ] && { log "ABORT: board-D-wifi on poison boot $BID — power cycle owed (ask #16)"; exit 1; }
 done
-log "=== r0b3-h1 start board=.178 boot=$BID ko=$KO_MD5 stream=$STREAM_MD5 fw=golden:$FW_GOLDEN_MD5 ==="
+log "=== r0b3-h1 start board=board-D-wifi boot=$BID ko=$KO_MD5 stream=$STREAM_MD5 fw=golden:$FW_GOLDEN_MD5 ==="
 
 $SCP "$KO" $BOARD:/tmp/meson-amvdec.ko \
   && $SCP "$STREAM" $BOARD:/tmp/hevc_1080p30.h265 \

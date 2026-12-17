@@ -1,7 +1,7 @@
 # GXL HEVC MCU firmware — DOS-register access map + parse-handshake sites
 
-Generated 2026-12-10 (tick 46, host-side, both boards blocked) from the
-**16 KB GXL slice** of `~/.hermes/cache/scratch/hevc-re/gxl_hevc.bin` with
+Generated 2026-12-10 (entry 46, host-side, both boards blocked) from the
+**16 KB GXL slice** of `~/scratch/hevc-re/gxl_hevc.bin` with
 `scripts/mcu_scan.py` (ISA model per skill Dec-7-2 notes: 28-bit instrs,
 op=(w>>22)&0x3f, imm16=(w>>6)&0xffff, bit15=write flag, memory operands are
 BYTE offsets from 0xc000; read ops 0x18/0x19/0x20, write ops 0x24-0x2f;
@@ -71,7 +71,7 @@ only word-aligned imm treated as a register access).
   measured under cap4/wrong park signature; the firmware map shows CMD_FETCH
   is the MCU's only parser-command poll, so a host fetch-pulse at the parked
   side is a DIFFERENT probe than the done-path pulse. Gate behind pswd
-  exhaustion like P10, one-shot, A/B param. Board-blocked until .104 returns.
+  exhaustion like P10, one-shot, A/B param. Board-blocked until board-A returns.
 - DECODE_SIZE never read by mc => P7's dsz inflation observation is fully
   host-side bookkeeping; mc watermark logic keys off SHIFT_BYTE_COUNT/
   STREAM registers instead.

@@ -6,7 +6,7 @@ echo "host=$(hostname)"
 KVER=$(uname -r)
 FDT=$(grep -hiE '^[[:space:]]*fdt[[:space:]]' /boot/extlinux/extlinux.conf 2>/dev/null | head -1 | awk '{print $2}')
 PATCHED=0; SEEN=0; MATCHED=0; DONE=" "
-# Tick-58 lesson (.104 patched=0): fleet 6.18 debs install DTBs under
+# Entry-58 lesson (board-A patched=0): fleet 6.18 debs install DTBs under
 # /usr/lib/linux-image-<flavor>/ and /boot/dtb-<flavor>/ where <flavor>
 # (6.18.66-current-meson64) differs from uname -r (6.18.66-P7671-edge-meson64).
 # Glob ALL variants; dedupe across sources.

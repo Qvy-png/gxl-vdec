@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# R14 (RE tick 18 deepening) — AMRISC INTERRUPT VECTOR TABLE + MINT_VEC_BASE MODEL.
+# R14 (RE entry 18 deepening) — AMRISC INTERRUPT VECTOR TABLE + MINT_VEC_BASE MODEL.
 # R13 opened it ("preamble 0x0b-0x24 = vector table; mcu re-arms MINT_VEC_BASE from
 # SCRATCH_I at 0xf48/49; host controls vector base via NAL_SEARCH_CTL — unexplored
 # hazard"). This script closes the offline part: names the control block from the
@@ -17,9 +17,9 @@
 import struct
 
 IMGS = {
-    'golden':  '/home/qvy/Code/amrisc-re/gxl_hevc.bin',
-    'blob_12': '/home/qvy/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin',
-    'v0.4':    '/home/qvy/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
+    'golden':  '~/Code/amrisc-re/gxl_hevc.bin',
+    'blob_12': '~/Code/tvbox-extract/mc_blobs/blob_12_0x5a0a3a00.bin',
+    'v0.4':    '~/Code/meson-vdec-hevc/fw/gxl_hevc_v0.4_2025.bin',
 }
 
 # vendor drivers/amlogic/amports/arch/regs/amrisc_regs.h — WORD indices into the

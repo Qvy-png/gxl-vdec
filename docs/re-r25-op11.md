@@ -1,4 +1,4 @@
-# R25 — op11 A=9 family semantics: byte-lane latch STORE bank, guard predicate CONFIRMED (tick 29, 2026-12-11)
+# R25 — op11 A=9 family semantics: byte-lane latch STORE bank, guard predicate CONFIRMED (entry 29, 2026-12-11)
 
 Deepening step closing the residue carried R18 §7 → R23 §7 → R24 §7: "op11 A=9 B=0
 predicate semantics (SUB? CMP?) — decides whether dump arms on bit20==1 or on a 4-bit
