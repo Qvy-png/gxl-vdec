@@ -1,0 +1,180 @@
+diff --git a/codec_hevc.c b/codec_hevc.c
+index 245bfef..6bac291 100644
+--- a/codec_hevc.c
++++ b/codec_hevc.c
+@@ -1277,6 +1277,14 @@ static int codec_hevc_stop(struct amvdec_session *sess)
+ 	struct amvdec_core *core = sess->core;
+ 	unsigned long owner;
+ 
++	/* Declare the session dead FIRST: the ISR-thread strobe spin and
++	 * the decode ladder both test sess->codec_dead, so this makes a
++	 * lock holder abandon its dead spin and release hevc->lock
++	 * quickly instead of forcing us into the 30 s trylock bailout.
++	 */
++	sess->codec_dead = 1;
++	smp_mb();
++
+ 	hevc->preroll = 0;
+ 	cancel_delayed_work_sync(&hevc->preroll_poll);
+ 	cancel_delayed_work_sync(&hevc->decode_poll);
+@@ -1295,8 +1303,14 @@ static int codec_hevc_stop(struct amvdec_session *sess)
+ 				 * rather than hanging vb2 teardown forever:
+ 				 * freeing while the holder may still touch
+ 				 * it would be a use-after-free.
++				 * Detach priv so vdec_stop_streaming's
++				 * kfree(sess->priv) cannot free the hevc
++				 * struct the holder still locks on —
++				 * that UAF wedges the vdec IRQ thread and
++				 * kills preroll in every later session.
+ 				 */
+ 				dev_err(core->dev, "stop: bailout after 30s, leaking workspace\n");
++				sess->priv = NULL;
+ 				return 0;
+ 			}
+ 			ssleep(1);
+diff --git a/esparser.c b/esparser.c
+index 9b18f2e..459027a 100644
+--- a/esparser.c
++++ b/esparser.c
+@@ -243,6 +243,39 @@ esparser_write_data(struct amvdec_core *core, dma_addr_t addr, u32 size)
+ 		long ret = wait_event_interruptible_timeout(wq, search_done,
+ 							   (HZ / 5));
+ 
++		if (ret == 0) {
++			/* Cold/stale PFIFO recovery: a blocked fetch holds
++			 * the shared PFIFO and the search-done interrupt
++			 * never propagates (observed as the "search
++			 * timeout" + "input parsing error (wp <=> wp)" pair
++			 * at session start, worst on the first run after
++			 * boot). Also closes the race where a spurious
++			 * SC_FOUND from a previous session's still-armed
++			 * search engine sets search_done between our clear
++			 * and the wait. Reset the search engine and re-arm
++			 * the exact same fetch once before giving up, so a
++			 * session's first buffers behave the same cold or
++			 * warm.
++			 */
++			amvdec_write_parser(core, PARSER_FETCH_CMD, 0);
++			amvdec_write_parser(core, PARSER_CONFIG,
++					    amvdec_read_parser(core, PARSER_CONFIG) |
++					    PARSER_SRRST);
++			udelay(50);
++			amvdec_write_parser(core, PFIFO_RD_PTR, 0);
++			amvdec_write_parser(core, PFIFO_WR_PTR, 0);
++			amvdec_write_parser(core, PARSER_CONTROL,
++					    ES_WRITE | ES_PARSER_START |
++					    ES_SEARCH |
++					    (size << ES_PACK_SIZE_BIT));
++			amvdec_write_parser(core, PARSER_FETCH_ADDR, addr);
++			amvdec_write_parser(core, PARSER_FETCH_CMD,
++					    (7 << FETCH_ENDIAN_BIT) |
++					    (size + SEARCH_PATTERN_LEN));
++			search_done = 0;
++			ret = wait_event_interruptible_timeout(wq, search_done,
++							       (HZ / 5));
++		}
+ 		if (ret == 0)
+ 			pr_info_ratelimited("esparser: search timeout (size=%u)\n",
+ 					    size);
+@@ -560,8 +593,11 @@ int esparser_power_up(struct amvdec_session *sess)
+ {
+ 	struct amvdec_core *core = sess->core;
+ 	struct amvdec_ops *vdec_ops = sess->fmt_out->vdec_ops;
++	int ret;
+ 
+-	reset_control_reset(core->esparser_reset);
++	ret = reset_control_reset(core->esparser_reset);
++	if (ret)
++		dev_warn(core->dev, "esparser: reset failed (%d)\n", ret);
+ 	amvdec_write_parser(core, PARSER_CONFIG,
+ 			    (10 << PS_CFG_PFIFO_EMPTY_CNT_BIT) |
+ 			    (1  << PS_CFG_MAX_ES_WR_CYCLE_BIT) |
+@@ -593,6 +629,12 @@ int esparser_power_up(struct amvdec_session *sess)
+ 		vdec_ops->conf_esparser(sess);
+ 
+ 	amvdec_write_parser(core, PARSER_INT_STATUS, 0xffff);
++	/* Drop any stale search-done left over from a previous session's
++	 * spurious SC_FOUND (the wait queue and flag are module-global):
++	 * without this the first esparser_write_data of the new session
++	 * can return before its fetch actually completed.
++	 */
++	search_done = 0;
+ 	/* bit0 = startcode-found interrupt: the vendor enables it alongside
+ 	 * the host bit; without it the parser search-done never propagates
+ 	 * and the MCU starves mid-slice
+@@ -603,6 +645,30 @@ int esparser_power_up(struct amvdec_session *sess)
+ 	return 0;
+ }
+ 
++/* Quiesce the parser at streamoff, while the dos_parser clock is still
++ * enabled. Without this the search engine stays armed (ES_SEARCH |
++ * ES_PARSER_START) with PARSER_VIDEO_START/END_PTR pointing at the
++ * 16 MiB vififo that vdec_stop_streaming frees immediately afterwards:
++ * the parser keeps scanning freed/reused CMA memory for start codes and
++ * fires spurious SC_FOUND interrupts into the module-global search_done
++ * until the next esparser_power_up. That cross-session state is the
++ * run3 preroll-death signature (first fetches of the next session time
++ * out with "input parsing error (wp <=> wp)").
++ */
++void esparser_power_down(struct amvdec_session *sess)
++{
++	struct amvdec_core *core = sess->core;
++
++	amvdec_write_parser(core, PARSER_FETCH_CMD, 0);
++	amvdec_write_parser(core, PARSER_CONTROL, 0);
++	amvdec_write_parser(core, PARSER_INT_ENABLE, 0);
++	amvdec_write_parser(core, PARSER_INT_STATUS, 0xffff);
++	amvdec_write_parser(core, PFIFO_RD_PTR, 0);
++	amvdec_write_parser(core, PFIFO_WR_PTR, 0);
++	/* stale completions must not leak into the next session */
++	search_done = 0;
++}
++
+ int esparser_init(struct platform_device *pdev, struct amvdec_core *core)
+ {
+ 	struct device *dev = &pdev->dev;
+diff --git a/esparser.h b/esparser.h
+index 6db5102..c1b824b 100644
+--- a/esparser.h
++++ b/esparser.h
+@@ -13,6 +13,7 @@
+ 
+ int esparser_init(struct platform_device *pdev, struct amvdec_core *core);
+ int esparser_power_up(struct amvdec_session *sess);
++void esparser_power_down(struct amvdec_session *sess);
+ 
+ /**
+  * esparser_queue_eos() - write End Of Stream sequence to the ESPARSER
+diff --git a/vdec.c b/vdec.c
+index ec40574..1c19ccf 100644
+--- a/vdec.c
++++ b/vdec.c
+@@ -129,6 +129,12 @@ static void vdec_poweroff(struct amvdec_session *sess)
+ 	if (codec_ops->drain)
+ 		codec_ops->drain(sess);
+ 
++	/* Quiesce the parser before its clock goes away and before
++	 * vdec_stop_streaming frees the vififo it still points at;
++	 * see esparser_power_down().
++	 */
++	esparser_power_down(sess);
++
+ 	vdec_ops->stop(sess);
+ 	clk_disable_unprepare(sess->core->dos_clk);
+ 	clk_disable_unprepare(sess->core->dos_parser_clk);
+@@ -971,6 +977,15 @@ static int vdec_close(struct file *file)
+ {
+ 	struct amvdec_session *sess = file_to_amvdec_session(file);
+ 
++	/* Flush the session's delayed works before anything is freed:
++	 * esparser_queue_work / resume_work touch sess->lock and
++	 * session state; a pending instance firing after kfree(sess)
++	 * is a use-after-free that can wedge the next session
++	 * (run3 preroll-death class).
++	 */
++	cancel_delayed_work_sync(&sess->esparser_queue_work);
++	cancel_delayed_work_sync(&sess->resume_work);
++
+ 	v4l2_m2m_ctx_release(sess->m2m_ctx);
+ 	v4l2_m2m_release(sess->m2m_dev);
+ 	v4l2_fh_del(&sess->fh, file);

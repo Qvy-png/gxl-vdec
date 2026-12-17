@@ -129,6 +129,12 @@ static void vdec_poweroff(struct amvdec_session *sess)
 	if (codec_ops->drain)
 		codec_ops->drain(sess);
 
+	/* Quiesce the parser before its clock goes away and before
+	 * vdec_stop_streaming frees the vififo it still points at;
+	 * see esparser_power_down().
+	 */
+	esparser_power_down(sess);
+
 	vdec_ops->stop(sess);
 	clk_disable_unprepare(sess->core->dos_clk);
 	clk_disable_unprepare(sess->core->dos_parser_clk);
@@ -970,6 +976,15 @@ err_free_sess:
 static int vdec_close(struct file *file)
 {
 	struct amvdec_session *sess = file_to_amvdec_session(file);
+
+	/* Flush the session's delayed works before anything is freed:
+	 * esparser_queue_work / resume_work touch sess->lock and
+	 * session state; a pending instance firing after kfree(sess)
+	 * is a use-after-free that can wedge the next session
+	 * (run3 preroll-death class).
+	 */
+	cancel_delayed_work_sync(&sess->esparser_queue_work);
+	cancel_delayed_work_sync(&sess->resume_work);
 
 	v4l2_m2m_ctx_release(sess->m2m_ctx);
 	v4l2_m2m_release(sess->m2m_dev);

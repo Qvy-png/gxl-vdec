@@ -1,0 +1,107 @@
+diff --git a/enc/encoder.c b/enc/encoder.c
+index 614bbec..16e1636 100644
+--- a/enc/encoder.c
++++ b/enc/encoder.c
+@@ -2778,6 +2778,11 @@ static s32 amvenc_loadmc(const char *p, struct encode_wq_s *wq)
+ 		enc_pr(LOG_ERROR,
+ 			"avc microcode fail ret=%d, name: %s, wq:%p.\n",
+ 			ret, p, (void *)wq);
++		/* Do not DMA an uninitialized/stale mc buffer into IMEM:
++		 * a garbage RISC image never signals the mailbox, so every
++		 * frame would time out instead of failing the start cleanly.
++		 */
++		return ret;
+ 	}
+ 
+ 	mc_addr_map = dma_map_single(
+@@ -3373,6 +3378,18 @@ static void amvenc_avc_start_cmd(struct encode_wq_s *wq,
+ 	encode_manager.encode_hw_status = request->cmd;
+ 	wq->hw_status = request->cmd;
+ 	WRITE_HREG(ENCODER_STATUS, request->cmd);
++
++	/* Self-healing mailbox re-arm on every command: the only other
++	 * unmask site is avc_prot_init(), which runs only on need_reset.
++	 * A coexisting decoder session (or any path that pulses the
++	 * SW_RESET1/RESET3 sub-units) can leave HCODEC_ASSIST_MBOX2
++	 * masked with need_reset already false, and then no completion
++	 * IRQ is ever delivered — every frame times out. Re-clearing a
++	 * not-yet-raised mailbox bit before kicking the ucode is safe.
++	 */
++	WRITE_HREG(HCODEC_IRQ_MBOX_CLR, 1);
++	WRITE_HREG(HCODEC_IRQ_MBOX_MASK, 1);
++
+ 	if ((request->cmd == ENCODER_IDR)
+ 		|| (request->cmd == ENCODER_NON_IDR)
+ 		|| (request->cmd == ENCODER_SEQUENCE)
+@@ -3443,8 +3460,28 @@ static s32 amvenc_avc_start(struct encode_wq_s *wq, u32 clock)
+ 
+ 	WRITE_HREG(HCODEC_ASSIST_MMC_CTRL1, 0x32);
+ 
+-	if (amvenc_loadmc(p, wq) < 0)
++	/* Hook up the completion IRQ before touching the hardware: the
++	 * per-instance free_irq in amvenc_avc_stop() means a failed start
++	 * must still leave the ISR installed for the retry paths.
++	 */
++	if (!encode_manager.irq_requested) {
++		if (encode_manager.irq_num >= 0 &&
++		    request_irq(encode_manager.irq_num, enc_isr, IRQF_SHARED,
++			"enc-irq", (void *)&encode_manager) == 0)
++			encode_manager.irq_requested = true;
++		else
++			encode_manager.irq_requested = false;
++	}
++
++	if (amvenc_loadmc(p, wq) < 0) {
++		/* Force the next request to redo the full reload +
++		 * reprogram (the ucode_mode != ucode_index mismatch
++		 * triggers reload_mc in amvenc_avc_start_cmd).
++		 */
++		encode_manager.need_reset = true;
++		encode_manager.ucode_index = ~0U;
+ 		return -EBUSY;
++	}
+ 	encode_manager.need_reset = true;
+ 	encode_manager.process_irq = false;
+ 	encode_manager.encode_hw_status = ENCODER_IDLE;
+@@ -3455,13 +3492,6 @@ static s32 amvenc_avc_start(struct encode_wq_s *wq, u32 clock)
+ 
+ 	ie_me_mode = (0 & ME_PIXEL_MODE_MASK) << ME_PIXEL_MODE_SHIFT;
+ 	avc_prot_init(wq, NULL, wq->pic.init_qppicture, true);
+-	if (!encode_manager.irq_requested) {
+-		if (request_irq(encode_manager.irq_num, enc_isr, IRQF_SHARED,
+-			"enc-irq", (void *)&encode_manager) == 0)
+-			encode_manager.irq_requested = true;
+-		else
+-			encode_manager.irq_requested = false;
+-	}
+ 
+ 	/* decoder buffer , need set before each frame start */
+ 	avc_init_dblk_buffer(wq->mem.dblk_buf_canvas);
+@@ -3512,7 +3542,7 @@ static s32 avc_init(struct encode_wq_s *wq)
+ 	enc_pr(LOG_DEBUG,
+ 		"init avc encode. microcode %d, ret=%d, wq:%p\n",
+ 		encode_manager.ucode_index, r, (void *)wq);
+-	return 0;
++	return r;
+ }
+ 
+ static s32 amvenc_avc_light_reset(struct encode_wq_s *wq, u32 value)
+@@ -4450,8 +4480,16 @@ static s32 encode_monitor_thread(void *data)
+ 						manager->context =
+ 						create_ge2d_work_queue();
+ #endif
+-					avc_init(first_wq);
+-					manager->inited = true;
++					/* Only mark initialized on success:
++					 * at boot the firmware may not be
++					 * readable yet (rootfs/udev not up);
++					 * keeping inited=false makes the next
++					 * request retry the full power-on +
++					 * ucode load instead of running the
++					 * session on dead hardware.
++					 */
++					manager->inited =
++						avc_init(first_wq) == 0;
+ 				}
+ 				spin_lock(&manager->event.sem_lock);
+ 				manager->current_wq = NULL;

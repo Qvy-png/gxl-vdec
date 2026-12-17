@@ -1277,6 +1277,14 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 	struct amvdec_core *core = sess->core;
 	unsigned long owner;
 
+	/* Declare the session dead FIRST: the ISR-thread strobe spin and
+	 * the decode ladder both test sess->codec_dead, so this makes a
+	 * lock holder abandon its dead spin and release hevc->lock
+	 * quickly instead of forcing us into the 30 s trylock bailout.
+	 */
+	sess->codec_dead = 1;
+	smp_mb();
+
 	hevc->preroll = 0;
 	cancel_delayed_work_sync(&hevc->preroll_poll);
 	cancel_delayed_work_sync(&hevc->decode_poll);
@@ -1295,8 +1303,14 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 				 * rather than hanging vb2 teardown forever:
 				 * freeing while the holder may still touch
 				 * it would be a use-after-free.
+				 * Detach priv so vdec_stop_streaming's
+				 * kfree(sess->priv) cannot free the hevc
+				 * struct the holder still locks on —
+				 * that UAF wedges the vdec IRQ thread and
+				 * kills preroll in every later session.
 				 */
 				dev_err(core->dev, "stop: bailout after 30s, leaking workspace\n");
+				sess->priv = NULL;
 				return 0;
 			}
 			ssleep(1);
