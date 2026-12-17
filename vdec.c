@@ -239,6 +239,12 @@ static int vdec_queue_setup(struct vb2_queue *q, unsigned int *num_buffers,
 			break;
 		case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
 			switch (sess->pixfmt_cap) {
+			case V4L2_PIX_FMT_NV12:
+				if (*num_planes != 1 ||
+				    sizes[0] < ALIGN(sess->width, 32) *
+					       ALIGN(sess->height, 16) * 3 / 2)
+					return -EINVAL;
+				break;
 			case V4L2_PIX_FMT_NV12M:
 				if (*num_planes != 2 ||
 				    sizes[0] < output_size ||
@@ -270,6 +276,11 @@ static int vdec_queue_setup(struct vb2_queue *q, unsigned int *num_buffers,
 		break;
 	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
 		switch (sess->pixfmt_cap) {
+		case V4L2_PIX_FMT_NV12:
+			sizes[0] = ALIGN(sess->width, 32) *
+				   ALIGN(sess->height, 16) * 3 / 2;
+			*num_planes = 1;
+			break;
 		case V4L2_PIX_FMT_NV12M:
 			sizes[0] = output_size;
 			sizes[1] = output_size / 2;
@@ -571,7 +582,19 @@ vdec_try_fmt_common(struct amvdec_session *sess, u32 size,
 			pixmp->pixelformat = fmt_out->pixfmts_cap[0];
 
 		memset(pfmt[1].reserved, 0, sizeof(pfmt[1].reserved));
-		if (pixmp->pixelformat == V4L2_PIX_FMT_NV12M) {
+		if (pixmp->pixelformat == V4L2_PIX_FMT_NV12) {
+			/* contiguous NV12: Y at 0 (bpl*ALIGN(h,16)),
+			 * UV immediately after — matches what the HCodec
+			 * encoder reads as one linear region, so dec->enc
+			 * needs no repack.
+			 */
+			u32 ypad = ALIGN(pixmp->width, 32) *
+				   ALIGN(pixmp->height, 16);
+
+			pfmt[0].sizeimage = ypad * 3 / 2;
+			pfmt[0].bytesperline = ALIGN(pixmp->width, 32);
+			pixmp->num_planes = 1;
+		} else if (pixmp->pixelformat == V4L2_PIX_FMT_NV12M) {
 			pfmt[0].sizeimage = output_size;
 			pfmt[0].bytesperline = ALIGN(pixmp->width, 32);
 

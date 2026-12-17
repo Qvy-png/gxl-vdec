@@ -146,6 +146,48 @@ static int set_canvas_yuv420m(struct amvdec_session *sess,
 	return 0;
 }
 
+/*
+ * Contiguous NV12: one buffer, Y at offset 0, UV at bpl*ALIGN(h,16).
+ * The hardware writes wherever the canvases point, so "contiguous" is
+ * achieved by programming the UV canvas to base + ypad. This is the
+ * exact layout the HCodec encoder reads, enabling zero-copy dec->enc.
+ */
+static int set_canvas_nv12(struct amvdec_session *sess,
+			   struct vb2_buffer *vb, u32 width,
+			   u32 height, u32 reg)
+{
+	struct amvdec_core *core = sess->core;
+	u8 canvas_id[NUM_CANVAS_NV12];
+	dma_addr_t buf_paddr[NUM_CANVAS_NV12];
+	dma_addr_t base = vb2_dma_contig_plane_dma_addr(vb, 0);
+	u32 ypad = width * ALIGN(sess->height, 16);
+	int ret, i;
+
+	for (i = 0; i < NUM_CANVAS_NV12; ++i) {
+		ret = canvas_alloc(sess, &canvas_id[i]);
+		if (ret)
+			return ret;
+	}
+	buf_paddr[0] = base;		/* Y  */
+	buf_paddr[1] = base + ypad;	/* UV contiguous */
+
+	meson_canvas_config(core->canvas, canvas_id[0], buf_paddr[0],
+			    width, height, MESON_CANVAS_WRAP_NONE,
+			    MESON_CANVAS_BLKMODE_LINEAR,
+			    MESON_CANVAS_ENDIAN_SWAP64);
+	meson_canvas_config(core->canvas, canvas_id[1], buf_paddr[1],
+			    width, height / 2, MESON_CANVAS_WRAP_NONE,
+			    MESON_CANVAS_BLKMODE_LINEAR,
+			    MESON_CANVAS_ENDIAN_SWAP64);
+
+	amvdec_write_dos(core, reg,
+			 ((canvas_id[1]) << 16) |
+			 ((canvas_id[1]) << 8)  |
+			 (canvas_id[0]));
+
+	return 0;
+}
+
 static int set_canvas_nv12m(struct amvdec_session *sess,
 			    struct vb2_buffer *vb, u32 width,
 			    u32 height, u32 reg)
@@ -204,6 +246,12 @@ int amvdec_set_canvases(struct amvdec_session *sess,
 		reg_cur = reg_base[reg_base_cur] + reg_num_cur * 4;
 
 		switch (pixfmt) {
+		case V4L2_PIX_FMT_NV12:
+			ret = set_canvas_nv12(sess, &buf->vb.vb2_buf, width,
+					      height, reg_cur);
+			if (ret)
+				return ret;
+			break;
 		case V4L2_PIX_FMT_NV12M:
 			ret = set_canvas_nv12m(sess, &buf->vb.vb2_buf, width,
 					       height, reg_cur);
