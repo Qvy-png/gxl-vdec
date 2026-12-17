@@ -142,7 +142,10 @@ static void __vdec_1_stop(struct amvdec_session *sess)
 	amvdec_write_dos(core, DOS_SW_RESET0, 0);
 	amvdec_read_dos(core, DOS_SW_RESET0);
 
-	/* enable vdec1 isolation */
+	/* enable vdec1 isolation — blind 0xc0 sets HEVC-side ISO bits and
+	 * clears (un-isolates) everything else incl. HCODEC: harmless to
+	 * the encoder because an un-isolated idle block cannot bus-fault.
+	 */
 	if (core->platform->revision == VDEC_REVISION_SM1)
 		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
 				   GEN_PWR_VDEC_1_SM1, GEN_PWR_VDEC_1_SM1);
@@ -195,14 +198,22 @@ static int vdec_1_start(struct amvdec_session *sess)
 	usleep_range(10, 20);
 
 	/* Reset VDEC1 */
-	amvdec_write_dos(core, DOS_SW_RESET0, 0xfffffffc);
+	/* merged: scope to VDEC_1 RISC bits (was a full-DOS 0xfffffffc pulse
+	 * that reset the co-resident HCODEC encoder mid-frame)
+	 */
+	amvdec_write_dos(core, DOS_SW_RESET0, BIT(12) | BIT(11));
 	amvdec_write_dos(core, DOS_SW_RESET0, 0x00000000);
 
-	amvdec_write_dos(core, DOS_GCLK_EN0, 0x3ff);
+	/* merged: RMW — blind 0x3ff cleared the encoder's GCLK bits 12..26 */
+	amvdec_write_dos(core, DOS_GCLK_EN0,
+			 amvdec_read_dos(core, DOS_GCLK_EN0) | 0x3ff);
 
 	/* enable VDEC Memories */
 	amvdec_write_dos(core, DOS_MEM_PD_VDEC, 0);
-	/* Remove VDEC1 Isolation */
+	/* Remove VDEC1 Isolation — blind clear is load-bearing: it
+	 * un-isolates every DOS unit the decode path may touch. It never
+	 * SETS encoder bits, so it is coexistence-safe as-is.
+	 */
 	if (core->platform->revision == VDEC_REVISION_SM1)
 		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
 				   GEN_PWR_VDEC_1_SM1, 0);

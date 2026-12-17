@@ -1177,7 +1177,30 @@ static struct platform_driver meson_vdec_driver = {
 		.of_match_table = vdec_dt_match,
 	},
 };
-module_platform_driver(meson_vdec_driver);
+
+/* merged HCodec: encoder core lives in enc/, initialized alongside decode */
+extern s32 __init hcodec_enc_init(void);
+extern void __exit hcodec_enc_exit(void);
+
+static int __init meson_hcodec_init(void)
+{
+	int ret = platform_driver_register(&meson_vdec_driver);
+
+	if (ret)
+		return ret;
+	if (hcodec_enc_init())
+		pr_info("meson_hcodec: encoder init failed, decode-only\n");
+	return 0;
+}
+
+static void __exit meson_hcodec_exit(void)
+{
+	hcodec_enc_exit();
+	platform_driver_unregister(&meson_vdec_driver);
+}
+
+module_init(meson_hcodec_init);
+module_exit(meson_hcodec_exit);
 
 MODULE_DESCRIPTION("Meson video decoder driver for GXBB/GXL/GXM/G12/SM1");
 MODULE_AUTHOR("Maxime Jourdan <mjourdan@baylibre.com>");
