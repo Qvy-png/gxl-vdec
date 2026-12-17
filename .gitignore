@@ -1,0 +1,4 @@
+*.o
+.*.cmd
+modules.order
+Module.symvers
