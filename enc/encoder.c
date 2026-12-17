@@ -2877,6 +2877,7 @@ static s32 avc_poweron(u32 clock)
 {
 	ulong flags;
 	u32 data32;
+	u32 mask;
 
 	data32 = 0;
 	amports_switch_gate("vdec", 1);
@@ -2899,13 +2900,15 @@ static s32 avc_poweron(u32 clock)
 		WRITE_AOREG(AO_RTI_PWR_CNTL_REG0,
 			(READ_AOREG(AO_RTI_PWR_CNTL_REG0) & (~0x18)));
 		udelay(10);
-		/* Powerup HCODEC */
-		/* [1:0] HCODEC */
-		WRITE_AOREG(AO_RTI_GEN_PWR_SLEEP0,
-				READ_AOREG(AO_RTI_GEN_PWR_SLEEP0) &
-				((get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
-				 get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2)
-				? ~0x1 : ~0x3));
+		/* Powerup HCODEC — atomic RMW (was read-then-write pair):
+		 * the gap between read and write could drop AO bits the
+		 * decoder set in between (shared AO syscon, no common
+		 * lock); regmap_update_bits serializes both sides.
+		 * [1:0] HCODEC on GX, [0] on SM1/TM2.
+		 */
+		mask = (get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
+			get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2) ? 0x1 : 0x3;
+		regmap_update_bits(venc_hw.ao, AO_RTI_GEN_PWR_SLEEP0, mask, 0);
 		udelay(10);
 		spin_unlock_irqrestore(&lock, flags);
 	}
@@ -2917,8 +2920,7 @@ static s32 avc_poweron(u32 clock)
 	 * Vendor order (clock -> mem -> ISO) works only on SM1+.
 	 */
 	if (get_cpu_type() < MESON_CPU_MAJOR_ID_G12A) {
-		WRITE_AOREG(AO_RTI_GEN_PWR_ISO0,
-			    READ_AOREG(AO_RTI_GEN_PWR_ISO0) & ~0x30);
+		regmap_update_bits(venc_hw.ao, AO_RTI_GEN_PWR_ISO0, 0x30, 0);
 		udelay(10);
 	}
 	WRITE_VREG(DOS_SW_RESET1, enc_reset1_sub_mask | BIT(12) | BIT(11));
@@ -2937,12 +2939,10 @@ static s32 avc_poweron(u32 clock)
 
 	if (get_cpu_type() >= MESON_CPU_MAJOR_ID_SC2) {
 	} else  {
-		/* Remove HCODEC ISO */
-		WRITE_AOREG(AO_RTI_GEN_PWR_ISO0,
-				READ_AOREG(AO_RTI_GEN_PWR_ISO0) &
-				((get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
-				  get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2)
-				? ~0x1 : ~0x30));
+		/* Remove HCODEC ISO — atomic RMW (see powerup note) */
+		mask = (get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
+			get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2) ? 0x1 : 0x30;
+		regmap_update_bits(venc_hw.ao, AO_RTI_GEN_PWR_ISO0, mask, 0);
 	}
 	udelay(10);
 	/* Disable auto-clock gate */
@@ -2960,6 +2960,7 @@ static s32 avc_poweron(u32 clock)
 static s32 avc_poweroff(void)
 {
 	ulong flags;
+	u32 mask;
 
 	if (get_cpu_type() >= MESON_CPU_MAJOR_ID_SC2) {
 		hcodec_clk_config(0);
@@ -2977,14 +2978,10 @@ static s32 avc_poweroff(void)
 		}
 		udelay(20);
 	} else {
-		/* enable HCODEC isolation */
-		spin_lock_irqsave(&lock, flags);
-		WRITE_AOREG(AO_RTI_GEN_PWR_ISO0,
-				READ_AOREG(AO_RTI_GEN_PWR_ISO0) |
-				((get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
-				  get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2)
-				? 0x1 : 0x30));
-		spin_unlock_irqrestore(&lock, flags);
+		/* enable HCODEC isolation — atomic RMW (see powerup note) */
+		mask = (get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
+			get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2) ? 0x1 : 0x30;
+		regmap_update_bits(venc_hw.ao, AO_RTI_GEN_PWR_ISO0, mask, mask);
 	}
 	spin_lock_irqsave(&lock, flags);
 	/* power off HCODEC memories */
@@ -3002,12 +2999,11 @@ static s32 avc_poweroff(void)
 	if (get_cpu_type() >= MESON_CPU_MAJOR_ID_SC2) {
 
 	} else {
-		/* HCODEC power off */
-		WRITE_AOREG(AO_RTI_GEN_PWR_SLEEP0,
-				READ_AOREG(AO_RTI_GEN_PWR_SLEEP0) |
-				((get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
-				  get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2)
-				? 0x1 : 0x3));
+		/* HCODEC power off — atomic RMW (see powerup note) */
+		mask = (get_cpu_type() == MESON_CPU_MAJOR_ID_SM1 ||
+			get_cpu_type() >= MESON_CPU_MAJOR_ID_TM2) ? 0x1 : 0x3;
+		regmap_update_bits(venc_hw.ao, AO_RTI_GEN_PWR_SLEEP0,
+				   mask, mask);
 	}
 
 	spin_unlock_irqrestore(&lock, flags);

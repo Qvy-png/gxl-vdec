@@ -145,15 +145,25 @@ static void __vdec_1_stop(struct amvdec_session *sess)
 	amvdec_write_dos(core, DOS_SW_RESET0, 0);
 	amvdec_read_dos(core, DOS_SW_RESET0);
 
-	/* enable vdec1 isolation — blind 0xc0 sets HEVC-side ISO bits and
-	 * clears (un-isolates) everything else incl. HCODEC: harmless to
-	 * the encoder because an un-isolated idle block cannot bus-fault.
+	/* enable vdec1 isolation — scoped RMW (was blind 0xc0). The blind
+	 * write set the VDEC_1 ISO bits (6|7) but also CLEARED the HCODEC
+	 * ISO bits (4|5). In transcode teardown the encoder powers off
+	 * asynchronously on the encode kthread (enc/encoder.c:4577, right
+	 * after the last drained frame) while gst stops the decoder
+	 * element in parallel; this write landing after avc_poweroff left
+	 * HCODEC un-isolated while powered off (SLEEP0[1:0] set,
+	 * DOS_MEM_PD_HCODEC all down) -> its outputs float on the DOS
+	 * bus -> the next avc_poweron boots the assist RISC into garbage
+	 * (the AO-class wedge: survives reload + warm reboot,
+	 * discharge-only). The stop path was never A/B-tested for
+	 * coexistence — only the start path was.
 	 */
 	if (core->platform->revision == VDEC_REVISION_SM1)
 		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
 				   GEN_PWR_VDEC_1_SM1, GEN_PWR_VDEC_1_SM1);
 	else
-		regmap_write(core->regmap_ao, AO_RTI_GEN_PWR_ISO0, 0xc0);
+		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
+				   0xc0, 0xc0);
 	/* power off vdec1 memories */
 	amvdec_write_dos(core, DOS_MEM_PD_VDEC, 0xffffffff);
 	/* power off vdec1 */
@@ -218,15 +228,19 @@ static int vdec_1_start(struct amvdec_session *sess)
 
 	/* enable VDEC Memories */
 	amvdec_write_dos(core, DOS_MEM_PD_VDEC, 0);
-	/* Remove VDEC1 Isolation — blind clear is load-bearing: it
-	 * un-isolates every DOS unit the decode path may touch. It never
-	 * SETS encoder bits, so it is coexistence-safe as-is.
+	/* Remove VDEC1 Isolation — clear everything EXCEPT HCODEC bits
+	 * [5:4]. The old blind ISO0=0 also un-isolated the sleeping
+	 * HCODEC (wedge vector, prevention hunk), but decode genuinely
+	 * needs the other units (parser/top/mpeg ISO [11:8],[3:0],[1:0])
+	 * un-isolated too: scoping to 0xc0 alone starved the esparser
+	 * data path (src_change NEEDS_RESUME fits=0, verified 2026-12-17).
 	 */
 	if (core->platform->revision == VDEC_REVISION_SM1)
 		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
 				   GEN_PWR_VDEC_1_SM1, 0);
 	else
-		regmap_write(core->regmap_ao, AO_RTI_GEN_PWR_ISO0, 0);
+		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
+				   (u32)~0x30, 0);
 	/* Reset DOS top registers */
 	amvdec_write_dos(core, DOS_VDEC_MCRCC_STALL_CTRL, 0);
 

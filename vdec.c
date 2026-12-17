@@ -1201,6 +1201,21 @@ static int vdec_probe(struct platform_device *pdev)
 		goto err_vdev_release;
 	}
 
+	/* Merged-module fix (2026-12-17, root cause of the "HCODEC wedge"):
+	 * the per-session vdec_poweroff() drops the shared "dos" clock
+	 * (HHI_GCLK_MPEG0 bit1 = the codec-DOS register BUS clock) to
+	 * refcount 0 after every decode session. The encoder never enables
+	 * it (its DT node has no "dos" clock), so its next power-on writes
+	 * into a clockless, dead window: reads 0, writes dropped, ucode
+	 * load fails, every frame -EIO. Hold it for the module's lifetime;
+	 * per-session enable/disable then just bumps the refcount.
+	 */
+	ret = clk_prepare_enable(core->dos_clk);
+	if (ret) {
+		dev_err(dev, "Failed to hold dos clock\n");
+		goto err_vdev_release;
+	}
+
 	return 0;
 
 err_vdev_release:
@@ -1213,6 +1228,7 @@ static void vdec_remove(struct platform_device *pdev)
 {
 	struct amvdec_core *core = platform_get_drvdata(pdev);
 
+	clk_disable_unprepare(core->dos_clk);
 	hcodec_vdec_core = NULL;
 	video_unregister_device(core->vdev_dec);
 	v4l2_device_unregister(&core->v4l2_dev);
