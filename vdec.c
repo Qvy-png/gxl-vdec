@@ -1072,6 +1072,16 @@ static const struct of_device_id vdec_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, vdec_dt_match);
 
+/* merged coexistence: the encoder's wedge self-heal must know whether a
+ * decode session is live before pulsing shared reset lines.
+ */
+static struct amvdec_core *hcodec_vdec_core;
+int hcodec_dec_is_busy(void);
+int hcodec_dec_is_busy(void)
+{
+	return hcodec_vdec_core && READ_ONCE(hcodec_vdec_core->cur_sess);
+}
+
 static int vdec_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -1084,7 +1094,7 @@ static int vdec_probe(struct platform_device *pdev)
 	core = devm_kzalloc(dev, sizeof(*core), GFP_KERNEL);
 	if (!core)
 		return -ENOMEM;
-
+	hcodec_vdec_core = core;
 	core->dev = dev;
 	platform_set_drvdata(pdev, core);
 
@@ -1203,6 +1213,7 @@ static void vdec_remove(struct platform_device *pdev)
 {
 	struct amvdec_core *core = platform_get_drvdata(pdev);
 
+	hcodec_vdec_core = NULL;
 	video_unregister_device(core->vdev_dec);
 	v4l2_device_unregister(&core->v4l2_dev);
 }

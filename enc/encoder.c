@@ -731,6 +731,10 @@ MODULE_PARM_DESC(enc_reset1_sub_mask, "SW_RESET1 sub-unit reset bits (0 = RISC-o
  */
 static atomic_t hcodec_enc_powered;
 int hcodec_enc_is_powered(void);
+/* merged: decoder session state, defined in vdec.c */
+int hcodec_dec_is_busy(void);
+/* consecutive per-frame hardware timeouts, drives wedge escalation */
+static int enc_fail_streak;
 int hcodec_enc_is_powered(void)
 {
 	return atomic_read(&hcodec_enc_powered);
@@ -3579,6 +3583,43 @@ static s32 amvenc_avc_light_reset(struct encode_wq_s *wq, u32 value)
 	return r;
 }
 
+/* Wedge self-heal: escalation reset (full SW_RESET1 + MEM_PD cycle +
+ * ucode reload) on 3 consecutive frame timeouts. VERDICT 2026-12-17:
+ * this fires correctly but does NOT clear the transcode-teardown wedge
+ * (survives reload, warm reboot, and this full cycle) — that wedge lives
+ * in the AO power sequencer; discharge is the only recovery. Keep the
+ * self-heal for the lighter ucode-corruption class; the real fix is
+ * PREVENTION of the wedge. Original note: vendor power-on reset insufficient
+ * HCODEC RISC/units are wedged (persistent "frame N: -5" that survives
+ * module reload and warm reboot — historically only a power discharge
+ * cleared it). Escalate: full SW_RESET1 block pulse + HCODEC memory
+ * power-cycle, then the normal light_reset cycle (poweroff/on + ucode
+ * reload + prot_init). Only while the decoder is idle: SW_RESET1's full
+ * pulse may touch units the decode path shares.
+ */
+static void amvenc_avc_hard_reset(struct encode_wq_s *wq)
+{
+	unsigned long flags;
+
+	if (hcodec_dec_is_busy()) {
+		enc_pr(LOG_ERROR, "hcodec: wedge w/o idle decoder; light reset only\n");
+		amvenc_avc_light_reset(wq, 30);
+		return;
+	}
+
+	enc_pr(LOG_INFO, "hcodec: wedge self-heal — full block reset + ucode reload\n");
+	amvenc_stop();
+	spin_lock_irqsave(&lock, flags);
+	WRITE_VREG(DOS_SW_RESET1, 0xffffffff);
+	udelay(200);
+	WRITE_VREG(DOS_SW_RESET1, 0);
+	WRITE_VREG(DOS_MEM_PD_HCODEC, 0xffffffff);
+	udelay(200);
+	WRITE_VREG(DOS_MEM_PD_HCODEC, 0);
+	spin_unlock_irqrestore(&lock, flags);
+	amvenc_avc_light_reset(wq, 30);
+}
+
 #ifdef CONFIG_CMA
 static u32 checkCMA(void)
 {
@@ -4195,6 +4236,7 @@ Again:
 				buf_start = getbuffer(wq, ref_id);
 				cache_flush(buf_start, flush_size);
 			}
+			enc_fail_streak = 0;
 		} else {
 			manager->encode_hw_status = ENCODER_ERROR;
 			enc_pr(LOG_DEBUG, "avc encode light reset --- ");
@@ -4214,7 +4256,12 @@ Again:
 				READ_HREG(HCODEC_ME_STATUS),
 				READ_HREG(HCODEC_MPC_E),
 				READ_HREG(DEBUG_REG));
-			amvenc_avc_light_reset(wq, 30);
+			if (++enc_fail_streak >= 3) {
+				enc_fail_streak = 0;
+				amvenc_avc_hard_reset(wq);
+			} else {
+				amvenc_avc_light_reset(wq, 30);
+			}
 		}
 
 		for (i = 0; i < request->plane_num; i++) {
