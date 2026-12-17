@@ -529,18 +529,20 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 	static const struct v4l2_event ev = {
 		.type = V4L2_EVENT_SOURCE_CHANGE,
 		.u.src_change.changes = V4L2_EVENT_SRC_CH_RESOLUTION };
+	bool sizes_match;
 
 	v4l2_ctrl_s_ctrl(sess->ctrl_min_buf_capture, dpb_size);
 
 	sess->bitdepth = bitdepth;
+
+	sizes_match = sess->width == width && sess->height == height;
 
 	/*
 	 * Check if the capture queue is already configured well for our
 	 * usecase. If so, keep decoding with it.
 	 */
 	if (sess->streamon_cap &&
-	    sess->width == width &&
-	    sess->height == height &&
+	    sizes_match &&
 	    dpb_size <= sess->num_dst_bufs) {
 		pr_info("src_change: direct resume DEFERRED (cap %ux%u dpb%u n%u)\n",
 			sess->width, sess->height, dpb_size,
@@ -553,6 +555,7 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 		 */
 		sess->status = STATUS_NEEDS_RESUME;
 		sess->changed_format = 1;
+		sess->resume_same_res = 0;
 		schedule_delayed_work(&sess->resume_work,
 				      msecs_to_jiffies(2));
 	} else {
@@ -564,8 +567,49 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
 		 */
 		sess->changed_format = amvdec_capture_fits(sess, width, height,
 							   dpb_size);
-		pr_info("src_change: NEEDS_RESUME fits=%d (son=%u w=%u h=%u num_dst=%u want %ux%u fifo=%pad+%u)\n",
-			sess->changed_format, sess->streamon_cap,
+		/*
+		 * Preroll-race fix: the parser can fire SRC_CHANGE before
+		 * gstreamer has had any chance to REQBUFS/QBUF on capture
+		 * (streamon_cap == 0, num_dst_bufs == 0). amvdec_capture_fits
+		 * is then 0 for the trivial reason "no buffers exist yet",
+		 * not because userspace must re-negotiate: the decoded size
+		 * equals what capture is already configured for
+		 * (sess->width/height come from S_FMT). Dead-ending here
+		 * (changed_format == 0) means nothing ever resumes the
+		 * decoder -> "pipeline doesn't want to preroll".
+		 *
+		 * When the sizes match this is a resume, not a reformat:
+		 * mark changed_format so the capture start_streaming path
+		 * (vdec.c) kicks the decoder once the first real buffers
+		 * are queued, and record resume_same_res as a second line
+		 * of defense if changed_format gets clobbered before then.
+		 * Do NOT schedule resume_work from here: it would fire
+		 * while num_dst_bufs == 0 and program the decoder with a
+		 * zero buffer count; buffer arrival is exactly what
+		 * start_streaming is hooked to, so stay deferred via the
+		 * buf_queue path.
+		 */
+		if (sizes_match) {
+			sess->changed_format = 1;
+			sess->resume_same_res = 1;
+			/*
+			 * Capture already streaming with buffers (only
+			 * reachable when dpb_size > num_dst_bufs, else the
+			 * DEFERRED branch took it): start_streaming will
+			 * not fire again, so poll-resume via resume_work —
+			 * safe because real buffers exist to program.
+			 */
+			if (sess->streamon_cap && sess->num_dst_bufs)
+				schedule_delayed_work(&sess->resume_work,
+						      msecs_to_jiffies(2));
+		} else {
+			/* real resolution change: keep changed_format
+			 * semantics (fits) so userspace re-negotiates */
+			sess->resume_same_res = 0;
+		}
+		pr_info("src_change: NEEDS_RESUME fits=%d smr=%u (son=%u w=%u h=%u num_dst=%u want %ux%u fifo=%pad+%u)\n",
+			sess->changed_format, sess->resume_same_res,
+			sess->streamon_cap,
 			sess->width, sess->height, sess->num_dst_bufs,
 			width, height, &sess->vififo_paddr, sess->vififo_size);
 	}

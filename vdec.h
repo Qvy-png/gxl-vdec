@@ -211,6 +211,9 @@ enum amvdec_status {
  * @keyframe_found: flag set once a keyframe has been parsed
  * @num_dst_bufs: number of destination buffers
  * @changed_format: the format changed
+ * @resume_same_res: the pending source-change reported the same resolution
+ *	 that capture is already configured for, so it is a resume (kick as
+ *	 soon as capture buffers exist), not a userspace re-negotiation
  * @canvas_alloc: array of all the canvas IDs allocated
  * @canvas_num: number of canvas IDs allocated
  * @vififo_vaddr: virtual address for the VIFIFO
@@ -266,6 +269,7 @@ struct amvdec_session {
 	unsigned int keyframe_found;
 	unsigned int num_dst_bufs;
 	unsigned int changed_format;
+	unsigned int resume_same_res;
 
 	u8 canvas_alloc[MAX_CANVAS];
 	u32 canvas_num;

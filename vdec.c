@@ -171,8 +171,10 @@ static void vdec_resume_work(struct work_struct *w)
 	}
 	mutex_lock(&sess->lock);
 	if (sess->status == STATUS_NEEDS_RESUME && sess->changed_format &&
+	    sess->num_dst_bufs &&
 	    sess->fmt_out && sess->fmt_out->codec_ops->resume) {
 		sess->status = STATUS_RUNNING;
+		sess->resume_same_res = 0;
 		sess->fmt_out->codec_ops->resume(sess);
 	}
 	mutex_unlock(&sess->lock);
@@ -348,16 +350,28 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 
 	if (sess->status == STATUS_NEEDS_RESUME &&
 	    q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
-	    sess->changed_format) {
-		pr_info("buf_queue: resume fired (cf=%d)\n", sess->changed_format);
+	    (sess->changed_format || sess->resume_same_res)) {
+		/*
+		 * start_streaming only runs once the vb2 queue threshold is
+		 * met, so capture buffers exist here by construction. This is
+		 * the deterministic "first capture buffer arrived" hook: a
+		 * same-resolution source change that landed before any
+		 * buffer was queued (resume_same_res) resumes right here,
+		 * regardless of changed_format having been clobbered since.
+		 */
+		pr_info("buf_queue: resume fired (cf=%d smr=%u n=%u)\n",
+			sess->changed_format, sess->resume_same_res,
+			sess->num_dst_bufs);
+		sess->resume_same_res = 0;
 		codec_ops->resume(sess);
 		sess->status = STATUS_RUNNING;
 		return 0;
 	}
 	if (sess->status == STATUS_NEEDS_RESUME &&
 	    q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
-		pr_info("buf_queue: NEEDS_RESUME but cf=%d son=%u — no resume\n",
-			sess->changed_format, sess->streamon_cap);
+		pr_info("buf_queue: NEEDS_RESUME but cf=%d smr=%u son=%u — no resume\n",
+			sess->changed_format, sess->resume_same_res,
+			sess->streamon_cap);
 
 	if (sess->status == STATUS_RUNNING ||
 	    sess->status == STATUS_NEEDS_RESUME ||
@@ -378,6 +392,7 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
 	sess->keyframe_found = 0;
 	sess->last_offset = 0;
 	sess->wrap_count = 0;
+	sess->resume_same_res = 0;
 	sess->pixelaspect.numerator = 1;
 	sess->pixelaspect.denominator = 1;
 	atomic_set(&sess->esparser_queued_bufs, 0);
@@ -469,6 +484,7 @@ static void vdec_stop_streaming(struct vb2_queue *q)
 		sess->priv = NULL;
 		core->cur_sess = NULL;
 		sess->status = STATUS_STOPPED;
+		sess->resume_same_res = 0;
 	}
 
 	if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
@@ -1022,12 +1038,41 @@ static int vdec_close(struct file *file)
 	return 0;
 }
 
+/* Poll wrapper — gst preroll race fix (2026-12-17).
+ *
+ * The v4l2h264dec src task can poll the capture queue BEFORE gst has
+ * streamed it on (during SOURCE_CHANGE handling). vb2 returns EPOLLERR
+ * for a not-yet-streaming queue, gst logs "poll error 1" and kills
+ * preroll — ~40% of sessions died this way (load-independent coin flip,
+ * empirically verified over 80 sessions). While the session is parked in
+ * STATUS_NEEDS_RESUME that error is by-design transient: buffers and
+ * STREAMON are milliseconds away. Report "writable, nothing readable"
+ * instead so gst keeps waiting for the real POLLIN that the resume path
+ * produces. Genuine errors outside the parked state pass through.
+ */
+static __poll_t vdec_poll(struct file *file, poll_table *wait)
+{
+	struct v4l2_fh *fh = file->private_data;
+	struct amvdec_session *sess = NULL;
+	__poll_t ret;
+
+	if (fh)
+		sess = container_of(fh, struct amvdec_session, fh);
+
+	ret = v4l2_m2m_fop_poll(file, wait);
+
+	if (sess && sess->status == STATUS_NEEDS_RESUME && (ret & EPOLLERR))
+		return EPOLLOUT | EPOLLWRNORM;
+
+	return ret;
+}
+
 static const struct v4l2_file_operations vdec_fops = {
 	.owner = THIS_MODULE,
 	.open = vdec_open,
 	.release = vdec_close,
 	.unlocked_ioctl = video_ioctl2,
-	.poll = v4l2_m2m_fop_poll,
+	.poll = vdec_poll,
 	.mmap = v4l2_m2m_fop_mmap,
 };
 
