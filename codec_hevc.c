@@ -616,6 +616,8 @@ struct hevc_sm {
 	unsigned long lcu_since; /* jiffies the current LCU value was seen */
 	u32 trig_ev;		/* ev_seq of the last trigger (once/picture) */
 	u32 recovers;		/* hevc_sm_recover() calls this session */
+	u32 last_rescue_rd;	/* port11: STREAM_RD at last 0e rescue */
+	u32 same_rd_streak;	/* port11: consecutive rescues at same rd */
 	int resync;		/* drop-and-resync-at-IDR pending */
 	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
 	 * (true AU boundary). The mid-stall rd the recovery otherwise
@@ -4930,14 +4932,42 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 			 * while the ladder was still resyncing (sm4/sm5).
 			 */
 			if (time_after_eq(jiffies, hevc->zeroe_next_jif)) {
+				u32 rd_now = amvdec_read_dos(core,
+							     HEVC_STREAM_RD_PTR);
+
 				hevc->zeroe_next_jif =
 					jiffies + msecs_to_jiffies(200);
 				hevc->zeroe_rescues++;
+				/* port11 (port10 trace): the rescue kept
+				 * re-anchoring to ONE stuck rd (frozen
+				 * 2a2349c0 across 71 rescues while wr
+				 * climbed 11.8MB) — re-anchoring to a
+				 * position the search engine already
+				 * failed at is a livelock. After 3
+				 * consecutive rescues at the same rd,
+				 * hand to the HW skip-until-IRAP engine
+				 * (reskip 0xc) instead: the search itself
+				 * discards to the next IDR — exactly the
+				 * resync gate we emulate in software.
+				 */
+				if (rd_now == hevc->sm.last_rescue_rd)
+					hevc->sm.same_rd_streak++;
+				else
+					hevc->sm.same_rd_streak = 0;
+				hevc->sm.last_rescue_rd = rd_now;
 				dev_info(core->dev,
-					 "hevc-sm: 0e rescue (sm mode, no abort) n=%d (dp=%d)\n",
+					 "hevc-sm: 0e rescue (sm mode, no abort) n=%d (dp=%d) rd=%08x streak=%u\n",
 					 hevc->zeroe_rescues,
-					 hevc->decode_pending);
-				codec_hevc_zeroe_rescue(hevc);
+					 hevc->decode_pending, rd_now,
+					 hevc->sm.same_rd_streak);
+				if (hevc->sm.same_rd_streak >= 3) {
+					hevc->sm.same_rd_streak = 0;
+					dev_info(core->dev,
+						 "hevc-sm: rd stuck -> reskip (HW skip-until-IRAP)\n");
+					hevc_sm_reskip(hevc);
+				} else {
+					codec_hevc_zeroe_rescue(hevc);
+				}
 			}
 			goto unlock;
 		}
