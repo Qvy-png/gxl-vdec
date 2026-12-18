@@ -2597,7 +2597,7 @@ static void codec_hevc_p10_recover(struct codec_hevc *hevc)
 	amvdec_write_parser(core, 0x8c, rd);
 
 	/* vendor DOS_SW_RESET3 pulse (vh265.c:7131) */
-	amvdec_write_dos(core, DOS_SW_RESET3,
+amvdec_write_dos(core, DOS_SW_RESET3,
 			 BIT(3) | BIT(4) | BIT(8) | BIT(11) | BIT(12) |
 			 BIT(14) | BIT(15) | BIT(17) | BIT(18) | BIT(19));
 	udelay(200);
@@ -2885,11 +2885,13 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 		 sbc, nb, dsz);
 
 	/* 1. amhevc_stop (UIBK rule: MPSR=0 AND CPSR=0 BEFORE SW_RESET3) */
+	pr_info("hevc-sm: step1 halt\n");
 	amvdec_write_dos(core, HEVC_MPSR, 0);
 	amvdec_write_dos(core, HEVC_CPSR, 0);
 	msleep(20);
 
 	/* 2. vendor DOS_SW_RESET3 pulse (vh265.c:7131 bit set) */
+	pr_info("hevc-sm: step sm-reset3\n");
 	amvdec_write_dos(core, DOS_SW_RESET3,
 			 BIT(3) | BIT(4) | BIT(8) | BIT(11) | BIT(12) |
 			 BIT(14) | BIT(15) | BIT(17) | BIT(18) | BIT(19));
@@ -2901,10 +2903,37 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	 * class). Keep clocks ON (DOS_GCLK_EN3 re-asserted right after,
 	 * same values as __vdec_hevc_start).
 	 */
+	pr_info("hevc-sm: step sm-memoff\n");
 	amvdec_write_dos(core, DOS_MEM_PD_HEVC, 0xffffffff);
 	udelay(500);
+	pr_info("hevc-sm: step sm-memon\n");
 	amvdec_write_dos(core, DOS_MEM_PD_HEVC, 0);
 	amvdec_write_dos(core, DOS_GCLK_EN3, 0xffffffff);
+
+	/* port10 (2026-12-18): the reset/mem-cycle wipes the assist
+	 * scratch ADDRESS registers (Dec-10 T6 finding: "SPS/VPS/PPS/RPS
+	 * were left 0 after recovery"). With RPM_BUFFER dead, the MCU
+	 * writes parsed metadata to a stale address and the host reads
+	 * 80008000 fakes forever — the exact post-recovery fake-parse
+	 * signature (ev=46 all-fake roll). Re-assert the start-time block.
+	 */
+	pr_info("hevc-sm: step scratch-restore\n");
+	amvdec_write_dos(core, HEVCD_IPP_LINEBUFF_BASE,
+			 hevc->workspace_paddr + IPP_OFFSET);
+	amvdec_write_dos(core, HEVC_RPM_BUFFER,
+			 hevc->workspace_paddr + RPM_OFFSET);
+	amvdec_write_dos(core, HEVC_SHORT_TERM_RPS,
+			 hevc->workspace_paddr + SH_TM_RPS_OFFSET);
+	amvdec_write_dos(core, HEVC_VPS_BUFFER,
+			 hevc->workspace_paddr + VPS_OFFSET);
+	amvdec_write_dos(core, HEVC_SPS_BUFFER,
+			 hevc->workspace_paddr + SPS_OFFSET);
+	amvdec_write_dos(core, HEVC_PPS_BUFFER,
+			 hevc->workspace_paddr + PPS_OFFSET);
+	amvdec_write_dos(core, HEVC_SAO_UP,
+			 hevc->workspace_paddr + SAO_UP_OFFSET);
+	amvdec_write_dos(core, LMEM_DUMP_ADR,
+			 hevc->workspace_paddr + LMEM_OFFSET);
 
 	/* 4. re-init: parser engine + cmd-ROM 37-word reupload (p10 body) */
 	amvdec_write_dos(core, HEVC_SHIFT_CONTROL,
