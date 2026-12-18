@@ -148,6 +148,24 @@ static void __vdec_hevc_stop(struct amvdec_session *sess)
 	if (sess->priv)
 		codec_ops->stop(sess);
 
+	/* port8 teardown-hang gate (.136, 2026-12-18: every board death
+	 * this evening landed within seconds of stop with a vb2
+	 * "buffer left active" warning — i.e. the parser fetch was
+	 * still live when the power-down sequence ran. Powering block
+	 * memories under a live AXI master is the documented hang
+	 * class (mirror of the bring-up partial order). If the fetch
+	 * is busy, LEAVE THE BLOCK POWERED: an idle-powered block is
+	 * harmless (the next start re-inits ISO/clocks/MEM_PD anyway),
+	 * a hung bus costs a power cycle. Do NOT clear PARSER START
+	 * here to force idle — clearing a live engine is the OTHER
+	 * documented hang.
+	 */
+	if (amvdec_read_dos(core, HEVC_STREAM_CONTROL) & BIT(1)) {
+		dev_warn(core->dev,
+			 "hevc-stop: fetch busy - leaving block powered (hang avoidance)\n");
+		return;
+	}
+
 	/* Enable VDEC_HEVC Isolation */
 	if (core->platform->revision == VDEC_REVISION_SM1)
 		regmap_update_bits(core->regmap_ao, AO_RTI_GEN_PWR_ISO0,
