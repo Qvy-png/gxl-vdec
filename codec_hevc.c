@@ -642,7 +642,10 @@ struct hevc_sm {
 /* Vendor decode-timeout watchdog constants (vh265.c:159 + line 95:
  * 200 ms window, count=2 re-checks => ~400 ms of zero LCU progress).
  */
-#define HEVC_SM_STALL_MS	200
+static int hevc_sm_stall_ms = 600;
+module_param(hevc_sm_stall_ms, int, 0644);
+MODULE_PARM_DESC(hevc_sm_stall_ms, "LCU-static stall threshold ms (default 600; merged AU1 decode runs 300-465ms)");
+#define HEVC_SM_STALL_MS	hevc_sm_stall_ms
 #define HEVC_SM_STALL_COUNT	2
 #define HEVC_SM_RECOVER_MAX	hevc_sm_recover_max
 /* Second-stall policy: hard cap on cheap NAL-skip re-skips per parse
@@ -4997,6 +5000,41 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		u32 nal_j = amvdec_read_dos(core, HEVC_ASSIST_SCRATCH_J);
 
 		hevc->rpm_param.p.m_nalUnitType = nal_j & 0x3f;
+		/* Stale-latch guard (trace-diff.md, .136 AU2 wall): the
+		 * 0x0e-rescue parse-next path can leave SCRATCH_J at the
+		 * PREVIOUS AU's type — IDR (20) was observed at AU2 while
+		 * the RPM block carried a byte-perfect P-header. An IDR
+		 * whose RPM contradicts it (non-I slice_type or POClsb!=0)
+		 * is impossible; trust the RPM and re-derive. Without this
+		 * the misclassified AU poisons POC/refs and parks the
+		 * parser core (pcst=0x84100013) ~1 AU after every IDR.
+		 */
+		if ((hevc->rpm_param.p.m_nalUnitType == NAL_UNIT_CODED_SLICE_IDR ||
+		     hevc->rpm_param.p.m_nalUnitType == NAL_UNIT_CODED_SLICE_IDR_N_LP) &&
+		    (hevc->rpm_param.p.slice_type > 2 ||
+		     hevc->rpm_param.p.POClsb != 0)) {
+			u32 alt = hevc->rpm_param.l.data[62] & 0x3f;
+
+			if (alt <= 21 && alt != NAL_UNIT_CODED_SLICE_IDR &&
+			    alt != NAL_UNIT_CODED_SLICE_IDR_N_LP)
+				hevc->rpm_param.p.m_nalUnitType = alt;
+			else if (hevc->rpm_param.p.slice_type <= 2)
+				hevc->rpm_param.p.m_nalUnitType = 1;
+			pr_info_ratelimited("hevc: SCRATCH_J stale (20) vs RPM type=%u poclsb=%u -> nal=%u\n",
+					    hevc->rpm_param.p.slice_type,
+					    hevc->rpm_param.p.POClsb,
+					    hevc->rpm_param.p.m_nalUnitType);
+		}
+		/* Latch-loss class 2 (AU3 poison on .136): SJ never
+		 * latched (reset 0x3f) -> derive from slice_type; any
+		 * non-IDR coded-slice value routes decode correctly.
+		 */
+		if (hevc->rpm_param.p.m_nalUnitType == 0x3f &&
+		    hevc->rpm_param.p.slice_type <= 2) {
+			hevc->rpm_param.p.m_nalUnitType = 1;
+			pr_info_ratelimited("hevc: SCRATCH_J un-latched (3f) -> nal=1 (type=%u)\n",
+					    hevc->rpm_param.p.slice_type);
+		}
 		if (hevc_vendor_mc && (nal_j & 0x3f) == 0x3f) {
 			/* vendor mc sometimes leaves SCRATCH_J reset;
 			 * RPM word 62 carries the NAL type reliably
