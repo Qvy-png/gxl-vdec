@@ -542,6 +542,7 @@ struct hevc_frame {
 	struct vb2_v4l2_buffer *vbuf;
 	u32 offset;
 	u32 poc;
+	u32 create_gen;		/* port13: pic_gen at creation (rollback marker) */
 
 	int referenced;
 	int show;
@@ -792,6 +793,17 @@ struct codec_hevc {
 
 	/* Whether we detected the bitstream as 10-bit */
 	int is_10bit;
+
+	/* port13: per-picture checkpoint (vendor backup_decode_state) */
+	u32 ck_pic_gen;
+	u32 ck_curr_poc;
+	u32 ck_col_poc;
+	u32 ck_prev_tid0_poc;
+	u32 ck_slice_addr;
+	u32 ck_slice_segment_addr;
+	u32 ck_frames_num;
+	u32 ck_valid;
+	u32 ck_retry_done;
 
 	/* hevc_vendor_sm: vendor DEC_STATUS discipline tracker */
 	struct hevc_sm sm;
@@ -1598,6 +1610,7 @@ codec_hevc_prepare_new_frame(struct amvdec_session *sess)
 	new_frame->unrefer_gen = -1;
 	new_frame->show = 1;
 	hevc->pic_gen++;
+	new_frame->create_gen = hevc->pic_gen;
 	new_frame->poc = hevc->curr_poc;
 	new_frame->cur_slice_type = params->p.slice_type;
 	new_frame->num_reorder_pic = params->p.sps_num_reorder_pics_0;
@@ -2328,6 +2341,21 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 	hevc_sm_note_command(hevc, HEVC_CODED_SLICE_SEGMENT_DAT,
 			     HEVC_SM_DECODE_ARMED);
 
+	/* port13: per-picture checkpoint at the decode-command site
+	 * (vendor vh265_start:13896 backup_decode_state equivalent).
+	 */
+	if (hevc_vendor_sm) {
+		hevc->ck_pic_gen = hevc->pic_gen;
+		hevc->ck_curr_poc = hevc->curr_poc;
+		hevc->ck_col_poc = hevc->col_poc;
+		hevc->ck_prev_tid0_poc = hevc->prev_tid0_poc;
+		hevc->ck_slice_addr = hevc->slice_addr;
+		hevc->ck_slice_segment_addr = hevc->slice_segment_addr;
+		hevc->ck_frames_num = hevc->frames_num;
+		hevc->ck_valid = 1;
+		hevc->ck_retry_done = 0;
+	}
+
 	/* two-phase tracking: the next event is this slice's decode-done */
 	hevc->decode_pending = true;
 	hevc->poll_stable = 0;
@@ -2784,6 +2812,63 @@ static void hevc_sm_wall_class(struct codec_hevc *hevc, u32 plcu)
 	else
 		pr_info("hevc-sm: wall S2(search-starved) sc=%08x ss=%08x vl=%08x fl=%08x lvl=%08x rd=%08x plcu=%08x\n",
 			sc, ss, vl, fl, lvl, rd, plcu);
+}
+
+/*
+ * port13: vendor restore_decode_state equivalent (docs/vendor-rollback.md).
+ * On a stall, roll BACKWARD to the last decode-command checkpoint and
+ * re-command the same AU: the one maneuver that never asks the search
+ * engine (dead on .136 post-park) for help. One retry per picture;
+ * escalation to the HW recover ladder is unchanged after that.
+ */
+static bool hevc_p13_try_rollback(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+	struct hevc_frame *tmp, *n;
+
+	if (!hevc->ck_valid || hevc->ck_retry_done)
+		return false;
+	hevc->ck_retry_done = 1;
+
+	dev_info(core->dev, "hevc-p13: rollback gen=%u->%u poc=%u->%u\n",
+		 hevc->pic_gen, hevc->ck_pic_gen, hevc->curr_poc,
+		 hevc->ck_curr_poc);
+
+	/* release post-checkpoint garbage frames (vendor "release error
+	 * buffer" sweep); keep cur_frame: the retry decodes into it.
+	 */
+	list_for_each_entry_safe(tmp, n, &hevc->ref_frames_list, list) {
+		if (tmp->create_gen <= hevc->ck_pic_gen || tmp == hevc->cur_frame)
+			continue;
+		if (tmp->vbuf)
+			vb2_buffer_done(&tmp->vbuf->vb2_buf,
+					VB2_BUF_STATE_QUEUED);
+		if (hevc->col_frame == tmp)
+			hevc->col_frame = NULL;
+		list_del(&tmp->list);
+		if (hevc->frames_num)
+			hevc->frames_num--;
+		kfree(tmp);
+	}
+
+	/* restore scalar state (vendor _bak set) */
+	hevc->curr_poc = hevc->ck_curr_poc;
+	hevc->col_poc = hevc->ck_col_poc;
+	hevc->prev_tid0_poc = hevc->ck_prev_tid0_poc;
+	hevc->slice_addr = hevc->ck_slice_addr;
+	hevc->slice_segment_addr = hevc->ck_slice_segment_addr;
+
+	/* DEC_RESULT_AGAIN: re-command decode of the same AU */
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+	hevc_mcu_kick(core);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	hevc->decode_pending = true;
+	hevc->poll_stable = 0;
+	hevc->lcu_progress = 0;
+	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
+	return true;
 }
 
 /*
@@ -3488,6 +3573,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 					 HEVC_SM_RECOVER_MAX);
 				hevc->poll_stable = 0;
 				hevc->lcu_progress = 0;
+				if (!hevc_p13_try_rollback(hevc)) {
 				hevc_sm_recover(hevc);
 				hevc->sm.resync = 1;
 				/* Round-3 resync burst feed: open the
@@ -3506,6 +3592,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->sm.last_parse_ts = jiffies;
 				/* keep the boot handshake watched */
 				codec_hevc_pswd_arm(hevc);
+				}
 			}
 		}
 		schedule_delayed_work(&hevc->decode_poll,
@@ -4384,6 +4471,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->decode_pending = false;
 				hevc->poll_stable = 0;
 				hevc->lcu_progress = 0;
+				if (!hevc_p13_try_rollback(hevc)) {
 				hevc_sm_recover(hevc);
 				hevc->sm.resync = 1;
 				/* Round-3 resync burst feed: keep the
@@ -4403,6 +4491,7 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 * post-recovery boot handshake
 				 */
 				codec_hevc_pswd_arm(hevc);
+				}
 				goto unlock;
 			}
 		} else {
