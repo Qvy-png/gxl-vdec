@@ -2860,6 +2860,22 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	u32 rdoff = rd - s0;
 	u32 nb = sbc - rem + rdoff;
 	int i;
+	u32 sc_now = amvdec_read_dos(core, HEVC_STREAM_CONTROL);
+
+	/* S1 gate (2026-12-18 late): once the SCRATCH_J guard moved the park
+	 * from AU2 (S2, fl=0, engine idle — recovery safe, 20x proven) to
+	 * AU4, the SM recovery began HARD-HANGING the bus: SW_RESET3 +
+	 * MEM_PD_HEVC cycle against a parser whose stream fetch is still
+	 * busy = reset a live AXI master (same class as the Dec-9
+	 * 'clearing a live armed engine mid-burst = AXI hard hang' rule).
+	 * If fetch-busy, skip the maneuver entirely: the resync watchdog
+	 * and caps will end the session gracefully instead.
+	 */
+	if (sc_now & BIT(1)) {
+		pr_info("hevc-sm: S1(fetch-busy sc=%08x) park — recovery skipped, abandon path\n",
+			sc_now);
+		return;
+	}
 
 	if (buf && rem > rdoff)
 		nb += buf;
