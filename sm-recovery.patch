@@ -1,0 +1,713 @@
+diff --git a/codec_hevc.c b/codec_hevc.c
+index 6bac291..faf7548 100644
+--- a/codec_hevc.c
++++ b/codec_hevc.c
+@@ -4,6 +4,8 @@
+  * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+  */
+ 
++#include <linux/firmware.h>
++
+ #include <media/v4l2-mem2mem.h>
+ #include <media/videobuf2-dma-contig.h>
+ 
+@@ -319,6 +321,27 @@ module_param(hevc_p13_search, int, 0644);
+ MODULE_PARM_DESC(hevc_p13_search, "P13: bit0=vendor search-arm (CTL 0xc + preroll 0xff), bit1=skip-engine disarm 0x2 at first slice (0=off=current)");
+ MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its protocol (MBOX0 wake, DECODE_SIZE watermark)");
+ 
++/*
++ * hevc_vendor_sm: vendor DEC_STATUS state-machine discipline (skeleton).
++ * When on, the per-picture command cycle is mirrored as an explicit
++ * state machine with the vendor's wait discipline: every DEC_STATUS
++ * command site is tracked (commands must PAIR with the AMRISC_MAIN_REQ
++ * kick — vendor vh265.c discipline), and at the work-context arbiter
++ * the host performs a BOUNDED wait for the MCU to consume the command
++ * (DEC_STATUS echo changes; vendor stop-path pattern vh265.c:7813).
++ * The wait is VERIFY-ONLY: it never gates or re-orders a kick (state-
++ * aware kick gating always regressed — P8a swarm verdict); it measures
++ * and logs stuck echoes so the port can be compared against the vendor
++ * protocol step-for-step. Default off == current behavior, untouched.
++ */
++bool hevc_vendor_sm;
++module_param(hevc_vendor_sm, bool, 0644);
++MODULE_PARM_DESC(hevc_vendor_sm, "Vendor DEC_STATUS state-machine discipline: track per-picture command cycle + bounded wait-for-consume checkpoints (0=off=current behavior)");
++
++static int hevc_sm_wait_ms = 50;
++module_param(hevc_sm_wait_ms, int, 0644);
++MODULE_PARM_DESC(hevc_sm_wait_ms, "vendor_sm: max ms a wait-for-consume checkpoint polls DEC_STATUS (work context only)");
++
+ static void codec_hevc_add_decode_size(struct amvdec_session *sess, u32 n);
+ static void codec_hevc_config_decode_size(struct amvdec_session *sess);
+ 
+@@ -542,6 +565,64 @@ struct hevc_frame {
+ 	u32 ref_num[2];
+ };
+ 
++/* ---------------------------------------------------------------------
++ * hevc_vendor_sm: per-picture vendor DEC_STATUS state-machine skeleton.
++ *
++ * Mirrors the vendor mc command discipline (vh265.c):
++ *   1. host writes DEC_STATUS=<command>  (0x4 parse-next, 0x5 decode,
++ *      0xff ACTION_DONE, 0xfd DEC_CONT, parse_type answer to SEARCH_DONE)
++ *   2. host PAIRS it with the AMRISC_MAIN_REQ kick (hevc_mcu_kick)
++ *   3. MCU CONSUMES the command by overwriting DEC_STATUS with its
++ *      response; the host may wait for that transition (bounded) —
++ *      vendor stop-path pattern vh265.c:7813
++ *   4. DECODE_SIZE watermark is topped up in lockstep with every
++ *      decode command (codec_hevc_config_decode_size)
++ *
++ * The tracker NEVER gates a kick: state-aware gating always regressed
++ * (P8a). It observes the proven reactive flow, counts wait-for-consume
++ * outcomes, and audits unpaired DEC_STATUS writes (the B2 ff/fd answer
++ * is deliberately unpaired — the vendor mc hot-polls DEC_STATUS there).
++ * All hooks are no-ops when hevc_vendor_sm=0.
++ * ---------------------------------------------------------------------
++ */
++enum hevc_sm_state {
++	HEVC_SM_IDLE = 0,
++	HEVC_SM_SEARCH_ARMED,	/* 0x4-kick out; awaiting NAL/search event */
++	HEVC_SM_NAL_SEEN,	/* MCU raised a search/parse event */
++	HEVC_SM_PARSE_ARMED,	/* parse_type command out; awaiting RPM */
++	HEVC_SM_DECODE_ARMED,	/* 0x5-kick out; awaiting decode-done */
++	HEVC_SM_WAIT_DATA,	/* BUFEMPTY: awaiting DECODE_SIZE top-up */
++};
++
++struct hevc_sm {
++	enum hevc_sm_state state;
++	u32 cmd;			/* last DEC_STATUS command written */
++	unsigned long cmd_jiffies;	/* when it was issued */
++	u32 commands;		/* paired DEC_STATUS+kick sites observed */
++	u32 unpaired_writes;	/* DEC_STATUS writes with no MAIN_REQ (B2 ff/fd) */
++	u32 waits_ok;		/* MCU consumed the command within the deadline */
++	u32 waits_timeout;	/* echo stuck past hevc_sm_wait_ms */
++	u32 events;		/* MCU events routed through the SM */
++
++	/* L3 progress-gated stall detector (vendor vh265_check_timer_func
++	 * discipline: decode_timeout_val=200ms, decode_timeout_count=2,
++	 * restart on LCU progress — vendor-spec.md §2).
++	 */
++	u32 lcu_last;		/* HEVC_PARSER_LCU_START at last sample */
++	u32 lcu_stuck;		/* consecutive samples with no LCU change */
++	unsigned long lcu_since; /* jiffies the current LCU value was seen */
++	u32 trig_ev;		/* ev_seq of the last trigger (once/picture) */
++	u32 recovers;		/* hevc_sm_recover() calls this session */
++	int resync;		/* drop-and-resync-at-IDR pending */
++};
++
++/* Vendor decode-timeout watchdog constants (vh265.c:159 + line 95:
++ * 200 ms window, count=2 re-checks => ~400 ms of zero LCU progress).
++ */
++#define HEVC_SM_STALL_MS	200
++#define HEVC_SM_STALL_COUNT	2
++#define HEVC_SM_RECOVER_MAX	5
++
+ struct codec_hevc {
+ 	struct mutex lock;
+ 
+@@ -676,8 +757,95 @@ struct codec_hevc {
+ 
+ 	/* Whether we detected the bitstream as 10-bit */
+ 	int is_10bit;
++
++	/* hevc_vendor_sm: vendor DEC_STATUS discipline tracker */
++	struct hevc_sm sm;
+ };
+ 
++static const char *hevc_sm_state_name(enum hevc_sm_state s)
++{
++	switch (s) {
++	case HEVC_SM_SEARCH_ARMED: return "SEARCH_ARMED";
++	case HEVC_SM_NAL_SEEN:     return "NAL_SEEN";
++	case HEVC_SM_PARSE_ARMED:  return "PARSE_ARMED";
++	case HEVC_SM_DECODE_ARMED: return "DECODE_ARMED";
++	case HEVC_SM_WAIT_DATA:    return "WAIT_DATA";
++	default:                   return "IDLE";
++	}
++}
++
++/* Record a DEC_STATUS command whose MAIN_REQ pair the CALLSITE already
++ * issued. Tracking only — never re-orders or gates the pair. */
++static void hevc_sm_note_command(struct codec_hevc *hevc, u32 cmd,
++				 enum hevc_sm_state next)
++{
++	if (!hevc_vendor_sm)
++		return;
++	hevc->sm.cmd = cmd;
++	hevc->sm.cmd_jiffies = jiffies;
++	hevc->sm.state = next;
++	hevc->sm.commands++;
++}
++
++/* Record a deliberately UNPAIRED DEC_STATUS write (B2 ff/fd answer:
++ * the vendor mc hot-polls DEC_STATUS there, no MAIN_REQ — vh265.c
++ * discipline comment at the top of this file). */
++static void hevc_sm_note_unpaired(struct codec_hevc *hevc, u32 cmd)
++{
++	if (!hevc_vendor_sm)
++		return;
++	hevc->sm.cmd = cmd;
++	hevc->sm.unpaired_writes++;
++}
++
++/* Record an MCU event (latched DEC_STATUS) advancing the SM. */
++static void hevc_sm_note_event(struct codec_hevc *hevc,
++			       enum hevc_sm_state next)
++{
++	if (!hevc_vendor_sm)
++		return;
++	hevc->sm.state = next;
++	hevc->sm.events++;
++}
++
++/*
++ * Vendor wait-for-consume checkpoint — WORK CONTEXT ONLY (it sleeps).
++ * The MCU consumes a command by overwriting DEC_STATUS with its
++ * response; a stuck echo past the deadline means the command was never
++ * taken (vendor vh265.c:7813 stop-path pattern, 10x20ms there).
++ * Verify-only: the caller continues with the proven reactive recipe
++ * regardless of the outcome. NOTE: in our GXL vendor-mc dialect the
++ * decode 0x5 completion keeps the echo (INTR 0x500 is the ack), so a
++ * timeout at a DECODE_ARMED checkpoint is EXPECTED protocol variance,
++ * not a fault — the counters separate the two cases by state.
++ */
++static bool hevc_sm_wait_consumed(struct codec_hevc *hevc)
++{
++	struct amvdec_core *core = hevc->sess->core;
++	unsigned long deadline;
++
++	if (!hevc_vendor_sm || !hevc->sm.commands)
++		return true;
++	deadline = jiffies + msecs_to_jiffies(hevc_sm_wait_ms);
++	for (;;) {
++		if (amvdec_read_dos(core, HEVC_DEC_STATUS_REG) != hevc->sm.cmd) {
++			hevc->sm.waits_ok++;
++			return true;
++		}
++		if (time_after(jiffies, deadline))
++			break;
++		usleep_range(500, 1000);
++	}
++	hevc->sm.waits_timeout++;
++	dev_info(core->dev,
++		 "hevc-sm: echo STUCK cmd=%02x held %dms state=%s (ok=%u to=%u ev=%u)\n",
++		 hevc->sm.cmd, hevc_sm_wait_ms,
++		 hevc_sm_state_name(hevc->sm.state),
++		 hevc->sm.waits_ok, hevc->sm.waits_timeout,
++		 hevc->sm.events);
++	return false;
++}
++
+ /* Re-program every workspace-derived SCRATCH pointer. SW_RESET3 in the
+  * recovery rungs wipes ALL of them; restoring only RPM/LMEM/AUX (as the
+  * rungs used to) leaves SPS/VPS/PPS/RPS/SAO/SCALELUT/DBLK at 0, so every
+@@ -1213,6 +1381,7 @@ static int codec_hevc_start(struct amvdec_session *sess)
+ 	mutex_init(&hevc->lock);
+ 	hevc->sess = sess;
+ 	hevc->decode_pending = false;
++	hevc->sm.state = HEVC_SM_IDLE;	/* hevc_vendor_sm tracker */
+ 	INIT_DELAYED_WORK(&hevc->decode_poll, codec_hevc_decode_poll);
+ 	sess->priv = hevc;
+ 	/* Watchdog from t=0: the preroll 5-kick can be swallowed by the
+@@ -1316,6 +1485,14 @@ static int codec_hevc_stop(struct amvdec_session *sess)
+ 			ssleep(1);
+ 		}
+ 	}
++	if (hevc_vendor_sm)
++		dev_info(core->dev,
++			 "hevc-sm: stop state=%s cmds=%u unpaired=%u events=%u ok=%u to=%u recovers=%u resync=%d\n",
++			 hevc_sm_state_name(hevc->sm.state),
++			 hevc->sm.commands, hevc->sm.unpaired_writes,
++			 hevc->sm.events, hevc->sm.waits_ok,
++			 hevc->sm.waits_timeout, hevc->sm.recovers,
++			 hevc->sm.resync);
+ 	codec_hevc_flush_output(sess);
+ 
+ 	if (hevc->workspace_vaddr)
+@@ -2105,6 +2282,11 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
+ 
+ 	/* Interrupt the firmware's processor */
+ 	hevc_mcu_kick(core);
++	/* hevc_vendor_sm: the write+kick pair above is the vendor
++	 * decode-command rung (DEC_STATUS=0x5 PAIRED with MAIN_REQ).
++	 */
++	hevc_sm_note_command(hevc, HEVC_CODED_SLICE_SEGMENT_DAT,
++			     HEVC_SM_DECODE_ARMED);
+ 
+ 	/* two-phase tracking: the next event is this slice's decode-done */
+ 	hevc->decode_pending = true;
+@@ -2478,6 +2660,266 @@ static void codec_hevc_p10_recover(struct codec_hevc *hevc)
+ 	dev_info(core->dev, "hevc-p10: recovery done, ACTION_DONE kicked\n");
+ }
+ 
++/*
++ * hevc_vendor_sm: uCode reload (loadmc). The MEM power-cycle below wipes
++ * the MCU instruction memory along with every register-derived state,
++ * so — unlike the vendor hevc_recover (whose amhevc_loadmc call is
++ * commented out because it never power-cycles the memories) — the SM
++ * rung MUST reload the uCode after the cycle. Mirrors
++ * vdec_hevc_load_firmware() (vdec_hevc.c:33) exactly: halt the MCU,
++ * DMA the IMEM image in, poll the DMA-done bit. Clocks are ON at this
++ * point (UIBK rule: writing ucode into a clock-gated core hangs the
++ * board — hevc_sm_recover re-asserts DOS_GCLK_EN3 before calling).
++ */
++static int hevc_sm_loadmc(struct codec_hevc *hevc)
++{
++	struct amvdec_session *sess = hevc->sess;
++	struct amvdec_core *core = sess->core;
++	const struct firmware *fw;
++	void *mc_addr;
++	dma_addr_t mc_addr_map;
++	size_t mc_size, imem_size;
++	const char *fwname = sess->fmt_out->firmware_path;
++	int ret, i = 400;
++
++	ret = request_firmware(&fw, fwname, core->dev_dec);
++	if (ret < 0) {
++		dev_err(core->dev_dec, "hevc-sm: loadmc fw %s fail %d\n",
++			fwname, ret);
++		return ret;
++	}
++
++	mc_size = round_up(fw->size, 4);
++	imem_size = min_t(size_t, fw->size, 4096 * 4);
++
++	mc_addr = dma_alloc_coherent(core->dev, mc_size, &mc_addr_map,
++				     GFP_KERNEL);
++	if (!mc_addr) {
++		release_firmware(fw);
++		return -ENOMEM;
++	}
++	memcpy(mc_addr, fw->data, fw->size);
++
++	amvdec_write_dos(core, HEVC_MPSR, 0);
++	amvdec_write_dos(core, HEVC_CPSR, 0);
++	amvdec_write_dos(core, HEVC_IMEM_DMA_ADR, mc_addr_map);
++	amvdec_write_dos(core, HEVC_IMEM_DMA_COUNT, imem_size / 4);
++	amvdec_write_dos(core, HEVC_IMEM_DMA_CTRL, (0x8000 | (7 << 16)));
++	while (i && (readl(core->dos_base + HEVC_IMEM_DMA_CTRL) & 0x8000)) {
++		i--;
++		usleep_range(100, 200);
++	}
++	ret = i ? 0 : -ENODEV;
++
++	dma_free_coherent(core->dev, mc_size, mc_addr, mc_addr_map);
++	release_firmware(fw);
++	dev_info(core->dev, "hevc-sm: loadmc %zu bytes %s %s\n",
++		 imem_size, fwname, ret ? "FAIL" : "ok");
++	return ret;
++}
++
++/*
++ * Wall-class discriminator at the trigger (freeze-re.md §6 pre-discriminator,
++ * reads only): STREAM_CONTROL(0xc404) bit1 = parser stream fetch busy;
++ * SHIFT_STATUS(0xc42c) bit2 = startcode searching; PARSER_VIDEO_LEVEL
++ * (parser +0x90) + PFIFO fetch level (parser +0x10) + STREAM_RD.
++ * busy=1 => S1 (parser-core fetch wedged — only the full reset clears it);
++ * otherwise S2 (search/shift starvation — a re-anchor could in theory win,
++ * but the abandon-and-resync rung covers both classes).
++ * Single pr_info: safe from the decode_poll work context.
++ */
++static void hevc_sm_wall_class(struct codec_hevc *hevc, u32 plcu)
++{
++	struct amvdec_core *core = hevc->sess->core;
++	u32 sc = amvdec_read_dos(core, HEVC_STREAM_CONTROL);
++	u32 ss = amvdec_read_dos(core, HEVC_SHIFT_STATUS);
++	u32 vl = amvdec_read_parser(core, 0x90);
++	u32 fl = amvdec_read_parser(core, 0x10);
++	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
++	u32 lvl = amvdec_read_dos(core, HEVC_STREAM_LEVEL);
++
++	if (sc & BIT(1))
++		pr_info("hevc-sm: wall S1(busy) sc=%08x ss=%08x vl=%08x fl=%08x lvl=%08x rd=%08x plcu=%08x\n",
++			sc, ss, vl, fl, lvl, rd, plcu);
++	else
++		pr_info("hevc-sm: wall S2(search-starved) sc=%08x ss=%08x vl=%08x fl=%08x lvl=%08x rd=%08x plcu=%08x\n",
++			sc, ss, vl, fl, lvl, rd, plcu);
++}
++
++/*
++ * hevc_vendor_sm recovery rung: the ABANDON-AND-RESYNC core recovery.
++ * Extends codec_hevc_p10_recover (the faithful vendor hevc_recover port)
++ * with the two levers the vendor ladder lacks but the freeze RE + UIBK
++ * findings demand for the parser-core shift-refill wall:
++ *   - MEM power-cycle (DOS_MEM_PD_HEVC) AFTER the SW_RESET3 pulse: the
++ *     UIBK "register resets don't help" class — the frozen cmd-26
++ *     element-read sequencer lives in the core's internal memories;
++ *   - uCode reload (loadmc) after the cycle, clocks kept ON.
++ * Exact order (hardware rules: AMRISC halted BEFORE SW_RESET3; parser
++ * writes only while powered; no STREAM_RD_PTR write while live — the rd
++ * reseed happens post-reset with the core halted):
++ *   1. amhevc_stop: MPSR=0 + CPSR=0, msleep(20)
++ *   2. DOS_SW_RESET3 pulse {3,4,8,11,12,14,15,17,18,19} then 0
++ *   3. DOS_MEM_PD_HEVC = 0xffffffff, udelay(500), = 0; re-assert GCLK
++ *   4. re-init: parser engine + 37-word cmd-ROM + stream reseed at the
++ *      saved rd + esparser PFIFO reset (p10 body)
++ *   5. PARSER_ES_CONTROL |= ES_VID_MAN_RD_PTR; PARSER_VIDEO_RP = rd;
++ *      clear ES_VID_MAN_RD_PTR (vendor vh265.c:7106/10121 bracket)
++ *   6. loadmc (uCode reload — clocks are ON, safe)
++ *   7. WAIT_FLAG=1, MBOX1 clr+mask, MPSR boot
++ *   8. DEC_STATUS=0xff ACTION_DONE + AMRISC_MAIN_REQ kick
++ * Caller holds hevc->lock, work context (msleep OK).
++ */
++static void hevc_sm_recover(struct codec_hevc *hevc)
++{
++	struct amvdec_session *sess = hevc->sess;
++	struct amvdec_core *core = sess->core;
++	u32 s0 = amvdec_read_dos(core, HEVC_STREAM_START_ADDR);
++	u32 s1 = amvdec_read_dos(core, HEVC_STREAM_END_ADDR);
++	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
++	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
++	u32 buf = s1 - s0;
++	u32 sbc = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
++	u32 dsz = amvdec_read_dos(core, HEVC_DECODE_SIZE);
++	u32 rem = buf ? sbc % buf : 0;
++	u32 rdoff = rd - s0;
++	u32 nb = sbc - rem + rdoff;
++	int i;
++
++	if (buf && rem > rdoff)
++		nb += buf;
++	dev_info(core->dev,
++		 "hevc-sm: RECOVER rd=%08x wr=%08x lvl=%08x sbc=%08x->%08x dsz=%08x\n",
++		 rd, wr, amvdec_read_dos(core, HEVC_STREAM_LEVEL),
++		 sbc, nb, dsz);
++
++	/* 1. amhevc_stop (UIBK rule: MPSR=0 AND CPSR=0 BEFORE SW_RESET3) */
++	amvdec_write_dos(core, HEVC_MPSR, 0);
++	amvdec_write_dos(core, HEVC_CPSR, 0);
++	msleep(20);
++
++	/* 2. vendor DOS_SW_RESET3 pulse (vh265.c:7131 bit set) */
++	amvdec_write_dos(core, DOS_SW_RESET3,
++			 BIT(3) | BIT(4) | BIT(8) | BIT(11) | BIT(12) |
++			 BIT(14) | BIT(15) | BIT(17) | BIT(18) | BIT(19));
++	udelay(200);
++	amvdec_write_dos(core, DOS_SW_RESET3, 0);
++
++	/* 3. MEM power-cycle AFTER the reset pulse, BEFORE any reload:
++	 * the "register resets don't help" lever (uibk mem-power-cycle
++	 * class). Keep clocks ON (DOS_GCLK_EN3 re-asserted right after,
++	 * same values as __vdec_hevc_start).
++	 */
++	amvdec_write_dos(core, DOS_MEM_PD_HEVC, 0xffffffff);
++	udelay(500);
++	amvdec_write_dos(core, DOS_MEM_PD_HEVC, 0);
++	amvdec_write_dos(core, DOS_GCLK_EN3, 0xffffffff);
++
++	/* 4. re-init: parser engine + cmd-ROM 37-word reupload (p10 body) */
++	amvdec_write_dos(core, HEVC_SHIFT_CONTROL,
++			 (3 << 6) | BIT(5) | BIT(2) | BIT(0));
++	amvdec_write_dos(core, HEVC_CABAC_CONTROL, 1);
++	amvdec_write_dos(core, HEVC_PARSER_CORE_CONTROL, 1);
++	amvdec_write_dos(core, HEVC_PARSER_VERSION, 0x5a5a55aa);
++	amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE, BIT(16));
++	for (i = 0; i < ARRAY_SIZE(vdec_hevc_parser_cmd); ++i)
++		amvdec_write_dos(core, HEVC_PARSER_CMD_WRITE,
++				 vdec_hevc_parser_cmd[i]);
++	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_0, PARSER_CMD_SKIP_CFG_0);
++	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_1, PARSER_CMD_SKIP_CFG_1);
++	amvdec_write_dos(core, HEVC_PARSER_CMD_SKIP_2, PARSER_CMD_SKIP_CFG_2);
++	amvdec_write_dos(core, HEVC_PARSER_IF_CONTROL,
++			 BIT(5) | BIT(2) | BIT(0));
++
++	/* stream regs reseed at the live position (core is halted: the
++	 * rd write is only legal post-reset, never on a live parser)
++	 */
++	amvdec_write_dos(core, HEVC_STREAM_START_ADDR, s0);
++	amvdec_write_dos(core, HEVC_STREAM_END_ADDR, s1);
++	amvdec_write_dos(core, HEVC_STREAM_RD_PTR, rd);
++	amvdec_write_dos(core, HEVC_STREAM_WR_PTR, wr);
++	amvdec_write_dos(core, HEVC_STREAM_CONTROL,
++			 amvdec_read_dos(core, HEVC_STREAM_CONTROL) |
++			 BIT(3) | BIT(0));
++	amvdec_write_dos(core, HEVC_STREAM_FIFO_CTL,
++			 amvdec_read_dos(core, HEVC_STREAM_FIFO_CTL) |
++			 BIT(29));
++	amvdec_write_dos(core, HEVC_SHIFT_BYTE_COUNT, nb);
++
++	if (amvdec_read_dos(core, HEVC_DECODE_SIZE) == 0) {
++		amvdec_write_dos(core, HEVC_DECODE_SIZE, (dsz - sbc) + nb);
++		dev_info(core->dev,
++			 "hevc-sm: dsz cleared by reset -> %08x\n",
++			 (dsz - sbc) + nb);
++	}
++
++	/* esparser PFIFO reset + refetch (proven rung25 recipe) */
++	amvdec_write_parser(core, 0x00,
++			    amvdec_read_parser(core, 0x00) | BIT(15));
++	udelay(50);
++	amvdec_write_parser(core, 0x00, 0);
++	amvdec_write_parser(core, 0x18, 0);
++	amvdec_write_parser(core, 0x1c, 0);
++	amvdec_write_parser(core, 0x30, 0xffff);
++
++	/* 5. vendor MAN_RD_PTR bracket (vh265.c:7106-7107 + 10121):
++	 * PARSER_ES_CONTROL(+0x5c) bit0 ES_VID_MAN_RD_PTR, write
++	 * PARSER_VIDEO_RP(+0x8c) = live rd, clear the bit again.
++	 */
++	rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
++	amvdec_write_parser(core, 0x5c,
++			    amvdec_read_parser(core, 0x5c) | BIT(0));
++	amvdec_write_parser(core, 0x8c, rd);
++	amvdec_write_parser(core, 0x5c,
++			    amvdec_read_parser(core, 0x5c) & ~BIT(0));
++	if (wr > rd)
++		esparser_refetch_region(sess, rd,
++					min_t(u32, wr - rd, 128 * SZ_1K));
++
++	codec_hevc_restore_scratch(hevc);
++	amvdec_write_dos(core, HEVC_AUX_ADR, hevc->aux_paddr);
++	amvdec_write_dos(core, HEVC_AUX_DATA_SIZE,
++			 (((SIZE_AUX) >> 4) << 16) | 0);
++
++	amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL,
++			 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL) &
++			 0x03ffffff);
++	amvdec_write_dos(core, HEVC_PARSER_INT_CONTROL,
++			 amvdec_read_dos(core, HEVC_PARSER_INT_CONTROL) |
++			 (3 << 29) | BIT(27) | BIT(24) | BIT(22) |
++			 BIT(7) | BIT(4) | BIT(0));
++	amvdec_write_dos(core, HEVC_SHIFT_STATUS,
++			 amvdec_read_dos(core, HEVC_SHIFT_STATUS) |
++			 BIT(1) | BIT(0));
++	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, 0);
++
++	/* vendor NAL_SEARCH_CTL auto mode; our proven auto value is 0x4 */
++	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
++
++	/* 6. reload the uCode: the MEM cycle wiped IMEM (clocks ON) */
++	if (hevc_sm_loadmc(hevc))
++		dev_warn(core->dev, "hevc-sm: loadmc failed — MCU may be dead\n");
++
++	/* 7. WAIT_FLAG=1, mbox1 clear+mask, boot the MCU */
++	amvdec_write_dos(core, HEVC_WAIT_FLAG, 1);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_CLR_REG, 1);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_FIQ_SEL, 0);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX1_MASK, 1);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_CLR_REG, 1);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_FIQ_SEL, 0);
++	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_MASK, 1);
++	amvdec_write_dos(core, HEVC_MPSR, 1);
++	udelay(200);
++
++	/* 8. DEC_STATUS=ACTION_DONE + MAIN_REQ: rebooted MCU boots into
++	 * its idle-poll and the auto-search resumes; the drop-and-resync
++	 * gate in the ISR body discards everything until the next IDR.
++	 */
++	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, HEVC_ACTION_DONE);
++	hevc_mcu_kick(core);
++	dev_info(core->dev, "hevc-sm: recovery done, ACTION_DONE kicked\n");
++}
++
+ /*
+  * P11: one-shot PARSER_CMD_FETCH (0xc450) pulse at the parked freeze.
+  * Firmware map (docs/mcu-firmware-regmap.md): CMD_FETCH is the ONLY
+@@ -2729,6 +3171,11 @@ static void codec_hevc_parse_next_kick(struct codec_hevc *hevc)
+ 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+ 			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+ 	hevc_mcu_kick(core);
++	/* hevc_vendor_sm: parse-next rung — DEC_STATUS=0x4 PAIRED with
++	 * MAIN_REQ (vendor vh265.c pairs every DEC_STATUS write).
++	 */
++	hevc_sm_note_command(hevc, HEVC_NAL_UNIT_CODED_SLICE_SEGMENT,
++			     HEVC_SM_SEARCH_ARMED);
+ 	codec_hevc_pswd_arm(hevc);
+ }
+ 
+@@ -2911,6 +3358,12 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+ 				 amvdec_read_dos(core, HEVC_MCPU_INTR_REQ),
+ 				 amvdec_read_dos(core, HEVC_DEC_STATUS_REG),
+ 				 hevc->swait_autonomous, hevc->swait_fallback);
++			/* hevc_vendor_sm: bounded wait-for-consume
++			 * checkpoint before the fallback parse kick
++			 * (work context). Verify-only: the kick proceeds
++			 * regardless (no gating).
++			 */
++			hevc_sm_wait_consumed(hevc);
+ 			codec_hevc_parse_next_kick(hevc);
+ 			goto unlock;
+ 		}
+@@ -3627,6 +4080,66 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+ 	st = amvdec_read_dos(core, HEVC_DEC_STATUS_REG);
+ 	plcu = amvdec_read_dos(core, HEVC_PARSER_LCU_START);
+ 
++	/* hevc_vendor_sm: L3 progress-gated stall detector (vendor
++	 * vh265_check_timer_func discipline: DEC_STATUS==0x5 &&
++	 * PARSER_LCU_START unchanged across >=2 samples spanning
++	 * >200ms => the parser-core shift-refill wall; any LCU advance
++	 * restarts the budget). On fire ONCE per picture: log the wall
++	 * class, run the abandon-and-resync recovery, then gate the
++	 * chain on the next IDR. Cap HEVC_SM_RECOVER_MAX per session;
++	 * beyond it fall through to the old abort path.
++	 */
++	if (hevc_vendor_sm) {
++		if (hevc->decode_pending &&
++		    st == HEVC_CODED_SLICE_SEGMENT_DAT) {
++			if (plcu != hevc->sm.lcu_last) {
++				hevc->sm.lcu_last = plcu;
++				hevc->sm.lcu_stuck = 0;
++				hevc->sm.lcu_since = jiffies;
++			} else if (++hevc->sm.lcu_stuck >= HEVC_SM_STALL_COUNT &&
++				   time_after(jiffies,
++					      hevc->sm.lcu_since +
++					      msecs_to_jiffies(HEVC_SM_STALL_MS)) &&
++				   hevc->sm.trig_ev != hevc->ev_seq) {
++				hevc->sm.trig_ev = hevc->ev_seq;
++				hevc->sm.lcu_stuck = 0;
++				hevc->sm.lcu_since = jiffies;
++				hevc_sm_wall_class(hevc, plcu);
++				if (hevc->sm.recovers >=
++				    HEVC_SM_RECOVER_MAX) {
++					dev_info(core->dev,
++						 "hevc-sm: recover cap %u reached -> abort\n",
++						 HEVC_SM_RECOVER_MAX);
++					amvdec_abort(sess);
++					goto unlock;
++				}
++				hevc->sm.recovers++;
++				dev_info(core->dev,
++					 "hevc-sm: STALL plcu=%08x >%dms -> recover %u/%u + resync-at-IDR\n",
++					 plcu, HEVC_SM_STALL_MS,
++					 hevc->sm.recovers,
++					 HEVC_SM_RECOVER_MAX);
++				/* abandon this picture: the recovery
++				 * reboots the core; everything until the
++				 * next IDR is dropped by the resync gate
++				 */
++				hevc->decode_pending = false;
++				hevc->poll_stable = 0;
++				hevc->lcu_progress = 0;
++				hevc_sm_recover(hevc);
++				hevc->sm.resync = 1;
++				/* keep the watchdog alive through the
++				 * post-recovery boot handshake
++				 */
++				codec_hevc_pswd_arm(hevc);
++				goto unlock;
++			}
++		} else {
++			hevc->sm.lcu_stuck = 0;
++			hevc->sm.lcu_since = jiffies;
++		}
++	}
++
+ 	/* RP-zero corruption watchdog: a healthy armed engine always
+ 	 * carries a live vififo address in VIDEO_RP. RP==0 with START
+ 	 * armed means the fetch is pointed at DRAM address 0 (never a
+@@ -3756,6 +4269,14 @@ static void codec_hevc_decode_poll(struct work_struct *w)
+ 			goto unlock;
+ 		dev_info(core->dev, "hevc-pol: vendor DONE st=%02x plcu=%05x\n",
+ 			 st, plcu);
++		/* hevc_vendor_sm: wait-for-consume checkpoint at the
++		 * decode-done arbiter (work context). In this dialect
++		 * the mc keeps echoing 0x5 on silent completion, so a
++		 * timeout here is the EXPECTED protocol variance vs the
++		 * vendor's clear-on-consume model — that delta is what
++		 * the counter documents for the spec.
++		 */
++		hevc_sm_wait_consumed(hevc);
+ 		codec_hevc_vendor_done(hevc);
+ 		goto unlock;
+ 	}
+@@ -3923,6 +4444,7 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 	 */
+ 	if (dec_status == 0x20 || dec_status == 0x24 || dec_status == 0x22) {
+ 		dev_info(core->dev_dec, "hevc-ev: BUFEMPTY st=%02x\n", dec_status);
++		hevc_sm_note_event(hevc, HEVC_SM_WAIT_DATA);
+ 		/* Never run the blocking esparser feed here: we hold
+ 		 * hevc->lock and esparser_write_data waits up to 200 ms
+ 		 * per attempt — under a BUFEMPTY storm that starves the
+@@ -3946,6 +4468,11 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 				codec_hevc_config_decode_size(sess);
+ 				amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+ 						 resp);
++				/* hevc_vendor_sm: deliberate UNPAIRED
++				 * write — vendor mc hot-polls DEC_STATUS
++				 * in this dialect (no MAIN_REQ).
++				 */
++				hevc_sm_note_unpaired(hevc, resp);
+ 				if (resp == HEVC_ACTION_DONE)
+ 					hevc->b2_ff++;
+ 				else
+@@ -3965,6 +4492,11 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+ 				 HEVC_CODED_SLICE_SEGMENT_DAT);
+ 		hevc_mcu_kick(core);
++		/* hevc_vendor_sm: BUFEMPTY answer rung (top-up + 0x5
++		 * PAIRED with MAIN_REQ).
++		 */
++		hevc_sm_note_command(hevc, HEVC_CODED_SLICE_SEGMENT_DAT,
++				     HEVC_SM_DECODE_ARMED);
+ 		goto unlock;
+ 	}
+ 	/* Our own MBOX0 doorbell (settled re-kicks) reads back the
+@@ -4078,6 +4610,10 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 			 hevc->a2_discard);
+ 		amvdec_write_dos(core, HEVC_DEC_STATUS_REG, parse_type);
+ 		hevc_mcu_kick(core);
++		/* hevc_vendor_sm: SEARCH_DONE answer rung —
++		 * DEC_STATUS=parse_type PAIRED with MAIN_REQ.
++		 */
++		hevc_sm_note_command(hevc, parse_type, HEVC_SM_PARSE_ARMED);
+ 		codec_hevc_pswd_arm(hevc);
+ 		goto unlock;
+ 	}
+@@ -4131,6 +4667,13 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 				 HEVC_CODED_SLICE_SEGMENT_DAT :
+ 				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+ 		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
++		/* hevc_vendor_sm: 0x0e rescue rung — DEC_STATUS paired
++		 * with the MBOX0 doorbell (not MAIN_REQ): the mc wait
++		 * loop polls the mailbox. Counted as unpaired-kick for
++		 * the audit; capped 8/session (cc83fe6).
++		 */
++		hevc_sm_note_unpaired(hevc, amvdec_read_dos(core,
++			HEVC_DEC_STATUS_REG));
+ 		codec_hevc_pswd_arm(hevc);
+ 		goto unlock;
+ 	}
+@@ -4183,6 +4726,7 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 	 * the DRAM block we read is the one the mc just wrote for THIS
+ 	 * picture, not the init-time content.
+ 	 */
++	hevc_sm_note_event(hevc, HEVC_SM_NAL_SEEN);
+ 	if (hevc_vendor_mc && !hevc_h11_skip) {
+ 		u32 f, wait = 50000;
+ 
+@@ -4328,7 +4872,15 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 		 hevc->rpm_param.p.CUR_RPS[2], hevc->rpm_param.p.CUR_RPS[3],
+ 		 hevc->rpm_param.p.CUR_RPS[4], hevc->rpm_param.p.CUR_RPS[5],
+ 		 hevc->rpm_param.p.CUR_RPS[6], hevc->rpm_param.p.CUR_RPS[7]);
+-	if (hevc->wait_keyframe) {
++	/* hevc_vendor_sm drop-and-resync: after hevc_sm_recover() the
++	 * core state is fresh but the bitstream position is mid-GOP —
++	 * every picture until the next IDR is undecodable garbage
++	 * (broken refs). Reuse the proven wait_keyframe skip rung:
++	 * non-IDR parse-done answers with a parse-next (no decode, no
++	 * output); IDR clears the gate and the chain resumes (the IDR
++	 * resets the DPB semantics anyway).
++	 */
++	if (hevc->wait_keyframe || (hevc_vendor_sm && hevc->sm.resync)) {
+ 		u32 nal_t = hevc->rpm_param.p.m_nalUnitType;
+ 
+ 		if (nal_t != NAL_UNIT_CODED_SLICE_IDR &&
+@@ -4336,6 +4888,11 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 			/* orphaned picture: skip decode, ask parser
+ 			 * for the next AU boundary
+ 			 */
++			if (hevc_vendor_sm && hevc->sm.resync &&
++			    !hevc->wait_keyframe)
++				dev_info_ratelimited(core->dev,
++					 "hevc-sm: resync drop nal=%u\n",
++					 nal_t);
+ 			hevc->decode_pending = false;
+ 			amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+ 					 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+@@ -4346,6 +4903,7 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
+ 		}
+ 		dev_info(core->dev, "hevc-ev: IDR reached, resume decode\n");
+ 		hevc->wait_keyframe = 0;
++		hevc->sm.resync = 0;
+ 		hevc->ff_n = 0;
+ 	}
+ 	if (codec_hevc_process_rpm(hevc)) {
