@@ -619,6 +619,8 @@ struct hevc_sm {
 	u32 recovers;		/* hevc_sm_recover() calls this session */
 	u32 last_rescue_rd;	/* port11: STREAM_RD at last 0e rescue */
 	u32 same_rd_streak;	/* port11: consecutive rescues at same rd */
+	u32 last_rescue_ev;	/* port15: ev_seq at last 0e rescue */
+	u32 noprog_streak;	/* port15: rescues with no parse-event progress */
 	int resync;		/* drop-and-resync-at-IDR pending */
 	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
 	 * (true AU boundary). The mid-stall rd the recovery otherwise
@@ -5105,6 +5107,35 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 					hevc_sm_reskip(hevc);
 				} else {
 					codec_hevc_zeroe_rescue(hevc);
+				}
+				/* port15: parse-side livelock escalation.
+				 * The round-2 trace shows a session can
+				 * live its whole window in 0e-rescue limbo
+				 * (dp=0, rescues=26, rc=0) without the
+				 * decode-side stall detector EVER arming —
+				 * so the rollback/recover ladder never
+				 * runs. If 5 consecutive rescues bring no
+				 * new parse event, force the ladder:
+				 * rollback first, HW recover after.
+				 */
+				if (hevc->ev_seq == hevc->sm.last_rescue_ev)
+					hevc->sm.noprog_streak++;
+				else
+					hevc->sm.noprog_streak = 0;
+				hevc->sm.last_rescue_ev = hevc->ev_seq;
+				if (hevc->sm.noprog_streak >= 5 &&
+				    hevc->sm.recovers < HEVC_SM_RECOVER_MAX) {
+					hevc->sm.noprog_streak = 0;
+					hevc->sm.recovers++;
+					dev_info(core->dev,
+						 "hevc-sm: parse-livelock -> forced rollback/recover %u/%u\n",
+						 hevc->sm.recovers,
+						 HEVC_SM_RECOVER_MAX);
+					if (!hevc_p13_try_rollback(hevc)) {
+						hevc_sm_recover(hevc);
+						hevc->sm.resync = 1;
+						sess->hevc_sm_burst = 1;
+					}
 				}
 			}
 			goto unlock;
