@@ -621,6 +621,8 @@ struct hevc_sm {
 	u32 same_rd_streak;	/* port11: consecutive rescues at same rd */
 	u32 last_rescue_ev;	/* port15: ev_seq at last 0e rescue */
 	u32 noprog_streak;	/* port15: rescues with no parse-event progress */
+	u32 last_dpb_adds;	/* port16: real-progress tracking */
+	u32 last_esc_rescues;
 	int resync;		/* drop-and-resync-at-IDR pending */
 	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
 	 * (true AU boundary). The mid-stall rd the recovery otherwise
@@ -806,6 +808,7 @@ struct codec_hevc {
 	u32 ck_frames_num;
 	u32 ck_valid;
 	u32 ck_retry_done;
+	u32 dpb_adds;		/* port16: pictures actually created */
 
 	/* hevc_vendor_sm: vendor DEC_STATUS discipline tracker */
 	struct hevc_sm sm;
@@ -1620,6 +1623,7 @@ codec_hevc_prepare_new_frame(struct amvdec_session *sess)
 
 	list_add_tail(&new_frame->list, &hevc->ref_frames_list);
 	hevc->frames_num++;
+	hevc->dpb_adds++;	/* port16: real-picture progress counter */
 	dev_info(core->dev, "DPB: +poc %u vbuf %u reorder %u (n=%u)\n",
 		 new_frame->poc, new_frame->vbuf->vb2_buf.index,
 		 new_frame->num_reorder_pic, hevc->frames_num);
@@ -5118,14 +5122,24 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 				 * new parse event, force the ladder:
 				 * rollback first, HW recover after.
 				 */
-				if (hevc->ev_seq == hevc->sm.last_rescue_ev)
+				/* port16: progress must be REAL pictures.
+				 * Round-11 trace: 87 rescues advanced
+				 * ev_seq via fake RPMs, so the ev-based
+				 * detector saw motion and escalated only
+				 * once. dpb_adds only counts frames that
+				 * reached the DPB — garbage cannot fake it.
+				 */
+				if (hevc->dpb_adds == hevc->sm.last_dpb_adds)
 					hevc->sm.noprog_streak++;
 				else
 					hevc->sm.noprog_streak = 0;
+				hevc->sm.last_dpb_adds = hevc->dpb_adds;
 				hevc->sm.last_rescue_ev = hevc->ev_seq;
-				if (hevc->sm.noprog_streak >= 5 &&
+				if ((hevc->sm.noprog_streak >= 5 ||
+				     (hevc->zeroe_rescues - hevc->sm.last_esc_rescues) >= 10) &&
 				    hevc->sm.recovers < HEVC_SM_RECOVER_MAX) {
 					hevc->sm.noprog_streak = 0;
+					hevc->sm.last_esc_rescues = hevc->zeroe_rescues;
 					hevc->sm.recovers++;
 					dev_info(core->dev,
 						 "hevc-sm: parse-livelock -> forced rollback/recover %u/%u\n",
