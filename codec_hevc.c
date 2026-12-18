@@ -3905,8 +3905,39 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 							min_t(u32, lvl, 128 * SZ_1K));
 					dev_info(core->dev, "hevc-pol: ff refetch lvl=%u\n", lvl);
 				}
-				hevc_mcu_kick(core);
-				amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+				/* port12: ff-storm dialect of the
+				 * stuck-rd livelock (port11 trace: 122
+				 * re-kicks at rd=2a2eb400, MCU answering
+				 * ff to every one). Same escape as the
+				 * 0e path: after 20 consecutive kicks at
+				 * an unchanged rd, hand to the HW
+				 * skip-until-IRAP engine instead of
+				 * kicking into the void.
+				 */
+				bool ff_escaped = false;
+
+				if (hevc_vendor_sm) {
+					u32 rd_ff = amvdec_read_dos(core,
+								    HEVC_STREAM_RD_PTR);
+
+					if (rd_ff == hevc->sm.last_rescue_rd)
+						hevc->sm.same_rd_streak++;
+					else
+						hevc->sm.same_rd_streak = 0;
+					hevc->sm.last_rescue_rd = rd_ff;
+					if (hevc->sm.same_rd_streak >= 20) {
+						hevc->sm.same_rd_streak = 0;
+						dev_info(core->dev,
+							 "hevc-pol: ff stuck rd=%08x -> reskip\n",
+							 rd_ff);
+						hevc_sm_reskip(hevc);
+						ff_escaped = true;
+					}
+				}
+				if (!ff_escaped) {
+					hevc_mcu_kick(core);
+					amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+				}
 				if (hevc->recheck_n % 10 == 2)
 					dev_info(core->dev, "hevc-pol: ff re-kick n=%d lvl=%08x q=%d mpc=%05x mpsr=%08x rd=%08x\n",
 						 hevc->recheck_n,
