@@ -27,6 +27,17 @@ static int hevc_feed_cap = 4;
 module_param(hevc_feed_cap, int, 0644);
 MODULE_PARM_DESC(hevc_feed_cap, "max HEVC src buffers queued in vififo before EAGAIN (0 = unlimited)");
 
+/* Feed-starvation retry cadence for esparser_queue_all_src(). The pump
+ * dies on -EAGAIN (gate closed) until an external event re-kicks it
+ * (src QBUF, dst buffer-done, BUFEMPTY ISR all re-kick with delay 0),
+ * but a vififo-space gate can reopen silently when the MCU merely
+ * consumes bytes - no event. The old hardcoded 10 ms made that a
+ * per-stall bubble; at HZ=250 the effective floor is 1 jiffy (4 ms).
+ */
+static int esparser_retry_ms = 2;
+module_param(esparser_retry_ms, int, 0644);
+MODULE_PARM_DESC(esparser_retry_ms, "delay before retrying a gated esparser feed pump, ms (min 1; effective granularity = 1 jiffy)");
+
 /* PARSER REGS (CBUS) */
 #define PARSER_CONTROL 0x00
 	#define ES_PACK_SIZE_BIT	8
@@ -507,7 +518,7 @@ void esparser_queue_all_src(struct work_struct *work)
 			 */
 			if (ret == -EAGAIN && !sess->should_stop)
 				schedule_delayed_work(&sess->esparser_queue_work,
-						      msecs_to_jiffies(10));
+						      msecs_to_jiffies(max_t(int, esparser_retry_ms, 1)));
 			break;
 		}
 	}

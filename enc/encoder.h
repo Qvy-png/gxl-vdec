@@ -333,6 +333,13 @@ struct encode_wq_s {
 	struct encode_picinfo_s pic;
 	struct encode_request_s request;
 	struct encode_cbr_s cbr_info;
+	/* CBR table refresh hoisting: the table is uniform (one QP byte),
+	 * and ConvertTable2Risc permutes equal u16 entries (involution on
+	 * uniform data), so an unchanged QP needs no rewrite/convert/flush.
+	 * cbr_dirty = memset done, DDR copy still stale.
+	 */
+	u32 cbr_qp;
+	bool cbr_dirty;
 	atomic_t request_ready;
 	wait_queue_head_t request_complete;
 };

@@ -106,12 +106,23 @@ static u32 clock_level = 6;
 static u32 encode_print_level = LOG_ERROR;
 
 static u32 no_timeout;
+
+/* Latency knob: busy-poll the latched completion status for up to
+ * enc_poll_ms before sleeping on the completion wait_queue. Cuts one
+ * tasklet->wake_up->scheduler round-trip per frame when the HW lands
+ * inside the window. 0 (default) = pure sleep, current behavior.
+ * Never printk here: this runs per frame on the hot path.
+ */
+static uint enc_poll_ms;
 static int nr_mode = -1;
 static u32 qp_table_debug;
 static u32 use_reset_control;
 static u32 use_ge2d;
 static u32 dump_input;
 static unsigned int enc_canvas_offset;
+/* per-frame CPU cost cuts (see perf3350/enc-cut README): 1 = enabled */
+static u32 enc_cbr_hoist = 1;
+static u32 enc_reset_pulse_merge = 1;
 
 #ifdef H264_ENC_SVC
 static u32 svc_enable; /* Enable sac feature or not */
@@ -2683,13 +2694,12 @@ static void amvenc_reset(void)
 			use_reset_control) {
 		hcodec_hw_reset();
 	} else {
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
+		/* The vendor 3x read-before/after idiom is legacy 32-bit
+		 * ARM posted-write padding; arm64 writel() already
+		 * carries the DMB, one trailing read flushes the write.
+		 */
 		WRITE_VREG(DOS_SW_RESET1, enc_reset1_sub_mask);
 		WRITE_VREG(DOS_SW_RESET1, 0);
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
 		READ_VREG(DOS_SW_RESET1);
 	}
 }
@@ -2700,14 +2710,9 @@ static void amvenc_start(void)
 			use_reset_control) {
 		hcodec_hw_reset();
 	} else {
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
 		WRITE_VREG(DOS_SW_RESET1,
 			(1 << 12) | (1 << 11));
 		WRITE_VREG(DOS_SW_RESET1, 0);
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
 		READ_VREG(DOS_SW_RESET1);
 	}
 
@@ -2730,17 +2735,11 @@ static void amvenc_stop(void)
 			use_reset_control) {
 		hcodec_hw_reset();
 	} else {
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
-
 		WRITE_VREG(DOS_SW_RESET1,
 			 enc_reset1_sub_mask | BIT(12) | BIT(11));
 
 		WRITE_VREG(DOS_SW_RESET1, 0);
 
-		READ_VREG(DOS_SW_RESET1);
-		READ_VREG(DOS_SW_RESET1);
 		READ_VREG(DOS_SW_RESET1);
 	}
 
@@ -3317,7 +3316,15 @@ static void amvenc_avc_start_cmd(struct encode_wq_s *wq,
 		reload_flag = 1;
 		encode_manager.need_reset = false;
 		encode_manager.encode_hw_status = ENCODER_IDLE;
-		amvenc_reset();
+		/* amvenc_stop() just pulsed SW_RESET1 with
+		 * enc_reset1_sub_mask | BIT(12)|BIT(11) and released it
+		 * -- a superset of amvenc_reset()'s mask, with nothing
+		 * programmed in between: the second pulse is a no-op.
+		 * enc_reset_pulse_merge=0 restores the vendor double
+		 * pulse for A/B.
+		 */
+		if (!enc_reset_pulse_merge)
+			amvenc_reset();
 		avc_canvas_init(wq);
 		avc_init_encoder(wq, (request->cmd == ENCODER_IDR) ? true : false);
 		avc_init_input_buffer(wq);
@@ -3853,8 +3860,17 @@ s32 avc_k_frame(struct encode_wq_s *wq, bool idr, u32 fmt, u32 y, u32 uv,
 	u32 w = wq->pic.encoder_width, h = wq->pic.encoder_height;
 	s32 r;
 
-	/* GXTVBB+ always run the ucode in CBR mode: per-MB QP from this table */
-	memset(wq->mem.cbr_info_ddr_virt_addr, qp, CBR_TABLE_SIZE);
+	/* GXTVBB+ always run the ucode in CBR mode: per-MB QP from this
+	 * table. With enc_cbr_hoist the 2 KB memset (and the kthread's
+	 * convert + clean below it) only runs when the QP actually
+	 * changed: the table is uniform, so re-memset/re-convert of the
+	 * same QP is a content no-op (see encoder.h cbr_dirty note).
+	 */
+	if (!enc_cbr_hoist || qp != wq->cbr_qp || !wq->cbr_dirty) {
+		memset(wq->mem.cbr_info_ddr_virt_addr, qp, CBR_TABLE_SIZE);
+		wq->cbr_qp = qp;
+		wq->cbr_dirty = true;
+	}
 	a[0] = idr ? ENCODER_IDR : ENCODER_NON_IDR;
 	a[1] = UCODE_MODE_FULL;
 	a[2] = DMA_BUFF;
@@ -4136,6 +4152,14 @@ static const struct file_operations amvenc_avc_fops = {
 };
 
 /* work queue function */
+static bool enc_hw_done(u32 status)
+{
+	return status == ENCODER_IDR_DONE ||
+	       status == ENCODER_NON_IDR_DONE ||
+	       status == ENCODER_SEQUENCE_DONE ||
+	       status == ENCODER_PICTURE_DONE;
+}
+
 static s32 encode_process_request(struct encode_manager_s *manager,
 	struct encode_queue_item_s *pitem)
 {
@@ -4143,7 +4167,7 @@ static s32 encode_process_request(struct encode_manager_s *manager,
 	struct encode_wq_s *wq = pitem->request.parent;
 	struct encode_request_s *request = &pitem->request;
 	u32 timeout = (request->timeout == 0) ?
-		1 : msecs_to_jiffies(request->timeout);
+		msecs_to_jiffies(1000) : msecs_to_jiffies(request->timeout);
 	u32 buf_start = 0;
 	u32 size = 0;
 	u32 flush_size = ((wq->pic.encoder_width + 31) >> 5 << 5) *
@@ -4155,12 +4179,14 @@ static s32 encode_process_request(struct encode_manager_s *manager,
 #ifdef H264_ENC_CBR
 	if (request->cmd == ENCODER_IDR || request->cmd == ENCODER_NON_IDR) {
 		if (request->flush_flag & AMVENC_FLUSH_FLAG_CBR
-			&& get_cpu_type() >= MESON_CPU_MAJOR_ID_GXTVBB) {
+			&& get_cpu_type() >= MESON_CPU_MAJOR_ID_GXTVBB
+			&& (!enc_cbr_hoist || wq->cbr_dirty)) {
 			void *vaddr = wq->mem.cbr_info_ddr_virt_addr;
 
 			ConvertTable2Risc(vaddr, 0xa00);
 			//buf_start = getbuffer(wq, ENCODER_BUFFER_CBR);
 			codec_mm_dma_flush(vaddr, wq->mem.cbr_info_ddr_size, DMA_TO_DEVICE);
+			wq->cbr_dirty = false;
 		}
 	}
 #endif
@@ -4169,6 +4195,25 @@ static s32 encode_process_request(struct encode_manager_s *manager,
 
 Again:
 	amvenc_avc_start_cmd(wq, request);
+
+	/* enc_poll_ms: poll the ISR-latched status (NOT the raw
+	 * ENCODER_STATUS reg: the post-wait bookkeeping below keys on
+	 * manager->encode_hw_status, which only enc_isr writes) for up
+	 * to enc_poll_ms before sleeping. If the IRQ lands inside the
+	 * window we skip the sleep+wake entirely; the wait_event below
+	 * still re-checks its condition on entry, so a completion that
+	 * arrives mid-transition cannot be lost.
+	 */
+	if (enc_poll_ms) {
+		unsigned long poll_deadline = jiffies +
+			msecs_to_jiffies(enc_poll_ms);
+
+		while (!enc_hw_done(READ_ONCE(manager->encode_hw_status))) {
+			if (time_after(jiffies, poll_deadline))
+				break;
+			cpu_relax();
+		}
+	}
 
 	if (no_timeout) {
 		wait_event_interruptible(manager->event.hw_complete,
@@ -5277,6 +5322,8 @@ MODULE_PARM_DESC(encode_print_level, "\n encode_print_level\n");
 
 module_param(no_timeout, uint, 0664);
 MODULE_PARM_DESC(no_timeout, "\n no_timeout flag for process request\n");
+module_param(enc_poll_ms, uint, 0644);
+MODULE_PARM_DESC(enc_poll_ms, "busy-poll encode completion status up to N ms before sleeping on the IRQ wake (0 = off, default)");
 
 module_param(nr_mode, int, 0664);
 MODULE_PARM_DESC(nr_mode, "\n nr_mode option\n");
@@ -5292,6 +5339,12 @@ MODULE_PARM_DESC(use_ge2d, "\n use_ge2d\n");
 
 module_param(dump_input, uint, 0664);
 MODULE_PARM_DESC(dump_input, "\n dump_input\n");
+
+module_param(enc_cbr_hoist, uint, 0664);
+MODULE_PARM_DESC(enc_cbr_hoist, "\n 1: skip per-frame CBR table memset/convert/clean when QP unchanged (default); 0: vendor behavior\n");
+
+module_param(enc_reset_pulse_merge, uint, 0664);
+MODULE_PARM_DESC(enc_reset_pulse_merge, "\n 1: skip the redundant SW_RESET1 sub-unit pulse after amvenc_stop() (default); 0: vendor double pulse\n");
 
 #ifdef H264_ENC_SVC
 module_param(svc_enable, uint, 0664);
