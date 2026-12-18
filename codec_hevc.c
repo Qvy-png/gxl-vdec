@@ -2179,6 +2179,17 @@ static void codec_hevc_update_pocs(struct amvdec_session *sess)
 		poc_msb = 0;
 
 	hevc->curr_poc = (poc_msb + poc_lsb);
+	/* port14: POC underflow rebase. Mid-GOP entry after a park can
+	 * drive the msb correction negative (u32 wrap: poc=4294967178
+	 * observed in the port13 trace, poisoning checkpoint + refs).
+	 * Continuity is already broken there; rebase to raw lsb.
+	 */
+	if (hevc->curr_poc >= 0x80000000) {
+		hevc->curr_poc = poc_lsb;
+		hevc->prev_tid0_poc = poc_lsb;
+		pr_info_ratelimited("hevc: POC underflow rebased to %u\n",
+				    poc_lsb);
+	}
 	if ((temporal_id - 1) == 0)
 		hevc->prev_tid0_poc = hevc->curr_poc;
 }
@@ -2352,7 +2363,8 @@ static int codec_hevc_process_segment(struct amvdec_session *sess)
 		hevc->ck_slice_addr = hevc->slice_addr;
 		hevc->ck_slice_segment_addr = hevc->slice_segment_addr;
 		hevc->ck_frames_num = hevc->frames_num;
-		hevc->ck_valid = 1;
+		/* port14: never checkpoint garbage POC state */
+		hevc->ck_valid = (hevc->curr_poc < 0x80000000) ? 1 : 0;
 		hevc->ck_retry_done = 0;
 	}
 
@@ -2867,6 +2879,12 @@ static bool hevc_p13_try_rollback(struct codec_hevc *hevc)
 	hevc->decode_pending = true;
 	hevc->poll_stable = 0;
 	hevc->lcu_progress = 0;
+	/* port14: the retry's follow-up search needs feed continuity
+	 * (port13 trace: retry died on RP==WP empty search) — open the
+	 * burst bypass and re-arm the pump, same as the recover rung.
+	 */
+	sess->hevc_sm_burst = 1;
+	esparser_rearm_feed(sess);
 	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 	return true;
 }
