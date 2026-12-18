@@ -400,6 +400,14 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 
 		if (sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC &&
 		    hevc_feed_cap &&
+		    /* hevc_sm_burst (round-3): during the SM resync
+		     * window outputs are suppressed, so queued_bufs
+		     * never drains and this cap gate starves the feed
+		     * before the next IDR is ever parsed. Bypass the
+		     * cap; the vififo free-space gate above still
+		     * bounds the feed (returns -EAGAIN when full).
+		     */
+		    !sess->hevc_sm_burst &&
 		    atomic_read(&sess->esparser_queued_bufs) > hevc_feed_cap)
 			return -EAGAIN;
 
@@ -574,6 +582,15 @@ void esparser_rearm_feed(struct amvdec_session *sess)
 	atomic_set(&sess->esparser_queued_bufs,
 		   v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx));
 	sess->esparser_force_pending = 1;
+	/* Round-3 resync burst feed: the rebase above only rebases the
+	 * counter and force_pending pushes ONE buffer past the gates —
+	 * with outputs suppressed during resync the cap gate re-closes
+	 * after ~4-5 AUs and the IDR bytes are never fed. Open the
+	 * burst window here (hevc_vendor_sm-only caller: hevc_sm_recover)
+	 * so the pump fills the vififo until the vififo-space gate
+	 * closes; cleared when the resync gate reaches the IDR.
+	 */
+	sess->hevc_sm_burst = 1;
 	schedule_delayed_work(&sess->esparser_queue_work,
 			      msecs_to_jiffies(max_t(int, esparser_retry_ms,
 						     1)));

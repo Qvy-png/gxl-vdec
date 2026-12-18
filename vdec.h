@@ -266,6 +266,16 @@ struct amvdec_session {
 	unsigned int codec_dead;
 	/* ladder asks the feed work to force one buffer past the gates */
 	unsigned int esparser_force_pending;
+	/* hevc_vendor_sm resync burst: while set, the HEVC hevc_feed_cap
+	 * gate in esparser_queue_full() is bypassed so the vififo can
+	 * fill aggressively during the drop-and-resync window (outputs
+	 * are suppressed there, so queued_bufs never drains and the cap
+	 * would starve the feed before the next IDR is ever parsed).
+	 * The vififo-free-space gate still bounds the feed. Set when
+	 * sm.resync arms / esparser_rearm_feed runs; cleared when the
+	 * resync gate reaches the IDR. Never set with hevc_vendor_sm=0.
+	 */
+	unsigned int hevc_sm_burst;
 	unsigned int keyframe_found;
 	unsigned int num_dst_bufs;
 	unsigned int changed_format;

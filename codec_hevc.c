@@ -335,6 +335,9 @@ MODULE_PARM_DESC(hevc_vendor_mc, "Use the 2021 vendor gxl_hevc.bin uCode + its p
  * protocol step-for-step. Default off == current behavior, untouched.
  */
 bool hevc_vendor_sm;
+static int hevc_sm_recover_max = 5;
+module_param(hevc_sm_recover_max, int, 0644);
+MODULE_PARM_DESC(hevc_sm_recover_max, "SM full-recover budget per session (default 5; raise on boards with early deterministic walls)");
 module_param(hevc_vendor_sm, bool, 0644);
 MODULE_PARM_DESC(hevc_vendor_sm, "Vendor DEC_STATUS state-machine discipline: track per-picture command cycle + bounded wait-for-consume checkpoints (0=off=current behavior)");
 
@@ -641,7 +644,7 @@ struct hevc_sm {
  */
 #define HEVC_SM_STALL_MS	200
 #define HEVC_SM_STALL_COUNT	2
-#define HEVC_SM_RECOVER_MAX	5
+#define HEVC_SM_RECOVER_MAX	hevc_sm_recover_max
 /* Second-stall policy: hard cap on cheap NAL-skip re-skips per parse
  * stall episode (an episode runs from one parse-done to the next; the
  * escalation ladder uses at most one re-skip before the full recover,
@@ -665,6 +668,7 @@ struct codec_hevc {
 	bool decode_pending;
 	int rpm_dumped;
 	int zeroe_rescues;	/* search-error (0x0e) rescues this session */
+	unsigned long zeroe_next_jif; /* round-3: SM-mode 0e rescue rate limit */
 	struct delayed_work decode_poll;
 	u32 poll_plcu;
 	u32 poll_shift;
@@ -3426,6 +3430,13 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->lcu_progress = 0;
 				hevc_sm_recover(hevc);
 				hevc->sm.resync = 1;
+				/* Round-3 resync burst feed: open the
+				 * hevc_feed_cap bypass for the whole
+				 * resync window (rearm_feed already set
+				 * it inside hevc_sm_recover; this keeps
+				 * the invariant resync==1 => burst==1).
+				 */
+				sess->hevc_sm_burst = 1;
 				/* fresh episode: the recover's own
 				 * re-skip (step 9) gets a full window
 				 */
@@ -4284,6 +4295,11 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->lcu_progress = 0;
 				hevc_sm_recover(hevc);
 				hevc->sm.resync = 1;
+				/* Round-3 resync burst feed: keep the
+				 * invariant resync==1 => burst==1 (see
+				 * the parse-stall site).
+				 */
+				sess->hevc_sm_burst = 1;
 				/* second-stall policy: arm the
 				 * parse-side watchdog for the resync
 				 * window (episode starts here)
@@ -4592,6 +4608,28 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 unlock:
 	mutex_unlock(&hevc->lock);
 }
+
+/* Shared 0x0e PFIFO rescue rung (p12 re-anchor + paired DEC_STATUS +
+ * MBOX0 doorbell + pswd re-arm). Extracted verbatim from the isr_body
+ * 0x0e branch so the SM-mode rate-limited path runs the identical
+ * hardware sequence.
+ */
+static void codec_hevc_zeroe_rescue(struct codec_hevc *hevc)
+{
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+	codec_hevc_p12_pfifo_reset(hevc);
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
+			 hevc->decode_pending ?
+			 HEVC_CODED_SLICE_SEGMENT_DAT :
+			 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
+	amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
+	hevc_sm_note_unpaired(hevc, amvdec_read_dos(core,
+		HEVC_DEC_STATUS_REG));
+	codec_hevc_pswd_arm(hevc);
+}
+
 /* Body of the threaded ISR; hevc->lock MUST already be held. Split out
  * so decode_poll can route a parked parse-ack (P3b) through the exact
  * same parse-done tail as a real mbox1 IRQ.
@@ -4820,26 +4858,44 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 	 * to wake the mc wait loop. Capped per session; beyond the cap we
 	 * fall through to the old abort behavior.
 	 */
-	if (dec_status == 0x0e && hevc->zeroe_rescues < 8) {
-		hevc->zeroe_rescues++;
-		dev_info(core->dev,
-			 "hevc-0e: search-error -> PFIFO rescue %d/8 (dp=%d)\n",
-			 hevc->zeroe_rescues, hevc->decode_pending);
-		codec_hevc_p12_pfifo_reset(hevc);
-		amvdec_write_dos(core, HEVC_DEC_STATUS_REG,
-				 hevc->decode_pending ?
-				 HEVC_CODED_SLICE_SEGMENT_DAT :
-				 HEVC_NAL_UNIT_CODED_SLICE_SEGMENT);
-		amvdec_write_dos(core, HEVC_ASSIST_MBOX0_IRQ_REG, 1);
-		/* hevc_vendor_sm: 0x0e rescue rung — DEC_STATUS paired
-		 * with the MBOX0 doorbell (not MAIN_REQ): the mc wait
-		 * loop polls the mailbox. Counted as unpaired-kick for
-		 * the audit; capped 8/session (cc83fe6).
-		 */
-		hevc_sm_note_unpaired(hevc, amvdec_read_dos(core,
-			HEVC_DEC_STATUS_REG));
-		codec_hevc_pswd_arm(hevc);
-		goto unlock;
+	if (dec_status == 0x0e) {
+		if (hevc_vendor_sm) {
+			/* Round-3: under hevc_vendor_sm, 0x0e must NEVER
+			 * abort the session — the SM ladder (recover cap
+			 * HEVC_SM_RECOVER_MAX/session) is the sole
+			 * session-killer. Keep the PFIFO rescue rung but
+			 * rate-limit it to 1 per 200 ms; a 0x0e inside
+			 * the window is consumed silently (no rescue,
+			 * no abort). The old cap-exhaustion fall-through
+			 * to "Unrecognized dec_status -> amvdec_abort"
+			 * killed live sessions ~1.3 s post-recovery
+			 * while the ladder was still resyncing (sm4/sm5).
+			 */
+			if (time_after_eq(jiffies, hevc->zeroe_next_jif)) {
+				hevc->zeroe_next_jif =
+					jiffies + msecs_to_jiffies(200);
+				hevc->zeroe_rescues++;
+				dev_info(core->dev,
+					 "hevc-sm: 0e rescue (sm mode, no abort) n=%d (dp=%d)\n",
+					 hevc->zeroe_rescues,
+					 hevc->decode_pending);
+				codec_hevc_zeroe_rescue(hevc);
+			}
+			goto unlock;
+		}
+		if (hevc->zeroe_rescues < 8) {
+			hevc->zeroe_rescues++;
+			dev_info(core->dev,
+				 "hevc-0e: search-error -> PFIFO rescue %d/8 (dp=%d)\n",
+				 hevc->zeroe_rescues, hevc->decode_pending);
+			/* hevc_vendor_sm: 0x0e rescue rung — DEC_STATUS paired
+			 * with the MBOX0 doorbell (not MAIN_REQ): the mc wait
+			 * loop polls the mailbox. Counted as unpaired-kick for
+			 * the audit; capped 8/session (cc83fe6).
+			 */
+			codec_hevc_zeroe_rescue(hevc);
+			goto unlock;
+		}
 	}
 	if (dec_status != HEVC_SLICE_SEGMENT_DONE &&
 	    dec_status != HEVC_NAL_UNIT_CODED_SLICE_SEGMENT) {
@@ -5078,6 +5134,14 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 		dev_info(core->dev, "hevc-ev: IDR reached, resume decode\n");
 		hevc->wait_keyframe = 0;
 		hevc->sm.resync = 0;
+		/* Round-3: close the resync burst window exactly when the
+		 * resync gate reaches the IDR — the hevc_feed_cap gate
+		 * resumes its normal output-coupled flow control. Only
+		 * ever set under hevc_vendor_sm, so the clear is inert
+		 * with the SM off (default-off byte-identical).
+		 */
+		if (hevc_vendor_sm)
+			sess->hevc_sm_burst = 0;
 		hevc->ff_n = 0;
 	}
 	if (codec_hevc_process_rpm(hevc)) {
