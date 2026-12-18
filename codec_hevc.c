@@ -623,6 +623,8 @@ struct hevc_sm {
 	u32 noprog_streak;	/* port15: rescues with no parse-event progress */
 	u32 last_dpb_adds;	/* port16: real-progress tracking */
 	u32 last_esc_rescues;
+	u32 last_anchor_rd;	/* port17: previous recovery anchor */
+	u32 anchor_ratchet;	/* port17: bytes past repeated anchor */
 	int resync;		/* drop-and-resync-at-IDR pending */
 	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
 	 * (true AU boundary). The mid-stall rd the recovery otherwise
@@ -2964,6 +2966,29 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	u32 rd = hevc->sm.have_good_rd ? hevc->sm.last_good_rd
 				       : amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
 	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
+
+	/* port17: ratchet past the killer AU. Grind #3 proof: 26
+	 * recoveries all re-anchored to the SAME rd and re-parked on
+	 * the same poison picture — perfect livelock, zero
+	 * accumulation. When a recovery anchors where the previous one
+	 * did, advance the anchor by 2K so successive recoveries march
+	 * downstream past the killer AU, bounded by the write pointer
+	 * and a 96K total.
+	 */
+	if (rd == hevc->sm.last_anchor_rd)
+		hevc->sm.anchor_ratchet += SZ_2K;
+	else
+		hevc->sm.anchor_ratchet = 0;
+	hevc->sm.last_anchor_rd = rd;
+	if (hevc->sm.anchor_ratchet > (96 * SZ_1K))
+		hevc->sm.anchor_ratchet = 96 * SZ_1K;
+	if (hevc->sm.anchor_ratchet &&
+	    rd + hevc->sm.anchor_ratchet + SZ_4K < wr) {
+		rd += hevc->sm.anchor_ratchet;
+		if (hevc->sm.have_good_rd)
+			hevc->sm.last_good_rd = rd;
+		dev_info(core->dev, "hevc-sm: anchor ratchet ->%08x\n", rd);
+	}
 	u32 buf = s1 - s0;
 	u32 sbc = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
 	u32 dsz = amvdec_read_dos(core, HEVC_DECODE_SIZE);
