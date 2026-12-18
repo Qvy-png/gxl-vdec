@@ -52,6 +52,7 @@ void esparser_restart_search(struct amvdec_session *sess, u32 stream_rd_ptr);
  */
 void esparser_refetch_region(struct amvdec_session *sess,
 			     dma_addr_t addr, u32 size);
+void esparser_rearm_feed(struct amvdec_session *sess);
 
 /**
  * esparser_queue_all_src() - work handler that writes as many src buffers

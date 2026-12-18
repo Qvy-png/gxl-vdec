@@ -614,6 +614,26 @@ struct hevc_sm {
 	u32 trig_ev;		/* ev_seq of the last trigger (once/picture) */
 	u32 recovers;		/* hevc_sm_recover() calls this session */
 	int resync;		/* drop-and-resync-at-IDR pending */
+	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
+	 * (true AU boundary). The mid-stall rd the recovery otherwise
+	 * rewinds to sits inside a pseudo-start-code run (+0x200 crawl,
+	 * post-recovery.md) — anchoring to the last good boundary makes
+	 * the post-recovery search start on a real NAL edge.
+	 */
+	u32 last_good_rd;
+	u8 have_good_rd;
+
+	/* Second-stall policy (vendor spec step 6): parse-side
+	 * watchdog for the resync window. After hevc_sm_recover() the
+	 * chain runs with decode_pending=false, so the LCU detector
+	 * above never re-arms — the observed gap is a second parser
+	 * stall ~2 NALs into the resync window ending in dead air.
+	 * Track the parse-done heartbeat and escalate instead.
+	 */
+	u32 last_parse_ev;	/* ev_seq at the last parse-done */
+	unsigned long last_parse_ts; /* jiffies of the last parse-done */
+	u32 parse_stuck;	/* samples with no new parse event */
+	u32 reskips;		/* re-skip escalations this stall episode */
 };
 
 /* Vendor decode-timeout watchdog constants (vh265.c:159 + line 95:
@@ -622,6 +642,12 @@ struct hevc_sm {
 #define HEVC_SM_STALL_MS	200
 #define HEVC_SM_STALL_COUNT	2
 #define HEVC_SM_RECOVER_MAX	5
+/* Second-stall policy: hard cap on cheap NAL-skip re-skips per parse
+ * stall episode (an episode runs from one parse-done to the next; the
+ * escalation ladder uses at most one re-skip before the full recover,
+ * this cap is the rung's outer bound).
+ */
+#define HEVC_SM_RESKIP_MAX	4
 
 struct codec_hevc {
 	struct mutex lock;
@@ -806,6 +832,11 @@ static void hevc_sm_note_event(struct codec_hevc *hevc,
 		return;
 	hevc->sm.state = next;
 	hevc->sm.events++;
+	if (next == HEVC_SM_NAL_SEEN && hevc->sess && hevc->sess->core) {
+		hevc->sm.last_good_rd =
+			amvdec_read_dos(hevc->sess->core, HEVC_STREAM_RD_PTR);
+		hevc->sm.have_good_rd = 1;
+	}
 }
 
 /*
@@ -2747,6 +2778,38 @@ static void hevc_sm_wall_class(struct codec_hevc *hevc, u32 plcu)
 }
 
 /*
+ * hevc_sm_reskip: the cheap NAL-skip re-arm rung (freeze-re candidate
+ * [2], vh265.c:7361 manual-search idiom): the post-recovery evidence
+ * (board 2026-12-18) showed the search engine does NOT reliably
+ * auto-resume after the 0xff — zero further parse events, so the
+ * resync gate never reached the next IDR. Force one manual
+ * search+skip past the stuck boundary: it fires NAL_SEARCH_DONE
+ * and pushes the parser forward. Dec-8 ff-reanchor idiom:
+ * 0x1 arm, (skip<<4)|0x1, ACTION_DONE+kick, settle, back to auto.
+ * Work context only (usleep_range). Called at the tail of
+ * hevc_sm_recover() and by the parse-side stall escalation
+ * (second-stall policy, vendor spec step 6).
+ */
+static void hevc_sm_reskip(struct codec_hevc *hevc)
+{
+	struct amvdec_core *core = hevc->sess->core;
+
+	/* Vendor-faithful re-arm (nalsearch-semantics.md): NAL_SEARCH_CTL
+	 * = 0xc means auto-parse + ucode skip-until-IRAP (policy 3,
+	 * vh265.c:7182) — the search engine itself drops everything
+	 * until the next IDR, which IS our resync-at-IDR gate in HW.
+	 * The old manual (skip<<4)|0x1 rung needs a live DEC_STATUS=0x9
+	 * responder we do not run, and the 0x4 landing value is
+	 * policy-1 (discard until fresh VPS/SPS/PPS — never arrives
+	 * mid-GOP, explaining the post-recovery starvation).
+	 * Paired ACTION_DONE + MAIN_REQ is the vendor search arm.
+	 */
+	amvdec_write_dos(core, NAL_SEARCH_CTL, 0xc);
+	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, HEVC_ACTION_DONE);
+	hevc_mcu_kick(core);
+}
+
+/*
  * hevc_vendor_sm recovery rung: the ABANDON-AND-RESYNC core recovery.
  * Extends codec_hevc_p10_recover (the faithful vendor hevc_recover port)
  * with the two levers the vendor ladder lacks but the freeze RE + UIBK
@@ -2776,7 +2839,12 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	struct amvdec_core *core = sess->core;
 	u32 s0 = amvdec_read_dos(core, HEVC_STREAM_START_ADDR);
 	u32 s1 = amvdec_read_dos(core, HEVC_STREAM_END_ADDR);
-	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+	/* Re-anchor to the last known-good AU boundary when known: the
+	 * live mid-stall rd sits inside the pseudo-start-code crawl
+	 * (post-recovery.md), the parse-done rd is a true NAL edge.
+	 */
+	u32 rd = hevc->sm.have_good_rd ? hevc->sm.last_good_rd
+				       : amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
 	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
 	u32 buf = s1 - s0;
 	u32 sbc = amvdec_read_dos(core, HEVC_SHIFT_BYTE_COUNT);
@@ -2876,6 +2944,12 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 		esparser_refetch_region(sess, rd,
 					min_t(u32, wr - rd, 128 * SZ_1K));
 
+	/* Feed continuity (feed-audit.md): rebase the queue gate, re-arm
+	 * the search IRQ, reschedule the pump — nothing else does after
+	 * a mid-session core recovery with outputs suppressed.
+	 */
+	esparser_rearm_feed(sess);
+
 	codec_hevc_restore_scratch(hevc);
 	amvdec_write_dos(core, HEVC_AUX_ADR, hevc->aux_paddr);
 	amvdec_write_dos(core, HEVC_AUX_DATA_SIZE,
@@ -2893,8 +2967,10 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 			 BIT(1) | BIT(0));
 	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, 0);
 
-	/* vendor NAL_SEARCH_CTL auto mode; our proven auto value is 0x4 */
-	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+	/* vendor post-recover value: auto-parse + skip-until-IRAP
+	 * (0xc, vh265.c:7182) — NOT 0x4 (policy-1 starvation, see
+	 * nalsearch-semantics.md) */
+	amvdec_write_dos(core, NAL_SEARCH_CTL, 0xc);
 
 	/* 6. reload the uCode: the MEM cycle wiped IMEM (clocks ON) */
 	if (hevc_sm_loadmc(hevc))
@@ -2924,16 +3000,10 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	 * (board 2026-12-18) showed the search engine does NOT reliably
 	 * auto-resume after the 0xff — zero further parse events, so the
 	 * resync gate never reached the next IDR. Force one manual
-	 * search+skip past the stuck boundary: it fires NAL_SEARCH_DONE
-	 * and pushes the parser forward. Dec-8 ff-reanchor idiom:
-	 * 0x1 arm, (skip<<4)|0x1, ACTION_DONE+kick, settle, back to auto.
+	 * search+skip past the stuck boundary (hevc_sm_reskip: 0x1 arm,
+	 * (skip<<4)|0x1, ACTION_DONE+kick, settle, back to auto).
 	 */
-	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x1);
-	amvdec_write_dos(core, NAL_SEARCH_CTL, (1 << 4) | 0x1);
-	amvdec_write_dos(core, HEVC_DEC_STATUS_REG, HEVC_ACTION_DONE);
-	hevc_mcu_kick(core);
-	usleep_range(1500, 2000);
-	amvdec_write_dos(core, NAL_SEARCH_CTL, 0x4);
+	hevc_sm_reskip(hevc);
 	dev_info(core->dev, "hevc-sm: post-recovery NAL-skip re-armed\n");
 }
 
@@ -3300,6 +3370,75 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				 ow ? ((struct task_struct *)ow)->comm : "none");
 		}
 		usleep_range(2000, 3000);
+	}
+	/* hevc_vendor_sm: parse-side stall detector — SECOND-STALL
+	 * POLICY (vendor spec step 6). In the resync window
+	 * (sm.resync && !decode_pending) the decode-side LCU detector
+	 * below never arms, so watch the parse-done heartbeat
+	 * (sm.last_parse_ev/ts, recorded in the ISR body) instead: no
+	 * new parse event for >2*HEVC_SM_STALL_MS (two 200 ms poll
+	 * ticks) escalates — first a cheap NAL-skip re-skip, and if a
+	 * re-skip was already tried for THIS episode, the full
+	 * hevc_sm_recover() (counts toward HEVC_SM_RECOVER_MAX/session;
+	 * beyond it amvdec_abort, same policy as the decode side).
+	 * Re-skips are capped at HEVC_SM_RESKIP_MAX/episode. Any new
+	 * parse event resets the episode. Placed early and re-arming
+	 * its own 200 ms tick so the watchdog keeps running even after
+	 * the psilent ladder parks (the observed dead-air -> teardown
+	 * gap). hevc_vendor_sm=0: block inert.
+	 */
+	if (hevc_vendor_sm && hevc->sm.resync && !hevc->decode_pending) {
+		if (hevc->ev_seq != hevc->sm.last_parse_ev) {
+			/* progress: new episode */
+			hevc->sm.last_parse_ev = hevc->ev_seq;
+			hevc->sm.last_parse_ts = jiffies;
+			hevc->sm.parse_stuck = 0;
+			hevc->sm.reskips = 0;
+		} else if (time_after(jiffies,
+				     hevc->sm.last_parse_ts +
+				     msecs_to_jiffies(2 * HEVC_SM_STALL_MS)) &&
+			   ++hevc->sm.parse_stuck >= HEVC_SM_STALL_COUNT) {
+			hevc->sm.parse_stuck = 0;
+			hevc->sm.last_parse_ts = jiffies;
+			if (hevc->sm.reskips == 0 &&
+			    hevc->sm.reskips < HEVC_SM_RESKIP_MAX) {
+				hevc->sm.reskips++;
+				dev_info(core->dev,
+					 "hevc-sm: parse-stall -> reskip %u/%u\n",
+					 hevc->sm.reskips,
+					 HEVC_SM_RESKIP_MAX);
+				hevc_sm_reskip(hevc);
+			} else {
+				if (hevc->sm.recovers >=
+				    HEVC_SM_RECOVER_MAX) {
+					dev_info(core->dev,
+						 "hevc-sm: recover cap %u reached -> abort\n",
+						 HEVC_SM_RECOVER_MAX);
+					amvdec_abort(sess);
+					goto unlock;
+				}
+				hevc->sm.recovers++;
+				dev_info(core->dev,
+					 "hevc-sm: parse-stall -> recover %u/%u\n",
+					 hevc->sm.recovers,
+					 HEVC_SM_RECOVER_MAX);
+				hevc->poll_stable = 0;
+				hevc->lcu_progress = 0;
+				hevc_sm_recover(hevc);
+				hevc->sm.resync = 1;
+				/* fresh episode: the recover's own
+				 * re-skip (step 9) gets a full window
+				 */
+				hevc->sm.reskips = 0;
+				hevc->sm.parse_stuck = 0;
+				hevc->sm.last_parse_ev = hevc->ev_seq;
+				hevc->sm.last_parse_ts = jiffies;
+				/* keep the boot handshake watched */
+				codec_hevc_pswd_arm(hevc);
+			}
+		}
+		schedule_delayed_work(&hevc->decode_poll,
+				      msecs_to_jiffies(HEVC_SM_STALL_MS));
 	}
 	/* P8a: search-wait in progress (decode done, awaiting the MCU's
 	 * autonomous next event). ev_seq moved => AUTONOMOUS; deadline
@@ -4145,6 +4284,14 @@ static void codec_hevc_decode_poll(struct work_struct *w)
 				hevc->lcu_progress = 0;
 				hevc_sm_recover(hevc);
 				hevc->sm.resync = 1;
+				/* second-stall policy: arm the
+				 * parse-side watchdog for the resync
+				 * window (episode starts here)
+				 */
+				hevc->sm.last_parse_ev = hevc->ev_seq;
+				hevc->sm.last_parse_ts = jiffies;
+				hevc->sm.parse_stuck = 0;
+				hevc->sm.reskips = 0;
 				/* keep the watchdog alive through the
 				 * post-recovery boot handshake
 				 */
@@ -4744,6 +4891,16 @@ static void codec_hevc_isr_body(struct amvdec_session *sess)
 	 * picture, not the init-time content.
 	 */
 	hevc_sm_note_event(hevc, HEVC_SM_NAL_SEEN);
+	/* hevc_vendor_sm second-stall policy: parse-done heartbeat.
+	 * Any parse event (dropped by the resync gate or not) resets
+	 * the stall episode the decode_poll parse watchdog measures.
+	 */
+	if (hevc_vendor_sm) {
+		hevc->sm.last_parse_ev = hevc->ev_seq;
+		hevc->sm.last_parse_ts = jiffies;
+		hevc->sm.parse_stuck = 0;
+		hevc->sm.reskips = 0;
+	}
 	if (hevc_vendor_mc && !hevc_h11_skip) {
 		u32 f, wait = 50000;
 

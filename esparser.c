@@ -550,6 +550,35 @@ void esparser_refetch_region(struct amvdec_session *sess,
 		 &addr, size);
 }
 
+/*
+ * Feed continuity after a parser-core recovery (feed-audit.md):
+ * the recovery abandons the picture while sm.resync suppresses outputs,
+ * so esparser_queued_bufs (decremented ONLY at output completion) stays
+ * above the hevc_feed_cap gate forever — circular deadlock: gate needs
+ * output, output needs IDR, IDR needs feed. Also the recovery's
+ * PARSER_CONTROL BIT(15) soft-reset can drop the search IRQ arm (vendor
+ * re-arms INT_ENABLE after every parser reset), and nothing reschedules
+ * the pump because the rebooted uCode raises no BUFEMPTY. Register +
+ * atomic only: safe under hevc->lock; the feed itself stays deferred to
+ * work context (correct sess->lock order).
+ */
+void esparser_rearm_feed(struct amvdec_session *sess)
+{
+	struct amvdec_core *core = sess->core;
+
+	amvdec_write_parser(core, PARSER_INT_STATUS, 0xffff);
+	amvdec_write_parser(core, PARSER_INT_ENABLE,
+			    BIT(PARSER_INT_HOST_EN_BIT) |
+			    PARSER_INTSTAT_SC_FOUND);
+	search_done = 0;
+	atomic_set(&sess->esparser_queued_bufs,
+		   v4l2_m2m_num_src_bufs_ready(sess->m2m_ctx));
+	sess->esparser_force_pending = 1;
+	schedule_delayed_work(&sess->esparser_queue_work,
+			      msecs_to_jiffies(max_t(int, esparser_retry_ms,
+						     1)));
+}
+
 /* Restart a halted esparser search: rewind RP to the MCU's live stream
  * position and re-arm with the full healthy control state
  * (ES_WRITE|ES_SEARCH|ES_PARSER_START). No SRRST, no feed.
