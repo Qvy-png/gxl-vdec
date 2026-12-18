@@ -3082,6 +3082,16 @@ static void codec_hevc_p12_pfifo_reset(struct codec_hevc *hevc)
 	u32 rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
 	u32 wr = amvdec_read_dos(core, HEVC_STREAM_WR_PTR);
 
+	/* port7 fetch-idle gate: PFIFO pointer rewrites against a live
+	 * stream fetch are the documented AXI hard-hang class (Dec-9
+	 * ladder rule; .136 died at 68 s during a burst of 21 resets
+	 * with fl=0x7703b8). Skip when the fetch engine is busy.
+	 */
+	if (amvdec_read_dos(core, HEVC_STREAM_CONTROL) & BIT(1)) {
+		pr_info_ratelimited("hevc-p12: fetch-busy, reset skipped\n");
+		return;
+	}
+
 	dev_info(core->dev,
 		 "hevc-p12: PFIFO-reset rd=%08x wr=%08x lvl=%08x fl=%08x pw=%08x pcst=%08x mpc=%05x intr=%02x st=%02x\n",
 		 rd, wr, amvdec_read_dos(core, HEVC_STREAM_LEVEL),
