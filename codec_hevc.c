@@ -625,6 +625,9 @@ struct hevc_sm {
 	u32 last_esc_rescues;
 	u32 last_anchor_rd;	/* port17: previous recovery anchor */
 	u32 anchor_ratchet;	/* port17: bytes past repeated anchor */
+	u32 sw_last_ev;		/* port20: silence watchdog state */
+	u32 sw_last_outs;
+	u32 sw_silent_ticks;
 	int resync;		/* drop-and-resync-at-IDR pending */
 	/* Re-anchor point: rd captured at the last SUCCESSFUL parse-done
 	 * (true AU boundary). The mid-stall rd the recovery otherwise
@@ -691,6 +694,7 @@ struct codec_hevc {
 	u32 pic_gen;
 	int preroll;
 	struct delayed_work preroll_poll;
+	struct delayed_work silence_watch;	/* port20 */
 	u32 recovered_pic;
 	int tail_flushed;
 	int out_hold;
@@ -704,6 +708,7 @@ struct codec_hevc {
 	u32 lcu_progress;
 	u32 pic_start_rd;
 	int kick_poll;
+	u32 outs_done;		/* port20: capture buffers completed */
 	u32 ev_seq;
 	int recheck_n;
 	u32 recheck_ev;
@@ -987,6 +992,8 @@ static void codec_hevc_deep_recover(struct codec_hevc *hevc)
 }
 
 static void codec_hevc_decode_poll(struct work_struct *w);
+static void hevc_sm_silence_tick(struct work_struct *w);	/* port20 */
+static void hevc_sm_recover(struct codec_hevc *hevc);
 static void codec_hevc_isr_body(struct amvdec_session *sess);
 
 static u32 codec_hevc_num_pending_bufs(struct amvdec_session *sess)
@@ -1442,6 +1449,7 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	hevc->decode_pending = false;
 	hevc->sm.state = HEVC_SM_IDLE;	/* hevc_vendor_sm tracker */
 	INIT_DELAYED_WORK(&hevc->decode_poll, codec_hevc_decode_poll);
+	INIT_DELAYED_WORK(&hevc->silence_watch, hevc_sm_silence_tick);
 	sess->priv = hevc;
 	/* Watchdog from t=0: the preroll 5-kick can be swallowed by the
 	 * idle-loop MCU and nothing re-arms (observed: frames=0 runs).
@@ -1475,6 +1483,9 @@ static int codec_hevc_start(struct amvdec_session *sess)
 	 * ring-feed model needs it; ours doesn't. */
 	}
 
+	if (hevc_vendor_sm)
+		schedule_delayed_work(&hevc->silence_watch, 5 * HZ);
+
 return 0;
 
 free_hevc:
@@ -1489,6 +1500,7 @@ static void codec_hevc_flush_output(struct amvdec_session *sess)
 
 	while ((tmp = codec_hevc_get_next_ready_frame(hevc))) {
 		amvdec_dst_buf_done(sess, tmp->vbuf, V4L2_FIELD_NONE);
+		hevc->outs_done++;	/* port20 */
 		tmp->show = 0;
 		hevc->frames_num--;
 	}
@@ -1516,6 +1528,7 @@ static int codec_hevc_stop(struct amvdec_session *sess)
 	hevc->preroll = 0;
 	cancel_delayed_work_sync(&hevc->preroll_poll);
 	cancel_delayed_work_sync(&hevc->decode_poll);
+	cancel_delayed_work_sync(&hevc->silence_watch);
 	{
 		int tries = 0;
 
@@ -2895,6 +2908,48 @@ static bool hevc_p13_try_rollback(struct codec_hevc *hevc)
 	esparser_rearm_feed(sess);
 	schedule_delayed_work(&hevc->decode_poll, msecs_to_jiffies(20));
 	return true;
+}
+
+/*
+ * port20: session silence watchdog. Grind #9 (idr2): a session can park
+ * with NOTHING pending — no decode command in flight, no 0e storm, no
+ * parse events — and every existing detector needs some activity to
+ * escalate from. Three consecutive 2s ticks with zero new parse events
+ * AND zero new outputs force the ladder (rollback first, recover after).
+ */
+static void hevc_sm_silence_tick(struct work_struct *w)
+{
+	struct codec_hevc *hevc =
+		container_of(to_delayed_work(w), struct codec_hevc,
+			     silence_watch);
+	struct amvdec_session *sess = hevc->sess;
+	struct amvdec_core *core = sess->core;
+
+	if (!hevc_vendor_sm || sess->codec_dead)
+		return;
+
+	if (hevc->ev_seq == hevc->sm.sw_last_ev &&
+	    hevc->outs_done == hevc->sm.sw_last_outs)
+		hevc->sm.sw_silent_ticks++;
+	else
+		hevc->sm.sw_silent_ticks = 0;
+	hevc->sm.sw_last_ev = hevc->ev_seq;
+	hevc->sm.sw_last_outs = hevc->outs_done;
+
+	if (hevc->sm.sw_silent_ticks >= 3 &&
+	    hevc->sm.recovers < HEVC_SM_RECOVER_MAX) {
+		hevc->sm.sw_silent_ticks = 0;
+		hevc->sm.recovers++;
+		dev_info(core->dev,
+			 "hevc-sm: silence -> forced rollback/recover %u/%u\n",
+			 hevc->sm.recovers, HEVC_SM_RECOVER_MAX);
+		if (!hevc_p13_try_rollback(hevc)) {
+			hevc_sm_recover(hevc);
+			hevc->sm.resync = 1;
+			sess->hevc_sm_burst = 1;
+		}
+	}
+	schedule_delayed_work(&hevc->silence_watch, 2 * HZ);
 }
 
 /*
