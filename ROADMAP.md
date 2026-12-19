@@ -1,5 +1,7 @@
 # GXL HEVC decoder (S905W) — Work log
 
+**FINAL VERDICT 2026-12-19:** see `ROADMAP-final-2026-12-19.md` — .136 is silicon-capped (20 ports, ~95 rolls, full falsification matrix). No further HEVC experiments on .136; path to 150/150 = port20 stack on .197-class hardware via hevc197.sh.
+
 Source of truth for the `hevc work log` scheduled job job. Each entry: read this file + the
 the decoder notes (references/gxl-hevc-dec8-state.md has the full failed-approach
 log), do ONE bounded step, update checklist + worklog, commit.
