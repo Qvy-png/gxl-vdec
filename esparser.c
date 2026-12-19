@@ -75,6 +75,8 @@ MODULE_PARM_DESC(esparser_retry_ms, "delay before retrying a gated esparser feed
 #define VP9_HEADER_SIZE		16
 
 static DECLARE_WAIT_QUEUE_HEAD(wq);
+extern bool hevc_vendor_sm;	/* port18: codec_hevc.c SM mode flag */
+
 static int search_done;
 
 static irqreturn_t esparser_isr(int irq, void *dev)
@@ -484,6 +486,20 @@ esparser_queue_full(struct amvdec_session *sess, struct vb2_v4l2_buffer *vbuf,
 
 	if (ret <= 0) {
 		amvdec_write_parser(core, PARSER_FETCH_CMD, 0);
+
+		/* port18: a transient search timeout (ret==0) is survivable
+		 * under the SM — the all-intra death trace shows it ERRORing
+		 * the src buffer at events=1, which tears the whole session
+		 * down before the recovery ladder ever arms. Return the
+		 * buffer QUEUED (retryable, ts entry kept) and let the pump
+		 * re-feed it; the SM gates handle genuine wedges.
+		 */
+		if (ret == 0 && hevc_vendor_sm &&
+		    sess->fmt_out->pixfmt == V4L2_PIX_FMT_HEVC) {
+			pr_info_ratelimited("esparser: search timeout survivable (sm)\n");
+			v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_QUEUED);
+			return 0;
+		}
 
 		if (ret < 0 || wp2 == wp) {
 			dev_err(core->dev, "esparser: input parsing error ret %d (%x <=> %x)\n", ret, wp, wp2);
