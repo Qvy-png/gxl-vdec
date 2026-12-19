@@ -2975,13 +2975,25 @@ static void hevc_sm_recover(struct codec_hevc *hevc)
 	 * downstream past the killer AU, bounded by the write pointer
 	 * and a 96K total.
 	 */
-	if (rd == hevc->sm.last_anchor_rd)
-		hevc->sm.anchor_ratchet += SZ_2K;
-	else
-		hevc->sm.anchor_ratchet = 0;
+	/* port19: step by the killer AU's own size, not a crawl.
+	 * live_rd at recovery time IS the park position — advancing the
+	 * anchor to it (plus margin) skips the whole poison AU in one
+	 * step. Grind math: idr30 needs ~200K to cross from the park
+	 * (AU2-4) to the next IDR (AU30); 2K steps could never make it.
+	 */
+	{
+		u32 live_rd = amvdec_read_dos(core, HEVC_STREAM_RD_PTR);
+
+		if (rd == hevc->sm.last_anchor_rd)
+			hevc->sm.anchor_ratchet +=
+				(live_rd > rd + SZ_2K) ? (live_rd - rd)
+						       : SZ_2K;
+		else
+			hevc->sm.anchor_ratchet = 0;
+	}
 	hevc->sm.last_anchor_rd = rd;
-	if (hevc->sm.anchor_ratchet > (96 * SZ_1K))
-		hevc->sm.anchor_ratchet = 96 * SZ_1K;
+	if (hevc->sm.anchor_ratchet > (512 * SZ_1K))
+		hevc->sm.anchor_ratchet = 512 * SZ_1K;
 	if (hevc->sm.anchor_ratchet &&
 	    rd + hevc->sm.anchor_ratchet + SZ_4K < wr) {
 		rd += hevc->sm.anchor_ratchet;
